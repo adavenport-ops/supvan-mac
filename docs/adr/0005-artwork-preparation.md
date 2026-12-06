@@ -14,4 +14,4 @@ Preserve the original source, the existing native import contract in ADR 0003, a
 
 ## Evidence
 
-Geometry, tone reproduction, transparency, orientation, oversized inputs, queue restoration and edge masking have synthetic regression coverage. A 440 × 88 dot calibration image was sent at density 5 to the E11 on 15 mm continuous tape. The job completed over BLE. Physical measurements and visual judgement are separate from job completion.
+Geometry, tone reproduction, transparency, orientation, oversized inputs, queue restoration and edge masking have synthetic regression coverage. A 440 × 88 dot calibration image was sent at density 5 to the E11 on 15 mm continuous tape. The job completed over BLE. The owner’s photograph shows an upright mascot, all three lines of text and both ruler endpoints. The smallest type is legible, with lighter strokes than the heading. The photograph has no independent scale reference for the 20 mm tick spacing.
