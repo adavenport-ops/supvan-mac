@@ -225,6 +225,7 @@ struct DesignerView: View {
     private struct SpreadsheetReview: Identifiable {
         let id = UUID()
         let file: URL
+        let templateID: String
         let template: Template
         let values: [String: String]
         let profile: ProtocolProfile
@@ -301,7 +302,11 @@ struct DesignerView: View {
                     Button("This label") { m.addToQueue(app) }
                     Button("One per row of a CSV or Excel file…") {
                         guard let file = m.chooseSpreadsheet() else { return }
-                        spreadsheetReview = SpreadsheetReview(file: file, template: m.template, values: m.values, profile: m.profile)
+                        let templateID = m.fileURL?.standardizedFileURL.path
+                            ?? StarterTemplates.all.first { $0.template == m.template }?.id
+                            ?? m.documentID.uuidString
+                        spreadsheetReview = SpreadsheetReview(file: file, templateID: templateID, template: m.template,
+                                                              values: m.values, profile: m.profile)
                     }
                 } label: { Label("Add to Queue", systemImage: "tray.and.arrow.down").labelStyle(.titleAndIcon) }
                 .accessibilityLabel("Add to Queue")
@@ -314,7 +319,7 @@ struct DesignerView: View {
             }
         }
         .sheet(item: $spreadsheetReview) { request in
-            BatchImportView(url: request.file, template: request.template, values: request.values, profile: request.profile) { labels in
+            BatchImportView(url: request.file, templateID: request.templateID, template: request.template, values: request.values, profile: request.profile) { labels in
                 app.add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings) }, requiredTape: request.template.tapeHint)
                 app.workspacePage = .queue
             }

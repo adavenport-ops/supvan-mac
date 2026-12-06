@@ -5,6 +5,7 @@ import SwiftUI
 
 struct BatchImportView: View {
     let url: URL
+    let templateID: String
     let template: Template
     let values: [String: String]
     let profile: ProtocolProfile
@@ -12,190 +13,287 @@ struct BatchImportView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var source: SpreadsheetSource?
-    @State private var loadError: String?
     @State private var sheet: String?
+    @State private var review: BatchReviewModel?
+    @State private var loadError: String?
     @State private var isRendering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Review batch").font(.headline)
-                Text(url.lastPathComponent).foregroundStyle(.secondary).textSelection(.enabled)
-            }
-            if let source {
-                if !source.sheetNames.isEmpty {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Review spreadsheet").font(.title2.bold())
+                    Text(url.lastPathComponent).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                if let source, !source.sheetNames.isEmpty {
                     Picker("Worksheet", selection: $sheet) {
-                        ForEach(source.sheetNames, id: \.self) { name in
-                            Text(name).tag(Optional(name))
-                        }
+                        ForEach(source.sheetNames, id: \.self) { Text($0).tag(Optional($0)) }
                     }
+                    .fixedSize()
                     .disabled(isRendering)
                 }
-                BatchRowsView(source: source, sheet: sheet, template: template, values: values,
-                              profile: profile, isRendering: $isRendering, enqueue: enqueue)
+            }
+            .padding(16)
+            Divider()
+            if let review {
+                BatchRowsView(initial: review, profile: profile, isRendering: $isRendering, enqueue: enqueue)
                     .id(sheet)
             } else {
-                if let loadError {
-                    ProblemBar(problems: [loadError])
-                } else {
-                    ProgressView("Reading spreadsheet…")
-                }
-                HStack {
+                VStack {
                     Spacer()
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    if let loadError { ProblemBar(problems: [loadError]) }
+                    else { ProgressView("Reading spreadsheet…") }
+                    Spacer()
                 }
+                .frame(maxWidth: .infinity)
+                Divider()
+                HStack { Spacer(); Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction) }.padding(12)
             }
         }
-        .padding(24)
-        .frame(width: 480)
+        .frame(width: 740, height: 470)
         .interactiveDismissDisabled(isRendering)
         .task {
             do {
-                let file = url
-                let loaded = try await Task.detached(priority: .userInitiated) {
-                    try SpreadsheetSource(contentsOf: file)
-                }.value
+                let loaded = try await Task.detached(priority: .userInitiated) { try SpreadsheetSource(contentsOf: url) }.value
                 guard !Task.isCancelled else { return }
-                sheet = loaded.sheetNames.first
                 source = loaded
+                sheet = loaded.sheetNames.first
+                if sheet == nil { await readTable(loaded, sheet: nil) }
             } catch {
-                loadError = String(describing: error)
+                if !Task.isCancelled { loadError = String(describing: error) }
+            }
+        }
+        .onChange(of: sheet) { _, _ in
+            review = nil
+            loadError = nil
+        }
+        .task(id: sheet) {
+            if let sheet, let source { await readTable(source, sheet: sheet) }
+        }
+    }
+
+    private func readTable(_ source: SpreadsheetSource, sheet: String?) async {
+        do {
+            let table = try await Task.detached(priority: .userInitiated) { try source.mappingTable(sheet: sheet) }.value
+            guard !Task.isCancelled, self.sheet == sheet else { return }
+            review = BatchReviewModel(template: template, table: table, values: values, templateID: templateID)
+        } catch {
+            if !Task.isCancelled, self.sheet == sheet { loadError = String(describing: error) }
+        }
+    }
+}
+
+struct BatchRowsView: View {
+    @State private var model: BatchReviewModel
+    let profile: ProtocolProfile
+    @Binding var isRendering: Bool
+    let enqueue: ([LabelBatch.Label]) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var remember = true
+    @State private var errorMessage: String?
+    @State private var failedRow: Int?
+
+    init(initial: BatchReviewModel, profile: ProtocolProfile, isRendering: Binding<Bool>, enqueue: @escaping ([LabelBatch.Label]) -> Void) {
+        _model = State(initialValue: initial)
+        self.profile = profile
+        _isRendering = isRendering
+        self.enqueue = enqueue
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if !model.template.fields.isEmpty {
+                            Text("Match columns").font(.headline)
+                            ForEach(model.template.fields, id: \.self) { field in mappingPicker(field) }
+                            if model.batch.missingBindings.isEmpty {
+                                if model.reusableMapping != nil {
+                                    Toggle("Remember these matches", isOn: $remember)
+                                        .toggleStyle(.checkbox)
+                                        .help("Reuse these matches for this template when a spreadsheet has the same headers.")
+                                } else {
+                                    Text("Name columns uniquely to reuse these matches.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Divider()
+                        }
+                        Text("Data rows").font(.headline)
+                        HStack {
+                            TextField("First", text: $model.firstRow).accessibilityLabel("First data row")
+                            Text("to").foregroundStyle(.secondary)
+                            TextField("Last", text: $model.lastRow).accessibilityLabel("Last data row")
+                        }
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(model.table.rowCount == 0)
+                        Text("\(model.table.rowCount) data \(model.table.rowCount == 1 ? "row" : "rows") after the header")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                }
+                .frame(width: 252)
+                Divider()
+                proofs
+            }
+            .disabled(isRendering)
+            if let errorMessage {
+                ProblemBar(problems: [errorMessage]).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Divider()
+            HStack {
+                if isRendering { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(isRendering)
+                Button(isRendering ? "Preparing labels…" : "Add \(model.selectedCount) \(model.selectedCount == 1 ? "label" : "labels") to queue") {
+                    confirm()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(isRendering || model.selectedCount == 0 || !model.batch.missingBindings.isEmpty)
+            }
+            .padding(12)
+        }
+        .onChange(of: model.mapping) { _, _ in clearError() }
+        .onChange(of: model.range) { _, _ in clearError() }
+    }
+
+    private func mappingPicker(_ field: String) -> some View {
+        let fieldDefault = model.values[field] ?? model.template.savedValues?[field]
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(field).lineLimit(2).help(field)
+            Picker(field, selection: Binding(get: { model.mapping.bindings[field] }, set: { model.bind(field, to: $0) })) {
+                Text("Choose a column").tag(Optional<SpreadsheetMapping.Binding>.none)
+                if let fieldDefault {
+                    Text(fieldDefault.isEmpty ? "Label value (blank)" : "Label value · \(fieldDefault)")
+                        .tag(Optional(SpreadsheetMapping.Binding.defaultValue))
+                }
+                ForEach(model.table.columns, id: \.id) { column in
+                    Text(column.title).tag(Optional(SpreadsheetMapping.Binding.column(column.id)))
+                }
+            }
+            .labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder private var proofs: some View {
+        if model.table.rowCount == 0 {
+            placeholder("No data rows", detail: "This sheet contains only headers.")
+        } else if model.range == nil {
+            placeholder("Check the row range", detail: "Choose a first and last row between 1 and \(model.table.rowCount).")
+        } else if !model.batch.missingBindings.isEmpty {
+            placeholder("Match the remaining fields", detail: model.batch.missingBindings.joined(separator: ", "))
+        } else if let range = model.range {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Row previews").font(.headline).padding(.horizontal, 16).padding(.top, 14)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 10) {
+                            ForEach(range, id: \.self) { row in
+                                SpreadsheetRowProof(batch: model.batch, row: row, mapping: model.mapping, profile: profile,
+                                                    summary: model.rowSummary(row), included: Binding(get: {
+                                    !model.excluded.contains(row)
+                                }, set: { included in
+                                    if included { model.excluded.remove(row) } else { model.excluded.insert(row) }
+                                    clearError()
+                                }))
+                                .id(row)
+                            }
+                        }
+                        .padding(14)
+                    }
+                    .onChange(of: failedRow) { _, row in
+                        if let row { proxy.scrollTo(row, anchor: .top) }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private func placeholder(_ title: String, detail: String) -> some View {
+        VStack(spacing: 6) {
+            Text(title).font(.headline)
+            Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func clearError() {
+        errorMessage = nil
+        failedRow = nil
+    }
+
+    private func confirm() {
+        guard !isRendering, model.selectedCount > 0, model.batch.missingBindings.isEmpty else { return }
+        clearError()
+        isRendering = true
+        let approved = model
+        Task {
+            defer { isRendering = false }
+            do {
+                let labels = try await Task.detached(priority: .userInitiated) { try approved.labels() }.value
+                approved.rememberMapping(remember)
+                enqueue(labels)
+                dismiss()
+            } catch let error as BatchReviewModel.RowProblem {
+                failedRow = error.row
+                errorMessage = error.detail
+            } catch {
+                errorMessage = String(describing: error)
             }
         }
     }
 }
 
-private struct BatchRowsView: View {
-    let source: SpreadsheetSource
-    let sheet: String?
-    let template: Template
-    let values: [String: String]
+private struct SpreadsheetRowProof: View {
+    let batch: LabelBatch
+    let row: Int
+    let mapping: SpreadsheetMapping
     let profile: ProtocolProfile
-    @Binding var isRendering: Bool
-    let enqueue: ([LabelBatch.Label]) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var batch: LabelBatch?
-    @State private var firstRow = "1"
-    @State private var lastRow = ""
-    @State private var preview: (row: Int, result: Result<LabelBatch.Label, Error>)?
-    @State private var problem: String?
-
-    private var selection: ClosedRange<Int>? { batch?.rows(first: firstRow, last: lastRow) }
+    let summary: String
+    @Binding var included: Bool
+    @State private var rendered: (mapping: SpreadsheetMapping, result: Result<LabelBatch.Label, Error>)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let batch {
-                if batch.rowCount > 0 {
-                    Text(batch.rowCount == 1 ? "1 data row" : "\(batch.rowCount) data rows")
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 18) {
-                        LabeledContent("First row") {
-                            TextField("First row", text: $firstRow).labelsHidden()
-                        }
-                        LabeledContent("Last row") {
-                            TextField("Last row", text: $lastRow).labelsHidden()
-                        }
-                    }
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(isRendering)
-
-                    if let range = selection {
-                        if let preview, preview.row == range.lowerBound {
-                            switch preview.result {
-                            case .success(let label):
-                                labelPreview(label, row: preview.row)
-                            case .failure(let error):
-                                ProblemBar(problems: [String(describing: error)])
-                            }
-                        } else {
-                            ProgressView("Rendering preview…")
-                        }
-                    } else {
-                        ProblemBar(problems: ["Enter a row range from 1 to \(batch.rowCount)."])
-                    }
-                } else {
-                    Text("This table has a header and no data rows.")
-                }
-            } else if problem == nil {
-                ProgressView("Reading rows…")
-            }
-            if let problem { ProblemBar(problems: [problem]) }
-
-            Divider()
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
+                Toggle("Row \(row)", isOn: $included).toggleStyle(.checkbox)
+                    .accessibilityLabel("Include data row \(row)")
+                Text(summary).lineLimit(1).foregroundStyle(.secondary)
                 Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isRendering)
-                if let batch, let range = selection,
-                   let preview, preview.row == range.lowerBound, case .success = preview.result {
-                    Button(isRendering ? "Rendering labels…" : addTitle(count: range.count)) {
-                        confirm(batch, range: range)
+            }
+            if let rendered, rendered.mapping == mapping {
+                switch rendered.result {
+                case .success(let label):
+                    let proof = label.preview(for: profile)
+                    GeometryReader { geometry in
+                        DotsImage(bitmap: proof.page, printed: proof.printed,
+                                  pointsPerDot: min(1, geometry.size.width / CGFloat(proof.page.width), 90 / CGFloat(proof.page.height)))
+                            .accessibilityLabel("Print preview of data row \(row)")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(isRendering)
+                    .frame(height: 94)
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 4))
+                    .opacity(included ? 1 : 0.5)
+                    if !proof.warnings.isEmpty { ProblemBar(problems: proof.warnings) }
+                case .failure(let error):
+                    ProblemBar(problems: [String(describing: error)])
                 }
+            } else {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 94)
             }
         }
-        .task {
-            do {
-                let source = source, sheet = sheet, template = template, values = values
-                let loaded = try await Task.detached(priority: .userInitiated) {
-                    let table = try source.table(sheet: sheet)
-                    return LabelBatch(template: template, table: table, values: values)
-                }.value
-                guard !Task.isCancelled else { return }
-                lastRow = String(loaded.rowCount)
-                batch = loaded
-            } catch {
-                problem = String(describing: error)
-            }
-        }
-        .task(id: selection?.lowerBound) {
-            guard let batch, let row = selection?.lowerBound else { return }
-            let result = await Task.detached(priority: .userInitiated) {
-                Result { try batch.render(row: row) }
-            }.value
+        .padding(10)
+        .background(.background, in: RoundedRectangle(cornerRadius: 6))
+        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary) }
+        .task(id: mapping) {
+            let result = await Task.detached(priority: .userInitiated) { Result { try batch.render(row: row) } }.value
             guard !Task.isCancelled else { return }
-            preview = (row, result)
-        }
-        .onChange(of: selection) { problem = nil }
-    }
-
-    private func addTitle(count: Int) -> String {
-        count == 1 ? "Add 1 label to queue" : "Add \(count) labels to queue"
-    }
-
-    private func labelPreview(_ label: LabelBatch.Label, row: Int) -> some View {
-        let preview = label.preview(for: profile)
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("Preview of data row \(row)").font(.subheadline)
-            ScrollView(.horizontal) {
-                DotsImage(bitmap: preview.page, printed: preview.printed, pointsPerDot: 1)
-                    .border(Color.secondary.opacity(0.4))
-                    .padding(8)
-            }
-            .background(Color(nsColor: .underPageBackgroundColor))
-            if !preview.warnings.isEmpty { ProblemBar(problems: preview.warnings) }
-        }
-    }
-
-    private func confirm(_ batch: LabelBatch, range: ClosedRange<Int>) {
-        guard !isRendering else { return }
-        isRendering = true
-        problem = nil
-        Task {
-            defer { isRendering = false }
-            do {
-                let labels = try await Task.detached(priority: .userInitiated) {
-                    try batch.render(rows: range)
-                }.value
-                enqueue(labels)
-                dismiss()
-            } catch {
-                problem = String(describing: error)
-            }
+            rendered = (mapping, result)
         }
     }
 }

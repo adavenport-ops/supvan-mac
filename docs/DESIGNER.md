@@ -74,10 +74,11 @@ If an included queue row needs different tape, the app blocks the run before sen
 
 ### Spreadsheet batches
 
-1. Choose **Add to queue → One per row of a CSV or Excel file…** and open a CSV, TSV or XLSX file. The header names match the template's fields. The batch uses row values first, then typed Fields values, then values previously saved in the designer. A field backed solely by a gallery example needs a value from one of those sources.
-2. Choose the worksheet by name for XLSX. The review shows the number of data rows and a rendered label for the first row in the selected range.
-3. Adjust the first and last data rows to import a subset. Row 1 is the first data record after the header. The preview follows the first row in your range.
-4. Choose **Add _n_ labels to queue**. The app renders the selected rows before adding the batch. A rendering error identifies the row and leaves the queue unchanged.
+1. Choose **Add to Queue → One per row of a CSV or Excel file…**. Open a CSV, TSV or XLSX file. For a workbook, choose a worksheet.
+2. Under **Match columns**, choose a spreadsheet column or the label’s current field value for each template field. The app suggests unambiguous matches. Column letters distinguish repeated or blank headers. A field with only a gallery example still needs a source.
+3. Review the printed-dot previews. Row 1 is the first data record after the header. Set a first and last row or untick individual rows to omit them. A missing mapped cell or unrenderable barcode identifies the affected row.
+4. Choose **Add _n_ labels to queue**. The queue receives the included rows in their original order after the whole selection renders successfully.
+5. Leave **Remember these matches** on to reuse named columns with the same template and headers, including when the columns are rearranged. Give selected columns unique names to remember them. The Mac stores column matches without storing the cell contents.
 
 ## Where the logic lives
 
