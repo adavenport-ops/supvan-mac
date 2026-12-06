@@ -204,6 +204,37 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(Array(e.selectedIndices), [3, 4])
     }
 
+    func testAlignmentUsesRotatedFramesAndKeepsUndoAndLayerOrder() throws {
+        let box = Template.Element.box(.init(x: 5, y: 8, w: 11, h: 4, fill: true, rotation: .clockwise))
+        let untouched = Template.Element.line(.init(x1: 0, y1: 0, x2: 2, y2: 2))
+        let text = Template.Element.text(.init(x: 21, y: 32, w: 9, h: 16, text: "A", size: 12))
+        let original = Template(name: "Alignment", lengthMM: 50, elements: [box, untouched, text])
+        // Visible selection bounds are x: 5..<30, y: 8..<48.
+        let positions: [(TemplateEditor.LayerAlignment, [Int], [Int])] = [
+            (.left, [5, 8], [5, 32]), (.right, [26, 8], [21, 32]),
+            (.horizontalCentre, [15, 8], [13, 32]), (.top, [5, 8], [21, 8]),
+            (.bottom, [5, 37], [21, 32]), (.verticalCentre, [5, 22], [21, 20]),
+        ]
+        for (alignment, first, last) in positions {
+            var editor = TemplateEditor(original)
+            editor.select(0)
+            editor.select(2, toggling: true)
+            editor.alignSelection(alignment)
+            let a = editor.bounds(at: 0), b = editor.bounds(at: 2)
+            XCTAssertEqual([a.x, a.y], first, alignment.rawValue)
+            XCTAssertEqual([b.x, b.y], last, alignment.rawValue)
+            XCTAssertEqual(editor.template.elements[1], untouched)
+            XCTAssertEqual(editor.template.elements[0].rotation, .clockwise)
+            XCTAssertEqual(Array(editor.selectedIndices), [0, 2])
+            let aligned = editor.template
+            editor.undo()
+            XCTAssertEqual(editor.template, original)
+            XCTAssertFalse(editor.canUndo)
+            editor.redo()
+            XCTAssertEqual(editor.template, aligned)
+        }
+    }
+
     func testOutOfBoundsAndDefaultsRender() throws {
         var e = editor()
         e.selection = 1

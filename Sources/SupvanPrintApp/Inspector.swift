@@ -6,7 +6,6 @@ import SwiftUI
 /// Right-hand panel: the label, its field values, then the selected element.
 struct Inspector: View {
     @ObservedObject var m: DesignerModel
-    @Binding var showIcons: Bool
     let focusCanvas: () -> Void
 
     var body: some View {
@@ -32,11 +31,18 @@ struct Inspector: View {
                 }
             }
             if let e = m.editor.selected {
-                Section(e.kindName) { ElementInspector(element: e, apply: { m.editor.update($0) }, showIcons: $showIcons) }
+                Section(e.kindName) { ElementInspector(element: e, apply: { m.editor.update($0) }) }
             } else if !m.editor.selectedIndices.isEmpty {
                 Section("\(m.editor.selectedIndices.count) layers selected") {
-                    Text("Drag a selected layer to move the group.")
-                        .font(.callout).foregroundStyle(.secondary)
+                    Menu("Align Layers") {
+                        ForEach(TemplateEditor.LayerAlignment.allCases, id: \.self) { alignment in
+                            Button(alignment.rawValue) {
+                                m.editor.alignSelection(alignment, record: m.previewRecord)
+                                focusCanvas()
+                            }
+                        }
+                    }
+                    .help("Align to the edges or centre of the selected group")
                 }
             } else {
                 Section {
@@ -115,7 +121,7 @@ struct Inspector: View {
 struct ElementInspector: View {
     let element: Template.Element
     let apply: (Template.Element) -> Void
-    @Binding var showIcons: Bool
+    @State private var showIcons = false
 
     var body: some View {
         switch element {
@@ -159,6 +165,14 @@ struct ElementInspector: View {
             HStack {
                 TextField("Icon", text: b[\.name])
                 Button("Choose…") { showIcons = true }
+                    .popover(isPresented: $showIcons) {
+                        IconPicker { name in
+                            var icon = v
+                            icon.name = name
+                            apply(.icon(icon))
+                            showIcons = false
+                        }
+                    }
             }
             LabeledContent("Position") { HStack { IntField(b[\.x]); IntField(b[\.y]) } }
             Picker("Size", selection: b[\.size]) { ForEach([16, 24, 32, 48, 64, 88], id: \.self) { Text("\($0) dots").tag($0) } }

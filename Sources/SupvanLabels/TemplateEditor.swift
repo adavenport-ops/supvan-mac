@@ -265,6 +265,37 @@ public struct TemplateEditor: Sendable {
         }
     }
 
+    public enum LayerAlignment: String, CaseIterable, Sendable {
+        case left = "Left Edges"
+        case horizontalCentre = "Horizontal Centres"
+        case right = "Right Edges"
+        case top = "Top Edges"
+        case verticalCentre = "Vertical Centres"
+        case bottom = "Bottom Edges"
+    }
+
+    /// Align the visible bounds to the selection. Half-dot centres round toward its top-left.
+    public mutating func alignSelection(_ alignment: LayerAlignment, record: [String: String] = [:]) {
+        guard selectedIndices.count > 1 else { return }
+        let indices = selectedIndices
+        let frames = indices.map { bounds(at: $0, record: record) }
+        guard let group = enclosingFrame(frames) else { return }
+        edit { label in
+            for (i, frame) in zip(indices, frames) {
+                var dx = 0, dy = 0
+                switch alignment {
+                case .left: dx = group.x - frame.x
+                case .horizontalCentre: dx = group.x + (group.w - frame.w) / 2 - frame.x
+                case .right: dx = group.right - frame.right
+                case .top: dy = group.y - frame.y
+                case .verticalCentre: dy = group.y + (group.h - frame.h) / 2 - frame.y
+                case .bottom: dy = group.bottom - frame.bottom
+                }
+                label.elements[i] = label.elements[i].offset(dx: dx, dy: dy)
+            }
+        }
+    }
+
     private func enclosingFrame(_ frames: [DotRect]) -> DotRect? {
         guard let first = frames.first else { return nil }
         return frames.dropFirst().reduce(first) { $0.union($1) }

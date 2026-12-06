@@ -10,16 +10,17 @@ The canvas is the renderer's own 1-bit output, zoomed with no smoothing: the sam
 
 | Action | How |
 |---|---|
-| Add | Toolbar: Text, Box, Line, Barcode, QR, Icon, Add image. |
+| Add | Choose **Add Layer** in the toolbar for text, images, icons, QR codes, barcodes, boxes and lines. |
 | Select | Click the topmost layer on the canvas or a row in Layers. Command-click or Shift-click toggles individual layers. Click empty canvas or press Escape to clear. |
 | Select all | **Edit → Select All** (Command-A) selects all layers. In a text field it selects the text. |
 | Move | Drag a selected layer to move the whole selection. Snap applies to the group's top-left corner in 1-dot or 1 mm (8-dot) increments. A whole drag is one undo step. |
 | Nudge | Arrow keys move the selection 1 dot. Shift-arrow moves it 1 mm. |
 | Duplicate, delete | Command-D duplicates the selection. Delete removes it. |
+| Align | With two or more layers selected, choose **Align Layers** in the inspector. Align edges or centres to the selection in one undoable step. |
 | Rotate | Click **Left** or **Right** in the inspector to turn the selection by 90°. A multi-selection turns as one group and keeps its top-left bound fixed. |
 | Order | Bring Forward and Send Backward in the inspector move selected layers one step while preserving their drawing order. |
 | Undo, redo | Command-Z, Shift-Command-Z. 200 steps. |
-| Icons | The Icon button opens a searchable picker over 2,506 icons and 3,263 brand marks. |
+| Icons | **Add Layer → Icon…** opens a searchable picker over 2,506 icons and 3,263 brand marks. |
 
 The inspector shows property controls for a single layer or the layer count and group actions for a multi-selection. Each selected layer is outlined on the canvas.
 
@@ -29,7 +30,7 @@ Anything that runs off the label gets a dashed orange outline, and the bar under
 
 ## Image layers
 
-Choose **Add image** and select a PNG, BMP, GIF or TIFF up to 2,400 × 96 pixels. The designer converts the first frame to monochrome using the current print threshold. Each pixel occupies one printer dot. White and transparent pixels leave the layer below visible. If ink extends past the label, the renderer warns and keeps the visible portion at its original size.
+Choose **Add Layer → Image…** and select a PNG, BMP, GIF or TIFF up to 2,400 × 96 pixels. The designer converts the first frame to monochrome using the current print threshold. Each pixel occupies one printer dot. White and transparent pixels leave the layer below visible. If ink extends past the label, the renderer warns and keeps the visible portion at its original size.
 
 Move the image by dragging, nudging or entering its X and Y position in the inspector. The template embeds the monochrome dots, so the original file can be moved or deleted after import.
 
