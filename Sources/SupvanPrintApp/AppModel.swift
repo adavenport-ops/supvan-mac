@@ -19,6 +19,10 @@ struct QueueItem: Identifiable {
     /// Opt-in edits (ADR 0003) and the thresholded bitmap they apply to.
     var edits = ImageEdits()
     var original: Bitmap?
+    /// Copies of this item; nil uses the app's copies setting.
+    var copies: Int?
+    /// Left in the queue but not printed.
+    var skip = false
 }
 
 @MainActor
@@ -35,6 +39,9 @@ final class AppModel: ObservableObject {
     @AppStorage("lastFolder") var lastFolder = ""
     @AppStorage("zoom") var zoom = 3
     @AppStorage("simulate") var simulate = false
+    /// Measured print speed, mm of tape per second; 0 until a print has been timed.
+    @AppStorage("mmPerSecond") var mmPerSecond = 0.0
+    @Published var pauseRequested = false
 
     @Published var queue: [QueueItem] = []
     @Published var selection: QueueItem.ID?
@@ -309,36 +316,66 @@ final class AppModel: ObservableObject {
 
     // MARK: Printing
 
+    func copies(for item: QueueItem) -> Int { max(1, item.copies ?? copies) }
+
+    /// What is left to print: not done, not skipped.
+    var pending: [QueueItem] { queue.filter { $0.state != .done && !$0.skip } }
+
+    var estimate: QueuePlan.Estimate {
+        QueuePlan.estimate(pending.map { .init(lengthMM: layout(for: $0).labelLengthMM, copies: copies(for: $0)) },
+                           gapMM: tapeKind == .dieCut ? (tape?.gapMM ?? 0) : 0,
+                           mmPerSecond: mmPerSecond > 0 ? mmPerSecond : nil)
+    }
+
     func printAll() {
         guard let d = driver, !busy else { return }
-        let items = queue.filter { $0.state != .done }
+        let items = pending
         guard !items.isEmpty else { return }
         busy = true
-        progress = (0, items.count * max(1, copies))
-        let copies = max(1, self.copies), density = self.density, tape = self.tapeKind
+        pauseRequested = false
+        progress = (0, items.reduce(0) { $0 + copies(for: $1) })
+        let density = self.density, tape = self.tapeKind
         printTask = Task { [weak self] in
             guard let self else { return }
             var done = 0
             for item in items {
-                if Task.isCancelled { break }
+                if Task.isCancelled || self.pauseRequested { break }
+                guard let cur = self.queue.first(where: { $0.id == item.id }), !cur.skip else { continue }
                 self.set(item.id, .printing)
-                let layout = self.layout(for: item)
-                let job = PrintJob(pages: [layout.page(for: item.image)], copies: copies, density: density,
+                let layout = self.layout(for: cur)
+                let n = self.copies(for: cur)
+                let job = PrintJob(pages: [layout.page(for: cur.image)], copies: n, density: density,
                                    tape: tape, labelLengthMM: layout.labelLengthMM)
+                let start = Date()
                 do {
                     try await d.print(job)
-                    done += copies
+                    let speed = QueuePlan.updatedSpeed(old: self.mmPerSecond > 0 ? self.mmPerSecond : nil,
+                                                       mm: layout.labelLengthMM * n, seconds: Date().timeIntervalSince(start))
+                    if let speed, !self.simulate { self.mmPerSecond = speed }
+                    done += n
                     self.progress = (done, self.progress.total)
                     self.set(item.id, .done)
+                    self.lastPrinted = (cur.image, layout.labelLengthMM)
                 } catch {
                     self.set(item.id, .failed("\(error)"))
-                    self.message = "\(item.url.lastPathComponent): \(error)"
+                    self.message = "\(cur.url.lastPathComponent): \(error)"
                     break
                 }
             }
+            if self.pauseRequested { self.message = "Paused. Print continues with what is left." }
+            self.pauseRequested = false
             if let s = try? await d.status() { self.status = s }
             self.busy = false
         }
+    }
+
+    /// Stop after the label that is printing now; the rest stay queued.
+    func pause() { pauseRequested = true }
+
+    func retry(_ id: QueueItem.ID) { set(id, .ready) }
+
+    func update(_ id: QueueItem.ID, _ change: (inout QueueItem) -> Void) {
+        if let i = queue.firstIndex(where: { $0.id == id }) { change(&queue[i]) }
     }
 
     func cancel() {
