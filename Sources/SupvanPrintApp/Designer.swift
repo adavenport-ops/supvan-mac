@@ -49,11 +49,16 @@ final class DesignerModel: ObservableObject {
         return r
     }
 
+    func bounds(at index: Int) -> DotRect { editor.bounds(at: index, record: previewRecord) }
+
+    var outOfBounds: [Int] { editor.outOfBounds(record: previewRecord) }
+
     func rerender() {
+        let record = previewRecord
         do {
-            let r = try Renderer.render(template, record: previewRecord)
+            let r = try Renderer.render(template, record: record)
             bitmap = r.bitmap
-            let otherBoundsWarnings = editor.outOfBounds.compactMap { index -> String? in
+            let otherBoundsWarnings = editor.outOfBounds(record: record).compactMap { index -> String? in
                 let element = template.elements[index]
                 if case .image = element { return nil }
                 return "\(element.kindName) \(index + 1) runs off the label"
@@ -73,7 +78,7 @@ final class DesignerModel: ObservableObject {
     }
 
     func add(_ kind: String) {
-        let b = editor.selected?.bounds
+        let b = editor.selection.map { bounds(at: $0) }
         let x = min(max(0, (b.map { $0.x + 8 } ?? 8)), max(0, template.widthDots - 40))
         guard let e = Template.Element.new(kind, x: x, y: b.map { min($0.y + 8, 48) } ?? 8) else { return }
         editor.add(e)
@@ -241,10 +246,11 @@ struct DesignCanvas: View {
                     DotsImage(bitmap: m.bitmap, pointsPerDot: z)
                     UnprintableBands(profile: m.profile, zoom: z)
                     if m.zoom >= 6 { DotGrid(widthDots: m.bitmap.width, heightDots: m.bitmap.height, zoom: z) }
-                    ForEach(m.editor.outOfBounds, id: \.self) { i in
-                        outline(m.template.elements[i].bounds, z: z).stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    ForEach(m.outOfBounds, id: \.self) { i in
+                        outline(m.bounds(at: i), z: z).stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     }
-                    if let b = m.editor.selected?.bounds {
+                    if let index = m.editor.selection {
+                        let b = m.bounds(at: index)
                         outline(b, z: z).stroke(Color.accentColor, lineWidth: 2)
                         Text("\(b.x), \(b.y)  \(b.w) x \(b.h)")
                             .font(.caption2.monospacedDigit()).padding(.horizontal, 4).background(.thinMaterial, in: Capsule())
@@ -259,10 +265,10 @@ struct DesignCanvas: View {
                         if !dragging {
                             dragging = true
                             focused = true
-                            m.editor.selection = m.editor.hit(x: Int(g.startLocation.x / z), y: Int(g.startLocation.y / z))
+                            m.editor.selection = m.editor.hit(x: Int(g.startLocation.x / z), y: Int(g.startLocation.y / z), record: m.previewRecord)
                             m.editor.beginDrag()
                         }
-                        m.editor.drag(dx: Int((g.translation.width / z).rounded()), dy: Int((g.translation.height / z).rounded()))
+                        m.editor.drag(dx: Int((g.translation.width / z).rounded()), dy: Int((g.translation.height / z).rounded()), record: m.previewRecord)
                     }
                     .onEnded { _ in m.editor.endDrag(); dragging = false })
                 .padding(24)

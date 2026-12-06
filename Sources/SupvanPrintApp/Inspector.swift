@@ -31,7 +31,26 @@ struct Inspector: View {
                 }
             }
             if let e = m.editor.selected {
-                Section(e.kindName) { ElementInspector(element: e, apply: { m.editor.update($0) }, showIcons: $showIcons) }
+                Section(e.kindName) {
+                    ElementInspector(element: e, apply: { m.editor.update($0) }, showIcons: $showIcons)
+                    LabeledContent("Rotation") {
+                        HStack {
+                            Button { m.editor.rotateSelection(clockwise: false) } label: {
+                                Label("Left", systemImage: "rotate.left")
+                            }
+                            .accessibilityLabel("Rotate counterclockwise 90 degrees")
+                            .help("Rotate counterclockwise 90°")
+                            Button { m.editor.rotateSelection(clockwise: true) } label: {
+                                Label("Right", systemImage: "rotate.right")
+                            }
+                            .accessibilityLabel("Rotate clockwise 90 degrees")
+                            .help("Rotate clockwise 90°")
+                            Text("\(e.rotation.rawValue)°").monospacedDigit()
+                                .accessibilityLabel("Rotation \(e.rotation.rawValue) degrees clockwise")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
                 Section {
                     HStack {
                         Button { m.editor.reorder(up: false) } label: { Image(systemName: "square.2.layers.3d.bottom.filled") }.help("Send backward")
@@ -139,7 +158,7 @@ struct ElementInspector: View {
                     IntField(b[\.y]).accessibilityLabel("Y position")
                 }
             }
-            LabeledContent("Size", value: "\(v.bitmap.width) × \(v.bitmap.height) dots")
+            LabeledContent("Size", value: "\(element.bounds.w) × \(element.bounds.h) dots")
         }
     }
 }

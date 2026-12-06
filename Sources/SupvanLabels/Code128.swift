@@ -36,7 +36,7 @@ public enum Code128 {
         if lead >= 4 || (lead == chars.count && lead % 2 == 0) { setC = true; out.append(startC) } else { setC = false; out.append(startB) }
         while i < chars.count {
             if setC {
-                if digits(from: i) >= 2 {
+                if i + 1 < chars.count, (48...57).contains(chars[i].value), (48...57).contains(chars[i + 1].value) {
                     out.append(Int(chars[i].value - 48) * 10 + Int(chars[i + 1].value - 48)); i += 2
                 } else { out.append(codeB); setC = false }
             } else {
@@ -59,11 +59,32 @@ public enum Code128 {
         (try values(text) + [stop]).flatMap { patterns[$0].map { Int(String($0))! } }
     }
 
+    // Runs keep memory independent of the chosen dots per module.
+    struct Symbol {
+        let runs: [Int]
+        let moduleDots: Int
+        let width: Int
+    }
+
+    static func symbol(_ text: String, moduleDots: Int, quietModules: Int = 10) throws -> Symbol {
+        let dots = max(1, moduleDots)
+        let runs = try modules(text)
+        guard quietModules >= 0, quietModules <= Int(Int32.max) / 2 else {
+            throw LabelError.barcode("Invalid Code 128 quiet zone")
+        }
+        let modules = runs.reduce(quietModules * 2, +)
+        guard modules <= Int(Int32.max) / dots else {
+            throw LabelError.barcode("Code 128 symbol is too wide")
+        }
+        return Symbol(runs: runs, moduleDots: dots, width: modules * dots)
+    }
+
     /// Bars as 1-dot-wide columns (true = bar), `moduleDots` dots per module, plus quiet zones.
     public static func columns(_ text: String, moduleDots: Int, quietModules: Int = 10) throws -> [Bool] {
-        let m = max(1, moduleDots)
+        let symbol = try symbol(text, moduleDots: moduleDots, quietModules: quietModules)
+        let m = symbol.moduleDots
         var cols = [Bool](repeating: false, count: quietModules * m)
-        for (k, w) in try modules(text).enumerated() { cols += [Bool](repeating: k % 2 == 0, count: w * m) }
+        for (k, w) in symbol.runs.enumerated() { cols += [Bool](repeating: k % 2 == 0, count: w * m) }
         return cols + [Bool](repeating: false, count: quietModules * m)
     }
 }

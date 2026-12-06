@@ -15,9 +15,12 @@ The canvas is the renderer's own 1-bit output, zoomed with no smoothing: the sam
 | Move | Drag. Snap is 1 dot or 1 mm (8 dots). A whole drag is one undo step. |
 | Nudge | Arrow keys: 1 dot. Shift-arrow: 1 mm. |
 | Duplicate, delete | Command-D, Delete. |
+| Rotate | Select an element and click **Left** or **Right** in the inspector to rotate by 90°. The selection stays anchored at the top-left of its bounds. |
 | Order | Bring forward and send backward in the inspector. |
 | Undo, redo | Command-Z, Shift-Command-Z. 200 steps. |
 | Icons | The Icon button opens a searchable picker over 2,506 icons and 3,263 brand marks. |
+
+Text, shapes, barcodes, QR codes, icons and images stay editable after turning. Rotation moves whole dots and is saved with the template. A turned element can extend past the label edge.
 
 Anything that runs off the label gets a dashed orange outline, and the bar under the canvas lists every warning: clipped text, barcodes that won't scan, ink in the unprintable columns.
 
