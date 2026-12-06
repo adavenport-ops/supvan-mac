@@ -14,7 +14,9 @@ struct SetupView: View {
     @EnvironmentObject var m: AppModel
     @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("setupDone") private var setupDone = false
-    @State private var step: Step = .welcome
+    @State private var step: Step
+
+    init(start: Step = .welcome) { _step = State(initialValue: start) }
     @State private var passed: Set<String> = []
     @State private var printError: String?
     @State private var printing = false

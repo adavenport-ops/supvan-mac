@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import Foundation
 import SupvanLabels
 import SwiftUI
@@ -19,6 +20,17 @@ if CommandLine.arguments.contains("--self-test") {
         print("self-test failed: \(error)")
         exit(1)
     }
+}
+
+if let i = CommandLine.arguments.firstIndex(of: "--snapshots") {
+    let dir = CommandLine.arguments.count > i + 1 ? CommandLine.arguments[i + 1] : "snapshots"
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    Task { @MainActor in
+        await Snapshots.run(to: URL(fileURLWithPath: (dir as NSString).expandingTildeInPath))
+        exit(0)
+    }
+    app.run()
 }
 
 struct SupvanPrintApp: App {
