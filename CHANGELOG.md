@@ -17,4 +17,4 @@ Versioning: [SemVer](https://semver.org/).
 - Frame log file names use the local date, not the UTC date.
 - `BLETransport.write` reads the peripheral and characteristic on the Bluetooth queue; CoreBluetooth Sendable warnings suppressed with `@preconcurrency`.
 - App target failed to compile on Xcode 16.4 / Swift 6.1 (CI `macos-15`): nested ternary in the preview renderer mis-inferred as `Bool?`.
-- App bundle version is `0.1.0` (or the latest `v*` tag) with the commit as the build number, instead of a bare commit hash.
+- App bundle version is `0.1.0` (or the latest `v*` tag) with the commit count as the build number and the short hash in `SupvanGitCommit`, instead of a bare commit hash.
