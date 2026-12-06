@@ -109,12 +109,23 @@ public final class PrinterTools: @unchecked Sendable {
     }
 
     func labels(from a: JSON, s: Settings, preview: Bool) throws -> [Prepared] {
+        if let input = a["description"] {
+            let otherInputs = ["path", "paths", "folder", "template", "template_json", "data", "fields", "records", "sheet"]
+            guard !otherInputs.contains(where: { a[$0] != nil }), let prompt = input.string else {
+                throw ToolError("Pass a text description on its own, or choose an image or template input.")
+            }
+            let draft = try DescriptionDraft.interpreting(prompt)
+            let base = Template(name: "Described label", lengthMM: s.lengthMM ?? 50, elements: [])
+            let label = try draft.template(on: base, profile: s.profile)
+            let result = try Renderer.render(label)
+            return [try prepare(result.bitmap, name: draft.title.isEmpty ? base.name : draft.title, extraWarnings: result.warnings, s: s)]
+        }
         if a["template"] != nil || a["template_json"] != nil { return try templateLabels(a, s: s, preview: preview) }
         var paths: [String] = []
         if let p = a["path"]?.string { paths.append(p) }
         if let ps = a["paths"]?.array { paths += ps.compactMap(\.string) }
         if let f = a["folder"]?.string { paths += try backend.images(inFolder: f) }
-        guard !paths.isEmpty else { throw ToolError("give path, paths or folder") }
+        guard !paths.isEmpty else { throw ToolError("give a description, template, path, paths or folder") }
         guard paths.count <= 200 else { throw ToolError("at most 200 images per job") }
         return try paths.map { p in
             let (b, w) = try backend.loadImage(path: p, threshold: s.threshold)
@@ -180,6 +191,8 @@ public final class PrinterTools: @unchecked Sendable {
             "\(l.name): \(l.page.width) x \(l.page.height) dots, \(l.lengthMM) mm" + (l.warnings.isEmpty ? "" : "\n  warning: " + l.warnings.joined(separator: "\n  warning: "))
         }
         lines.append("\(ls.count * s.copies) label(s): \(s.tape == .dieCut ? "die-cut" : "continuous") tape, density \(s.density), \(s.profile.rawValue) profile.")
+        let length = ls.reduce(0) { $0 + $1.lengthMM } * s.copies
+        lines.append("Estimated tape: \(length) mm" + (s.tape == .dieCut ? " plus stock gaps." : "."))
         return lines.joined(separator: "\n")
     }
 
@@ -217,6 +230,7 @@ public final class PrinterTools: @unchecked Sendable {
             "length_mm": ["type": "integer", "description": "Label length in mm. Default: image width / 8, rounded up."],
         ]
         var imageProps = common
+        imageProps["description"] = ["type": "string", "maxLength": 2000, "description": "Describe one label in words. Quote exact title, subtitle and QR contents. Supports a border and named icons. Defaults to 50 mm. Use instead of image or template inputs."]
         imageProps["path"] = ["type": "string", "description": "Absolute path to one PNG."]
         imageProps["paths"] = ["type": "array", "items": ["type": "string"], "description": "Absolute paths to PNGs."]
         imageProps["folder"] = ["type": "string", "description": "Folder of PNGs, printed in name order."]
@@ -275,14 +289,14 @@ public final class PrinterTools: @unchecked Sendable {
                 return .text(lines.joined(separator: "\n"))
             },
             Tool(name: "preview_label",
-                 description: "Render PNG label(s), or a template filled from CSV rows or field values, exactly as they would print (1-bit, true dots, unprintable ends removed) and return the preview images and warnings. Never prints.",
+                 description: "Render a described label, PNG label(s), or a template filled from CSV rows or field values, exactly as they would print (1-bit, true dots, unprintable ends removed) and return the preview images and warnings. Never prints.",
                  inputSchema: ["type": "object", "properties": .object(imageProps)]) { [self] a in
                 let s = try settings(a)
                 let ls = try labels(from: a, s: s, preview: true)
                 return ToolResult([.text(describe(ls, s: s))] + previews(ls))
             },
             Tool(name: "print_labels",
-                 description: "Stage PNG label(s), or a template with data, for printing. Returns a preview and a job_id; nothing prints until confirm_print is called with that job_id and confirm: true. Show the preview to the user first.",
+                 description: "Stage a described label, PNG label(s), or a template with data, for printing. Returns a preview and a job_id; nothing prints until confirm_print is called with that job_id and confirm: true. Show the preview to the user first.",
                  inputSchema: ["type": "object", "properties": .object(imageProps)]) { [self] a in
                 let s = try settings(a)
                 return try stage(try labels(from: a, s: s, preview: false), s: s)

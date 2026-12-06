@@ -59,9 +59,15 @@ enum LabelDescriptionExample: String, CaseIterable {
     case storage = "Storage"
     case cable = "Cable"
     case inventory = "Inventory QR"
+    case pantry = "Pantry jar"
+    case linen = "Linen cupboard"
+    case workshop = "Workshop drawer"
 
     var prompt: String {
         switch self {
+        case .pantry: return "A framed label reading “Red lentils” with “Dry goods” below."
+        case .linen: return "A label reading “Guest towels” with “Top shelf” below."
+        case .workshop: return "A label reading “M4 screws” with “Drawer 3” below and a QR code for “parts:M4”."
         case .storage: return "A framed label reading “Batteries” with “Hall cupboard” below."
         case .cable: return "A label reading “USB-C” with “Desk monitor” below and a cable icon."
         case .inventory: return "A framed label reading “Cat supplies” with “Pantry shelf” below, a cat icon and a QR code for “pantry:07”."
@@ -144,7 +150,7 @@ struct DescribeLabelView: View {
             if !hasDraft {
                 HStack(spacing: 8) {
                     Text("Examples").font(.callout).foregroundStyle(.secondary)
-                    ForEach(LabelDescriptionExample.allCases, id: \.self) { example in
+                    ForEach([LabelDescriptionExample.storage, .cable, .inventory], id: \.self) { example in
                         Button(example.rawValue) {
                             prompt = example.prompt
                             problem = nil
@@ -153,6 +159,15 @@ struct DescribeLabelView: View {
                         .accessibilityLabel("Use \(example.rawValue) example")
                         .help(example.prompt)
                     }
+                    Menu("More household examples") {
+                        ForEach([LabelDescriptionExample.pantry, .linen, .workshop], id: \.self) { example in
+                            Button(example.rawValue) {
+                                prompt = example.prompt
+                                problem = nil
+                                focused = true
+                            }
+                        }
+                    }.fixedSize()
                 }
                 .controlSize(.small).disabled(work != nil)
             }

@@ -11,7 +11,11 @@ import Foundation
 enum LabelResources {
     static let bundle: Bundle = {
         let names = ["SupvanMac_SupvanLabels.bundle", "SupvanMac_SupvanLabels.resources"]
-        let dirs = [Bundle.main.resourceURL, Bundle.main.executableURL?.deletingLastPathComponent(), Bundle.main.bundleURL].compactMap { $0 }
+        let executableDirectory = Bundle.main.executableURL?.deletingLastPathComponent()
+        let appResources = executableDirectory.flatMap { directory in
+            directory.lastPathComponent == "MacOS" ? directory.deletingLastPathComponent().appendingPathComponent("Resources") : nil
+        }
+        let dirs = [Bundle.main.resourceURL, appResources, Bundle.main.executableURL?.deletingLastPathComponent(), Bundle.main.bundleURL].compactMap { $0 }
         for d in dirs {
             for n in names {
                 let u = d.appendingPathComponent(n)

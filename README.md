@@ -192,14 +192,9 @@ e11print icons guitar                                # 2,506 icons and 3,263 bra
 
 See [docs/TEMPLATES.md](docs/TEMPLATES.md) (with a gallery) and [docs/ICONS.md](docs/ICONS.md). The app has a drag-and-drop designer for the same templates: [docs/DESIGNER.md](docs/DESIGNER.md).
 
-## MCP server (experimental)
+## MCP server
 
-`supvan-mcp` lets Claude check the printer, preview labels at true dot size, and print them. Printing always takes two calls: stage a job and show the preview, then `confirm_print`. See [docs/MCP.md](docs/MCP.md).
-
-```sh
-swift build -c release --product supvan-mcp
-claude mcp add supvan -- "$PWD/.build/release/supvan-mcp" --simulate
-```
+Supvan Print includes a local MCP server for Codex, Claude and other stdio clients. Open **Printer → Connect an MCP client** for the configuration. A client can describe a pantry jar, a parts drawer or a QR inventory tag, show the actual print dots and tape estimate, then print after confirmation. [Setup and examples](docs/MCP.md)
 
 ## Known limitations and roadmap
 

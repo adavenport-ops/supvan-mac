@@ -1,9 +1,11 @@
 #if os(macOS)
 import SupvanCore
 import SwiftUI
+import AppKit
 
 struct PrinterWorkspace: View {
     @EnvironmentObject var m: AppModel
+    @State private var copiedConfig = false
     @State private var showDefaults = false
     @State private var showFamilyGuide = false
 
@@ -29,6 +31,22 @@ struct PrinterWorkspace: View {
                     }
                     .frame(maxWidth: 400, alignment: .leading)
                     .padding(.vertical, 8)
+                }
+                Divider()
+                DisclosureGroup("Connect an MCP client") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Use your AI tools to describe and preview a label. Confirm the staged job to print. Disconnect the printer in this app before using Bluetooth from another client.")
+                        if let url = Bundle.main.url(forAuxiliaryExecutable: "supvan-mcp") {
+                            Text(url.path).font(.caption.monospaced()).textSelection(.enabled)
+                            Button(copiedConfig ? "Configuration copied" : "Copy MCP configuration") {
+                                let config = ["mcpServers": ["supvan": ["command": url.path]]]
+                                if let data = try? JSONEncoder().encode(config) {
+                                    NSPasteboard.general.clearContents()
+                                    copiedConfig = NSPasteboard.general.setString(String(decoding: data, as: UTF8.self), forType: .string)
+                                }
+                            }
+                        } else { Text("Install the bundled app to get the MCP server.").foregroundStyle(.secondary) }
+                    }.padding(.vertical, 8)
                 }
                 Divider()
                 DisclosureGroup("Supported printers", isExpanded: $showFamilyGuide) {

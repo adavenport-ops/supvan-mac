@@ -3,6 +3,10 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
+## Household labels and MCP
+
+Describe a Label includes pantry, linen and workshop examples. The signed Mac app includes the stdio MCP helper and shows its configuration on the Printer page. Both preview and staging accept a description. [Client setup](docs/MCP.md)
+
 ## Spreadsheet batch review
 
 The Designer's spreadsheet importer supports column matching, reuse after column reordering, per-row print proofs and individual exclusions. An optional quantity column supplies per-row copies, with a live label count and tape estimate. The queue receives a complete rendered selection in source order. See [spreadsheet batches](docs/DESIGNER.md#spreadsheet-batches).

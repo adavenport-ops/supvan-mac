@@ -2,24 +2,26 @@
 
 `supvan-mcp` lets Claude (or any MCP client) check the printer, preview labels at true dot size, and print them, so you don't need the app. It talks MCP over stdio. The design and its safety model are in [ADR 0002](adr/0002-mcp-server.md).
 
-> Status: experimental. The E11 encoder has not printed on hardware yet ([M0](https://github.com/adavenport-ops/supvan-mac/milestone/1)). Use `--simulate` until it has.
+## Connect from the installed Mac app
 
-## Build
-
-```sh
-swift build -c release --product supvan-mcp
-# binary: .build/release/supvan-mcp
-```
-
-## Connect a client
-
-**Claude Code**
+Open **Printer → Connect an MCP client** to copy the configuration for a JSON-based client. For Codex or Claude Code, register the bundled executable with the client you use.
 
 ```sh
-claude mcp add supvan -- "$PWD/.build/release/supvan-mcp"
-# or try it without a printer:
-claude mcp add supvan-sim -- "$PWD/.build/release/supvan-mcp" --simulate
+codex mcp add supvan -- "$HOME/Applications/Supvan Print.app/Contents/MacOS/supvan-mcp"
+claude mcp add supvan -- "$HOME/Applications/Supvan Print.app/Contents/MacOS/supvan-mcp"
 ```
+
+Append `--simulate` to the server command for a paper-free trial. If the app holds the printer’s Bluetooth connection, disconnect in the app before confirming a physical job from a client. Developers can also build the standalone server with `swift build -c release --product supvan-mcp`.
+
+## Describe a household label
+
+Ask your client to make two 45 mm labels reading “Red lentils” with “Dry goods” below. It can call `print_labels` directly with these arguments.
+
+```json
+{"description":"A framed label reading “Red lentils” with “Dry goods” below.","length_mm":45,"copies":2}
+```
+
+The server returns a PNG proof, the estimated 90 mm of continuous tape and a job ID. After you approve the proof, the client calls `confirm_print` in the same server session. Use `preview_label` with the same arguments for a preview only. Both tools use the Designer’s built-in interpreter and support quoted text, named icons, borders and QR data.
 
 **Claude Desktop**: add this to `claude_desktop_config.json`:
 
