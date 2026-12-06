@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 @testable import SupvanCore
 @testable import SupvanMCP
+@testable import SupvanLabels
 
 final class SimBackend: PrinterBackend, @unchecked Sendable {
     let simulated = true
@@ -119,6 +120,33 @@ final class MCPTests: XCTestCase {
         XCTAssertEqual(badTape["isError"], true)
         let unknown = try await rpc("tools/call", ["name": "format_disk"])
         XCTAssertEqual(unknown["error"]?["code"]?.int, -32602)
+    }
+
+    func testTemplateWithRecordsAndCSV() async throws {
+        let template: JSON = ["version": 1, "name": "Bin", "lengthMM": 30, "heightDots": 96, "elements": [
+            ["type": "text", "x": 0, "y": 0, "w": 240, "h": 60, "text": "{{item}}", "size": 40, "fit": true],
+            ["type": "barcode", "x": 0, "y": 64, "w": 240, "h": 30, "data": "{{sku}}"],
+        ]]
+        let preview = try await call("preview_label", ["template_json": template, "records": [["item": "M3 screws", "sku": 1042], ["item": "M4 nuts", "sku": "1043"]]])
+        XCTAssertEqual(preview["isError"], false, text(preview))
+        XCTAssertEqual(preview["content"]?.array?.filter { $0["type"] == "image" }.count, 2)
+        XCTAssertTrue(text(preview).contains("Bin row 2"))
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let csv = dir.appendingPathComponent("rows.csv")
+        try "item,sku\nWashers,2001\nSpacers,2002\nRivets,2003\n".write(to: csv, atomically: true, encoding: .utf8)
+        let staged = try await call("print_labels", ["template_json": template, "data": .string(csv.path), "copies": 2])
+        let t = text(staged)
+        XCTAssertTrue(t.contains("6 label(s)"), t)
+        let id = String(t[t.range(of: #"job_id "([0-9a-f]{8})""#, options: .regularExpression)!].dropFirst(8).dropLast())
+        let done = try await call("confirm_print", ["job_id": .string(id), "confirm": true])
+        XCTAssertEqual(done["isError"], false, text(done))
+        XCTAssertEqual(backend.printer.events.filter { $0.hasPrefix("cmd 13 ") }.count, 6, "one START per label in the e-series flow")
+
+        let missing = try await call("preview_label", ["template_json": template, "fields": ["item": "x"]])
+        XCTAssertEqual(missing["isError"], true)
+        XCTAssertTrue(text(missing).contains("sku"))
     }
 
     func testPNGStructure() {
