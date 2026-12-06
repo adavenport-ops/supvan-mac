@@ -13,6 +13,8 @@ Queue offers **Print One Sample** when at least two copies are pending. Both wir
 
 Designer and MCP use the same numbered series renderer. Each identifier has its own artwork and queue entry. The 45 mm Numbered storage starter uses one field. Asset tags can use the same identifier in text and a QR or barcode layer. [Designer guide](docs/DESIGNER.md#numbered-labels)
 
+MCP PNG proofs use one-bit greyscale. On the 45 mm Red lentils test label, the 720 × 192 proof went from 138,510 to 17,540 bytes with identical decoded pixels.
+
 ## Spreadsheet batch review
 
 The Designer's spreadsheet importer supports column matching, reuse after column reordering, per-row print proofs and individual exclusions. An optional quantity column supplies per-row copies, with a live label count and tape estimate. The queue receives a complete rendered selection in source order. See [spreadsheet batches](docs/DESIGNER.md#spreadsheet-batches).

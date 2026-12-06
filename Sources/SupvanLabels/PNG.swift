@@ -1,4 +1,4 @@
-// Bitmap to PNG without ImageIO, so previews work on Linux too: 8-bit greyscale,
+// Bitmap to PNG without ImageIO, so previews work on Linux too: 1-bit greyscale,
 // stored (uncompressed) deflate blocks. Ink is black, paper white, one pixel per
 // dot, optionally scaled up by an integer factor (nearest neighbour, never smoothed).
 
@@ -8,14 +8,19 @@ import SupvanCore
 public enum PNG {
     public static func encode(_ b: Bitmap, scale: Int = 1) -> Data {
         let s = max(1, scale), w = b.width * s, h = b.height * s
+        // PNG packs the leftmost pixel into the high bit and aligns each scanline to a byte.
+        let stride = 1 + (w + 7) / 8
         var raw: [UInt8] = []
-        raw.reserveCapacity((w + 1) * h)
-        for y in 0..<h {
-            raw.append(0) // filter: none
-            for x in 0..<w { raw.append(b[x / s, y / s] ? 0 : 255) }
+        raw.reserveCapacity(stride * h)
+        for y in 0..<b.height {
+            var row = [UInt8](repeating: 0, count: stride) // filter 0, black ink and padding 0
+            for x in 0..<w where !b[x / s, y] {
+                row[1 + x / 8] |= 0x80 >> (x % 8) // greyscale 1 is white paper
+            }
+            for _ in 0..<s { raw.append(contentsOf: row) }
         }
         var out: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
-        chunk("IHDR", be32(UInt32(w)) + be32(UInt32(h)) + [8, 0, 0, 0, 0], into: &out)
+        chunk("IHDR", be32(UInt32(w)) + be32(UInt32(h)) + [1, 0, 0, 0, 0], into: &out)
         chunk("IDAT", zlibStored(raw), into: &out)
         chunk("IEND", [], into: &out)
         return Data(out)
