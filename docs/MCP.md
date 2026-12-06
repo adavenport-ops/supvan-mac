@@ -60,3 +60,6 @@ Common arguments: `tape` (`continuous` or `die-cut`), `density`, `copies`, `prof
 ## Why two calls
 
 Printing uses tape and can't be undone. The model has to show you the preview and get a yes before it calls `confirm_print`. A staged job prints once and expires after 10 minutes.
+
+Confirmed physical MCP prints appear in the Mac app’s History. Search for the label name or **MCP**. **Reprint Last** sends one copy of the last confirmed page, including after an interrupted batch. History embeds the approved artwork so you can remove the source file.
+The server releases Bluetooth after status checks and print attempts so the Mac app can take the next connection.

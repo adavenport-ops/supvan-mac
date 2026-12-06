@@ -7,6 +7,8 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- Reprint a confirmed MCP label from History or Reprint Last, and search History by source.
+
 - Describe household labels in the Designer or from an MCP client using the server bundled with the Mac app.
 
 - Map a spreadsheet quantity column and review the label count and estimated tape before queueing.

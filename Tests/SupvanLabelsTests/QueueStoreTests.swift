@@ -62,6 +62,24 @@ final class QueueStoreTests: XCTestCase {
         XCTAssertEqual(store.loadHistory().first?.count, 2)
     }
 
+    func testConcurrentHistoryWritersKeepBothSourcesAndPreserveDamagedFiles() async throws {
+        let store = QueueStore(directory: dir)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for index in 0..<18 {
+                group.addTask {
+                    try store.record(PrintBatch(labels: [SavedLabel(path: "/label", name: "Label \(index)")]))
+                }
+            }
+            try await group.waitForAll()
+        }
+        XCTAssertEqual(Set(try store.readHistory().map(\.id)).count, 18)
+        let file = dir.appendingPathComponent("history.json")
+        let broken = Data("incomplete".utf8)
+        try broken.write(to: file)
+        XCTAssertThrowsError(try store.record(PrintBatch(labels: [])))
+        XCTAssertEqual(try Data(contentsOf: file), broken)
+    }
+
     func testHistoryNewestFirstAndCapped() throws {
         let s = QueueStore(directory: dir)
         for i in 0..<(QueueStore.historyLimit + 5) {

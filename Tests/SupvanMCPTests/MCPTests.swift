@@ -26,6 +26,8 @@ final class SimBackend: PrinterBackend, @unchecked Sendable {
     }
     let printer = SimulatedPrinter()
     lazy var channel = FrameChannel(transport: simulated ? printer : TestPeripheralLink(printer), sleep: { _ in })
+    var releases = 0
+    func releaseConnection() { releases += 1 }
     var connects = 0
     var frameLogPath: String { "memory" }
     func driver(profile: ProtocolProfile) async throws -> E11Driver {
@@ -106,6 +108,7 @@ final class MCPTests: XCTestCase {
         let printed = try await call("confirm_print", ["job_id": .string(id), "confirm": true])
         XCTAssertEqual(printed["isError"], false, text(printed))
         XCTAssertEqual(backend.printer.events.filter { $0.hasPrefix("cmd 13 ") }.count, 2)
+        XCTAssertTrue(try QueueStore(directory: store.directory).readHistory().isEmpty)
         let mixed = try await call("print_labels", ["description": "label for Towels", "template": "food-date"])
         XCTAssertEqual(mixed["isError"], true)
         XCTAssertEqual(tools.pendingCount, 0)
@@ -140,6 +143,7 @@ final class MCPTests: XCTestCase {
 
         let again = try await call("confirm_print", ["job_id": .string(id), "confirm": true])
         XCTAssertEqual(again["isError"], true, "a job prints once")
+        XCTAssertTrue(try QueueStore(directory: store.directory).readHistory().isEmpty)
         XCTAssertEqual(backend.identityReads, 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.directory.path), "simulation must leave the ledger untouched")
     }
@@ -171,7 +175,16 @@ final class MCPTests: XCTestCase {
 
         let confirmed = try await call("confirm_print", ["job_id": .string(id), "confirm": true])
         XCTAssertEqual(confirmed["isError"], false, text(confirmed))
+        let history = try QueueStore(directory: store.directory).readHistory()
+        XCTAssertEqual(history.count, 1)
+        XCTAssertEqual(history.first?.source, "MCP")
+        let label = try XCTUnwrap(history.first?.lastPrintedLabel)
+        XCTAssertEqual(label.copies, 2)
+        XCTAssertEqual(label.lengthMM, 25)
+        XCTAssertEqual(label.requiredTape, .continuous)
+        XCTAssertEqual(label.dots?.bitmap, TestPattern.borderAndGrid(lengthMM: 25))
         XCTAssertEqual(backend.identityReads, 1)
+        XCTAssertEqual(backend.releases, 1)
         let usage = try store.load()
         XCTAssertEqual(usage.confirmed(for: backend.peripheralID), 2)
         XCTAssertEqual(usage.remaining(for: roll, printer: backend.peripheralID), 200)
@@ -196,6 +209,18 @@ final class MCPTests: XCTestCase {
         XCTAssertTrue(text(result).contains("usage ledger"), text(result))
         XCTAssertEqual(backend.printer.events.filter { $0.hasPrefix("cmd 13 ") }.count, 1)
         XCTAssertEqual(try Data(contentsOf: ledger), damaged)
+    }
+
+    func testPartiallyConfirmedCollatedPagesRetainActualLastLabel() throws {
+        let pages = [20, 30, 40].map { TestPattern.borderAndGrid(lengthMM: $0) }
+        let job = PrintJob(pages: pages, copies: 3, density: 5, tape: .continuous, labelLengthMM: 40)
+        let staged = PendingJob(id: "abc", created: Date(), job: job, profile: .eSeries,
+                                names: ["A", "B", "C"], summary: "")
+        XCTAssertNil(staged.historyBatch(confirmed: 0, date: Date()))
+        let batch = try XCTUnwrap(staged.historyBatch(confirmed: 5, date: Date()))
+        XCTAssertEqual(batch.labels.map(\.copies), [2, 2, 1])
+        XCTAssertEqual(batch.lastPrintedLabel?.name, "B")
+        XCTAssertEqual(batch.lastPrintedLabel?.dots?.bitmap, pages[1])
     }
 
     func testJobsExpire() async throws {

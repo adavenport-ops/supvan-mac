@@ -5,7 +5,7 @@ status section at the end of each working session.
 
 ## Household labels and MCP
 
-Describe a Label includes pantry, linen and workshop examples. The signed Mac app includes the stdio MCP helper and shows its configuration on the Printer page. Both preview and staging accept a description. [Client setup](docs/MCP.md)
+Describe a Label includes pantry, linen and workshop examples. The signed Mac app includes the stdio MCP helper and shows its configuration on the Printer page. Physical MCP jobs share the Mac app’s History and Reprint Last, including confirmed copies from a partially completed job. Both preview and staging accept a description. [Client setup](docs/MCP.md)
 
 ## Spreadsheet batch review
 

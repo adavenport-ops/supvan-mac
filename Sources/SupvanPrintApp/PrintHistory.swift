@@ -18,16 +18,17 @@ struct HistoryLabel: Identifiable {
 struct HistoryGroup: Identifiable {
     let id: UUID
     let date: Date
+    let source: String?
     let labels: [HistoryLabel]
 
     static func matching(_ batches: [PrintBatch], query: String) -> [Self] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return batches.compactMap { batch in
             let labels = batch.labels.enumerated().compactMap { position, saved -> HistoryLabel? in
-                guard term.isEmpty || saved.name.localizedStandardContains(term) else { return nil }
+                guard term.isEmpty || saved.name.localizedStandardContains(term) || batch.source?.localizedStandardContains(term) == true else { return nil }
                 return HistoryLabel(id: .init(batch: batch.id, position: position), saved: saved)
             }
-            return labels.isEmpty ? nil : Self(id: batch.id, date: batch.date, labels: labels)
+            return labels.isEmpty ? nil : Self(id: batch.id, date: batch.date, source: batch.source, labels: labels)
         }
     }
 }
@@ -114,7 +115,7 @@ struct PrintHistoryView: View {
                 }
             }
             .navigationTitle("Print History")
-            .searchable(text: $browser.query, prompt: "Search label names")
+            .searchable(text: $browser.query, prompt: "Search names or source")
             .onChange(of: entries.map(\.id), initial: true) { _, ids in
                 browser.reconcileSelection(with: ids)
             }
@@ -125,7 +126,7 @@ struct PrintHistoryView: View {
     private func labelList(_ groups: [HistoryGroup]) -> some View {
         List(selection: $browser.selection) {
             ForEach(groups) { group in
-                Section(historyDate(group.date)) {
+                Section([historyDate(group.date), group.source].compactMap { $0 }.joined(separator: " · ")) {
                     ForEach(group.labels) { entry in
                         HStack {
                             Text(entry.saved.name)

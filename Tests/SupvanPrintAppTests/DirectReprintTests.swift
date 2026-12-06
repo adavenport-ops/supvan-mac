@@ -66,6 +66,30 @@ final class DirectReprintTests: XCTestCase {
         XCTAssertEqual(try starts(relaunched), 3)
     }
 
+    func testExternalBatchSupersedesSessionAndReprintsOnlyOneSavedPage() async throws {
+        let app = try workspace()
+        defer { app.disconnect() }
+        let dots = TestPattern.borderAndGrid(lengthMM: 45)
+        let error = await app.printNow(dots, lengthMM: 45, name: "Previous")
+        XCTAssertNil(error)
+        app.addTestPattern()
+        let waiting = app.pending.map(\.id)
+        let label = SavedLabel(path: "/mcp/example/1", name: "Pantry", dots: dots, lengthMM: 45,
+                               requiredTape: .continuous, copies: 6, done: true)
+        var batch = PrintBatch(labels: [label])
+        batch.source = "MCP"
+        try QueueStore(directory: app.store.directory).record(batch)
+        app.refreshHistory()
+        XCTAssertEqual(app.lastPrinted, label)
+        XCTAssertEqual(HistoryGroup.matching(app.history, query: "mcp").first?.labels.first?.saved, label)
+        app.reprintLast()
+        try await wait { !app.busy }
+        XCTAssertEqual(try starts(app), 2)
+        XCTAssertEqual(app.queue.last?.copies, 1)
+        XCTAssertEqual(app.queue.last?.image, dots)
+        XCTAssertEqual(app.pending.map(\.id), waiting)
+    }
+
     func testPrintedRowRetainsSentPageAfterSourceRemovalAndRelaunch() async throws {
         let app = try workspace()
         let file = app.log.url.deletingLastPathComponent().appendingPathComponent("marker.png")
