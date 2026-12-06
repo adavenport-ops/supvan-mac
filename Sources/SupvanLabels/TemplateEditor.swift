@@ -26,24 +26,6 @@ extension Template.Element {
         }
     }
 
-    /// The area the element occupies, in dots.
-    public var bounds: DotRect {
-        switch self {
-        case .text(let t): return DotRect(x: t.x, y: t.y, w: t.w, h: t.h)
-        case .box(let b): return DotRect(x: b.x, y: b.y, w: b.w, h: b.h)
-        case .line(let l):
-            let t = max(1, l.thickness ?? 2)
-            return DotRect(x: min(l.x1, l.x2), y: min(l.y1, l.y2), w: abs(l.x2 - l.x1) + t, h: abs(l.y2 - l.y1) + t)
-        case .barcode(let b):
-            let w = b.w ?? ((try? Code128.columns(b.data, moduleDots: b.moduleDots ?? 2).count) ?? 120)
-            return DotRect(x: b.x, y: b.y, w: w, h: b.h)
-        case .qr(let q): return DotRect(x: q.x, y: q.y, w: q.size, h: q.size)
-        case .icon(let i): return DotRect(x: i.x, y: i.y, w: i.size, h: i.size)
-        case .image(let i):
-            return DotRect(x: i.x, y: i.y, w: i.hasValidDimensions ? i.bitmap.width : 0, h: i.hasValidDimensions ? i.bitmap.height : 0)
-        }
-    }
-
     public func offset(dx: Int, dy: Int) -> Self {
         switch self {
         case .text(var t): t.x += dx; t.y += dy; return .text(t)
@@ -168,9 +150,9 @@ public struct TemplateEditor: Sendable {
     }
 
     /// Topmost element under the dot, or nil. Thin elements get a few dots of slop.
-    public func hit(x: Int, y: Int) -> Int? {
+    public func hit(x: Int, y: Int, record: [String: String] = [:]) -> Int? {
         template.elements.indices.reversed().first { i in
-            let b = template.elements[i].bounds
+            let b = bounds(at: i, record: record)
             return b.contains(x, y, slop: min(b.w, b.h) < 6 ? 3 : 0)
         }
     }
@@ -189,11 +171,9 @@ public struct TemplateEditor: Sendable {
 
     // Drag with the total offset since beginDrag. Snap the group's top-left
     // corner and apply the same offset to each layer to preserve its position in the group.
-    public mutating func beginDrag() {
-        guard dragOrigin == nil else { return }
-        let bounds = selectedIndices.map { template.elements[$0].bounds }
-        guard let x = bounds.map(\.x).min(), let y = bounds.map(\.y).min() else { return }
-        dragOrigin = (snapshot, x, y)
+    public mutating func beginDrag(record: [String: String] = [:]) {
+        guard dragOrigin == nil, let frame = enclosingFrame(selectedIndices.map({ bounds(at: $0, record: record) })) else { return }
+        dragOrigin = (snapshot, frame.x, frame.y)
     }
 
     public mutating func drag(dx: Int, dy: Int) {
@@ -269,11 +249,36 @@ public struct TemplateEditor: Sendable {
     /// Metadata edits (name, length, samples) as one undo step.
     public mutating func setTemplate(_ change: (inout Template) -> Void) { edit(change) }
 
-    /// Elements that stick out of the label, by index.
-    public var outOfBounds: [Int] {
-        template.elements.indices.filter { i in
-            let b = template.elements[i].bounds
-            return b.x < 0 || b.y < 0 || b.x + b.w > template.widthDots || b.y + b.h > template.heightDots
+    /// Turn the selected layers together around their top-left bounds as one undo step.
+    public mutating func rotateSelection(clockwise: Bool, record: [String: String] = [:]) {
+        let indices = Array(selectedIndices)
+        let frames = indices.map { bounds(at: $0, record: record) }
+        guard let pivot = enclosingFrame(frames) else { return }
+        let transform = ElementTransform(frame: pivot, rotation: clockwise ? .clockwise : .counterclockwise)
+        edit { template in
+            for (index, frame) in zip(indices, frames) {
+                let position = transform.apply(to: frame)
+                let element = template.elements[index]
+                template.elements[index] = element.withRotation(element.rotation.turned(clockwise: clockwise))
+                    .offset(dx: position.x - frame.x, dy: position.y - frame.y)
+            }
         }
+    }
+
+    private func enclosingFrame(_ frames: [DotRect]) -> DotRect? {
+        guard let first = frames.first else { return nil }
+        return frames.dropFirst().reduce(first) { $0.union($1) }
+    }
+
+    public func bounds(at index: Int, record: [String: String] = [:]) -> DotRect {
+        template.elements[index].bounds(record: record)
+    }
+
+    /// Elements that stick out of the label, by index.
+    public var outOfBounds: [Int] { outOfBounds(record: [:]) }
+
+    public func outOfBounds(record: [String: String]) -> [Int] {
+        let label = DotRect(x: 0, y: 0, w: template.widthDots, h: template.heightDots)
+        return template.elements.indices.filter { !label.contains(bounds(at: $0, record: record)) }
     }
 }

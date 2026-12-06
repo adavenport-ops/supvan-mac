@@ -75,7 +75,25 @@ public struct Template: Codable, Equatable, Sendable {
         case icon(Icon)
         case image(Image)
 
+        /// Clockwise rotation in whole quarter turns, stored as degrees in templates.
+        public enum Rotation: Int, Codable, Sendable {
+            case upright = 0
+            case clockwise = 90
+            case halfTurn = 180
+            case counterclockwise = 270
+
+            func turned(clockwise: Bool) -> Self {
+                switch (self, clockwise) {
+                case (.upright, true), (.halfTurn, false): return .clockwise
+                case (.clockwise, true), (.counterclockwise, false): return .halfTurn
+                case (.halfTurn, true), (.upright, false): return .counterclockwise
+                case (.counterclockwise, true), (.clockwise, false): return .upright
+                }
+            }
+        }
+
         public struct Text: Codable, Equatable, Sendable {
+            public var rotation: Rotation?
             public var x: Int, y: Int, w: Int, h: Int
             public var text: String
             public var size: Int
@@ -86,27 +104,33 @@ public struct Template: Codable, Equatable, Sendable {
             /// Paper-coloured text on an inked box.
             public var invert: Bool?
             public init(x: Int, y: Int, w: Int, h: Int, text: String, size: Int, weight: FontWeight? = nil,
-                        align: HAlign? = nil, valign: VAlign? = nil, fit: Bool? = nil, invert: Bool? = nil) {
+                        align: HAlign? = nil, valign: VAlign? = nil, fit: Bool? = nil, invert: Bool? = nil, rotation: Rotation? = nil) {
                 self.x = x; self.y = y; self.w = w; self.h = h; self.text = text; self.size = size
                 self.weight = weight; self.align = align; self.valign = valign; self.fit = fit; self.invert = invert
+                self.rotation = rotation
             }
         }
         public struct Box: Codable, Equatable, Sendable {
+            public var rotation: Rotation?
             public var x: Int, y: Int, w: Int, h: Int
             public var thickness: Int?
             public var fill: Bool?
-            public init(x: Int, y: Int, w: Int, h: Int, thickness: Int? = nil, fill: Bool? = nil) {
+            public init(x: Int, y: Int, w: Int, h: Int, thickness: Int? = nil, fill: Bool? = nil, rotation: Rotation? = nil) {
                 self.x = x; self.y = y; self.w = w; self.h = h; self.thickness = thickness; self.fill = fill
+                self.rotation = rotation
             }
         }
         public struct Line: Codable, Equatable, Sendable {
+            public var rotation: Rotation?
             public var x1: Int, y1: Int, x2: Int, y2: Int
             public var thickness: Int?
-            public init(x1: Int, y1: Int, x2: Int, y2: Int, thickness: Int? = nil) {
+            public init(x1: Int, y1: Int, x2: Int, y2: Int, thickness: Int? = nil, rotation: Rotation? = nil) {
                 self.x1 = x1; self.y1 = y1; self.x2 = x2; self.y2 = y2; self.thickness = thickness
+                self.rotation = rotation
             }
         }
         public struct Barcode: Codable, Equatable, Sendable {
+            public var rotation: Rotation?
             public var x: Int, y: Int, h: Int
             public var data: String
             /// "code128" (default). QR follows in a later release.
@@ -115,24 +139,28 @@ public struct Template: Codable, Equatable, Sendable {
             public var moduleDots: Int?
             /// Centre the symbol in this width instead of starting at x.
             public var w: Int?
-            public init(x: Int, y: Int, h: Int, data: String, symbology: String? = nil, moduleDots: Int? = nil, w: Int? = nil) {
+            public init(x: Int, y: Int, h: Int, data: String, symbology: String? = nil, moduleDots: Int? = nil, w: Int? = nil, rotation: Rotation? = nil) {
                 self.x = x; self.y = y; self.h = h; self.data = data; self.symbology = symbology; self.moduleDots = moduleDots; self.w = w
+                self.rotation = rotation
             }
         }
 
         public struct QR: Codable, Equatable, Sendable {
+            public var rotation: Rotation?
             public var x: Int, y: Int
             /// Square side in dots; modules are whole dots, as large as fit.
             public var size: Int
             public var data: String
             /// L, M (default), Q or H. Nayuki's encoder raises it when that costs no extra size.
             public var ecc: String?
-            public init(x: Int, y: Int, size: Int, data: String, ecc: String? = nil) {
+            public init(x: Int, y: Int, size: Int, data: String, ecc: String? = nil, rotation: Rotation? = nil) {
                 self.x = x; self.y = y; self.size = size; self.data = data; self.ecc = ecc
+                self.rotation = rotation
             }
         }
 
         public struct Icon: Codable, Equatable, Sendable {
+            public var rotation: Rotation?
             public var x: Int, y: Int
             /// Square side in dots. Drawn at the largest stored size that fits, centred.
             public var size: Int
@@ -140,12 +168,14 @@ public struct Template: Codable, Equatable, Sendable {
             public var name: String
             /// White icon on a black square.
             public var invert: Bool?
-            public init(x: Int, y: Int, size: Int, name: String, invert: Bool? = nil) {
+            public init(x: Int, y: Int, size: Int, name: String, invert: Bool? = nil, rotation: Rotation? = nil) {
                 self.x = x; self.y = y; self.size = size; self.name = name; self.invert = invert
+                self.rotation = rotation
             }
         }
 
         public struct Image: Codable, Equatable, Sendable {
+            public var rotation: Rotation?
             public static let maximumWidth = Template.maximumLengthMM * dotsPerMM
             public static let maximumHeight = headDots
 
@@ -164,17 +194,43 @@ public struct Template: Codable, Equatable, Sendable {
             }
 
             enum CodingKeys: String, CodingKey {
-                case xPosition = "x", yPosition = "y", bitmap
+                case xPosition = "x", yPosition = "y", bitmap, rotation
             }
 
-            public init(x: Int, y: Int, bitmap: PackedBitmap) {
+            public init(x: Int, y: Int, bitmap: PackedBitmap, rotation: Rotation? = nil) {
                 xPosition = Int32(clamping: x)
                 yPosition = Int32(clamping: y)
                 self.bitmap = bitmap
+                self.rotation = rotation
             }
 
             var hasValidDimensions: Bool {
                 (1...Self.maximumWidth).contains(bitmap.width) && (1...Self.maximumHeight).contains(bitmap.height)
+            }
+        }
+
+        public var rotation: Rotation {
+            switch self {
+            case .text(let value): return value.rotation ?? .upright
+            case .box(let value): return value.rotation ?? .upright
+            case .line(let value): return value.rotation ?? .upright
+            case .barcode(let value): return value.rotation ?? .upright
+            case .qr(let value): return value.rotation ?? .upright
+            case .icon(let value): return value.rotation ?? .upright
+            case .image(let value): return value.rotation ?? .upright
+            }
+        }
+
+        public func withRotation(_ rotation: Rotation) -> Self {
+            let stored: Rotation? = rotation == .upright ? nil : rotation
+            switch self {
+            case .text(var value): value.rotation = stored; return .text(value)
+            case .box(var value): value.rotation = stored; return .box(value)
+            case .line(var value): value.rotation = stored; return .line(value)
+            case .barcode(var value): value.rotation = stored; return .barcode(value)
+            case .qr(var value): value.rotation = stored; return .qr(value)
+            case .icon(var value): value.rotation = stored; return .icon(value)
+            case .image(var value): value.rotation = stored; return .image(value)
             }
         }
 

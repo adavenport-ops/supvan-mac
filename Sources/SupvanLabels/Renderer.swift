@@ -11,10 +11,15 @@ public struct RenderResult: Sendable {
 
 public enum Renderer {
     public static func render(_ t: Template, record: [String: String] = [:]) throws -> RenderResult {
+        guard (5...Template.maximumLengthMM).contains(t.lengthMM), (8...headDots).contains(t.heightDots) else {
+            throw LabelError.template("Invalid label dimensions")
+        }
         let t = try t.filled(with: record)
         var c = Canvas(width: t.widthDots, height: t.heightDots)
         var warnings: [String] = []
         for (n, e) in t.elements.enumerated() {
+            guard e.hasValidGeometry else { throw LabelError.template("\(e.kindName) \(n + 1) geometry is out of range") }
+            c.transform = e.rotation == .upright ? nil : ElementTransform(frame: e.unrotatedBounds, rotation: e.rotation)
             switch e {
             case .box(let b):
                 if b.fill == true { c.fill(x: b.x, y: b.y, w: b.w, h: b.h) }
@@ -33,10 +38,10 @@ public enum Renderer {
                 guard i.hasValidDimensions, let bitmap = i.bitmap.bitmap else {
                     throw LabelError.template("Image \(n + 1) has an invalid bitmap")
                 }
-                let label = DotRect(x: 0, y: 0, w: c.width, h: c.height)
-                let fits = label.contains(i.x, i.y) && label.contains(i.x + bitmap.width - 1, i.y + bitmap.height - 1)
-                if !fits, bitmap.data.indices.contains(where: { dot in
-                    bitmap.data[dot] != 0 && !label.contains(i.x + dot % bitmap.width, i.y + dot / bitmap.width)
+                if !c.bounds.contains(c.mapped(e.unrotatedBounds)), bitmap.data.indices.contains(where: { index in
+                    guard bitmap.data[index] != 0 else { return false }
+                    let dot = DotRect(x: i.x + index % bitmap.width, y: i.y + index / bitmap.width, w: 1, h: 1)
+                    return !c.bounds.contains(c.mapped(dot))
                 }) {
                     warnings.append("Image \(n + 1) has ink outside the label that will be clipped")
                 }
@@ -86,20 +91,19 @@ public enum Renderer {
         case .middle: top = t.y + (t.h - block) / 2
         case .bottom: top = t.y + t.h - block
         }
-        var box = Canvas(width: t.w, height: t.h)
+        let clip = DotRect(x: t.x, y: t.y, w: t.w, h: t.h)
+        if t.invert == true { c.fill(x: t.x, y: t.y, w: t.w, h: t.h) }
         for l in lines {
             let w = face.width(of: l)
             let x: Int
             switch t.align ?? .left {
-            case .left: x = 0
-            case .center: x = (t.w - w) / 2
-            case .right: x = t.w - w
+            case .left: x = t.x
+            case .center: x = t.x + (t.w - w) / 2
+            case .right: x = t.x + t.w - w
             }
-            box.text(l, face: face, x: x, baseline: top - t.y + face.ascent)
+            c.text(l, face: face, x: x, baseline: top + face.ascent, ink: t.invert != true, clip: clip)
             top += face.lineHeight
         }
-        if t.invert == true { c.fill(x: t.x, y: t.y, w: t.w, h: t.h) }
-        for yy in 0..<t.h { for xx in 0..<t.w where box[xx, yy] { c.set(t.x + xx, t.y + yy, t.invert != true) } }
         return warnings
     }
 
@@ -112,7 +116,9 @@ public enum Renderer {
         for y in 0..<code.size { for x in 0..<code.size where code.module(x, y) { c.fill(x: q.x + off + x * m, y: q.y + off + y * m, w: m, h: m) } }
         var warnings: [String] = []
         if m < 2 { warnings.append("QR \(index + 1): \(code.size) modules in \(q.size) dots gives 1-dot modules, which may not scan; shorten the data or enlarge it") }
-        if q.x + q.size > c.width || q.y + q.size > c.height || q.x < 0 || q.y < 0 { warnings.append("QR \(index + 1) runs off the label") }
+        if !c.bounds.contains(c.mapped(DotRect(x: q.x, y: q.y, w: q.size, h: q.size))) {
+            warnings.append("QR \(index + 1) runs off the label")
+        }
         return warnings
     }
 
@@ -121,24 +127,35 @@ public enum Renderer {
             let near = Icons.search(i.name, limit: 3).map(\.name)
             throw LabelError.template("Icon \(index + 1): no icon named \"\(i.name)\"" + (near.isEmpty ? "" : ". Did you mean \(near.joined(separator: ", "))?"))
         }
+        let frame = i.frame(bitmapSize: bm.size)
+        if let rotation = i.rotation, rotation != .upright { c.transform = ElementTransform(frame: frame, rotation: rotation) }
         let off = (i.size - bm.size) / 2
         if i.invert == true { c.fill(x: i.x, y: i.y, w: i.size, h: i.size) }
         for (y, row) in bm.ink.enumerated() { for (x, ink) in row.enumerated() where ink { c.set(i.x + off + x, i.y + off + y, i.invert != true) } }
         var warnings: [String] = []
         if bm.size > i.size { warnings.append("Icon \(index + 1): \(i.size) dots is below the smallest size (\(bm.size)); it overflows its box") }
-        if i.x < 0 || i.y < 0 || i.x + i.size > c.width || i.y + i.size > c.height { warnings.append("Icon \(index + 1) runs off the label") }
+        if !c.bounds.contains(c.mapped(frame)) { warnings.append("Icon \(index + 1) runs off the label") }
         return warnings
     }
 
     static func drawBarcode(_ b: Template.Element.Barcode, on c: inout Canvas, index: Int) throws -> [String] {
         let sym = (b.symbology ?? "code128").lowercased()
         guard sym == "code128" else { throw LabelError.barcode("Barcode \(index + 1): symbology \(sym) is not supported yet (code128)") }
-        let cols = try Code128.columns(b.data, moduleDots: b.moduleDots ?? 2)
-        let x0 = b.w.map { b.x + ($0 - cols.count) / 2 } ?? b.x
-        for (i, bar) in cols.enumerated() where bar { c.fill(x: x0 + i, y: b.y, w: 1, h: b.h) }
+        let symbol = try Code128.symbol(b.data, moduleDots: b.moduleDots ?? 2)
+        let x0 = b.symbolStart(symbol.width)
+        if let rotation = b.rotation, rotation != .upright {
+            c.transform = ElementTransform(frame: b.frame(symbolWidth: symbol.width), rotation: rotation)
+        }
+        var x = x0 + 10 * symbol.moduleDots
+        for (i, run) in symbol.runs.enumerated() {
+            let width = run * symbol.moduleDots
+            if i % 2 == 0 { c.fill(x: x, y: b.y, w: width, h: b.h) }
+            x += width
+        }
         var warnings: [String] = []
-        if x0 < 0 || x0 + cols.count > c.width || (b.w.map { cols.count > $0 } ?? false) {
-            warnings.append("Barcode \(index + 1) is \(cols.count) dots wide with quiet zones and does not fit; it will not scan")
+        let footprint = c.mapped(DotRect(x: x0, y: b.y, w: symbol.width, h: b.h))
+        if !c.bounds.contains(footprint) || (b.w.map { symbol.width > $0 } ?? false) {
+            warnings.append("Barcode \(index + 1) is \(symbol.width) dots wide with quiet zones and does not fit; it will not scan")
         }
         if (b.moduleDots ?? 2) < 2 { warnings.append("Barcode \(index + 1): 1-dot modules may not scan reliably on thermal paper") }
         return warnings

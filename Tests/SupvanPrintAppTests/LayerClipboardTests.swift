@@ -52,6 +52,43 @@ final class LayerClipboardTests: XCTestCase {
     }
 
     @MainActor
+    func testRotatedSelectionKeepsItsPrintedDotsAfterPasteAndReopen() async throws {
+        let model = DesignerModel()
+        let layers: [Template.Element] = [
+            .icon(.init(x: 16, y: 8, size: 24, name: "arrow-right")),
+            .text(.init(x: 40, y: 8, w: 36, h: 24, text: "E11", size: 12)),
+            .qr(.init(x: 16, y: 32, size: 48, data: "L-42")),
+        ]
+        let blank = Template(name: "Second label", lengthMM: 50, elements: [])
+        model.load(Template(name: "First label", lengthMM: 50, elements: layers))
+        model.editor.selectAll()
+        model.editor.rotateSelection(clockwise: true, record: model.previewRecord)
+        model.editor.nudge(dx: 5, dy: 1)
+        let expected = model.bitmap
+        let turned = model.template.elements
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        model.copyLayers(to: board)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        model.load(blank, url: file)
+        model.pasteLayers(from: board)
+        XCTAssertEqual(model.bitmap, expected)
+        XCTAssertEqual(model.template.elements, turned)
+        XCTAssertEqual(model.editor.selectedIndices.count, layers.count)
+        model.editor.undo()
+        XCTAssertEqual(model.template, blank)
+        model.editor.redo()
+        model.save()
+        model.load(try Template.decode(Data(contentsOf: file)))
+        XCTAssertEqual(model.template.elements, turned)
+        XCTAssertEqual(model.bitmap, expected)
+        let queue = AppModel(persist: false)
+        model.addToQueue(queue)
+        XCTAssertEqual(queue.queue.first?.image, expected)
+    }
+
+    @MainActor
     func testDestinationFieldKeepsItsValueAndOnlySelectedLayersAreCopied() async {
         let m = DesignerModel()
         let q = Template.Element.qr(.init(x: 8, y: 8, size: 80, data: "{{site}}"))

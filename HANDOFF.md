@@ -26,6 +26,10 @@ status section at the end of each working session.
 
 Templates embed editable monochrome artwork. The file picker imports at the current print threshold, and the renderer preserves one pixel per dot and warns about clipped ink. Coverage is in `ImageLayerTests` and `QueueStoreTests`.
 
+### Designer rotation
+
+The inspector turns editable elements in 90° steps, individually or as a group. The renderer handles whole-dot rotation before clipping and compositing, and templates retain the rotation on save and reopen. Exact-dot, bounds and editor coverage is in `RotationTests`. Cross-label clipboard coverage in `LayerClipboardTests` checks that a turned group retains the same dots through save, reopen and queueing. Apple Vision decoded the URL from a rotated QR proof, and fresh PNGs of all 15 unmodified starters matched their previous renders byte for byte.
+
 ## 1. Open questions
 
 - Do other E11 units print rows 0–1? The tested unit left them blank in e-series. A second unit will help determine whether the edge loss is specific to that unit.

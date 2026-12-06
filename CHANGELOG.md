@@ -6,6 +6,7 @@ Versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Turn any editable label element or a selection of layers left or right by 90° in the designer. Templates save the orientation, with the same dots in previews and queued labels. [Label designer](docs/DESIGNER.md)
 - Prepare high-resolution photos and illustrations at a chosen physical height, proof a batch in the Mac app, or export native PNGs with `e11print prepare`. [Artwork guide](docs/ARTWORK.md).
 - Template tape preflight in the app. Queue rows and reprints retain their tape requirement. The app blocks a mismatched batch and lets you recheck the tape after changing the roll.
 - Preview look: **Ink** (default) draws labels with smoothed edges, as the tape looks; **Dots** shows every dot as a square. Applies to the main preview, designer, Quick Label and Printer Setup, and fixes the uneven, grainy dots at non-whole zoom factors. Screen only: what prints is unchanged.

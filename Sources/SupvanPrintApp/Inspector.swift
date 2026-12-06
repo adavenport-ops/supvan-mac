@@ -46,6 +46,25 @@ struct Inspector: View {
             }
             if !m.editor.selectedIndices.isEmpty {
                 Section {
+                    LabeledContent("Rotation") {
+                        HStack {
+                            Button { m.editor.rotateSelection(clockwise: false, record: m.previewRecord) } label: {
+                                Label("Left", systemImage: "rotate.left")
+                            }
+                            .accessibilityLabel("Rotate counterclockwise 90 degrees")
+                            .help("Rotate counterclockwise 90°")
+                            Button { m.editor.rotateSelection(clockwise: true, record: m.previewRecord) } label: {
+                                Label("Right", systemImage: "rotate.right")
+                            }
+                            .accessibilityLabel("Rotate clockwise 90 degrees")
+                            .help("Rotate clockwise 90°")
+                            if let element = m.editor.selected {
+                                Text("\(element.rotation.rawValue)°").monospacedDigit()
+                                    .accessibilityLabel("Rotation \(element.rotation.rawValue) degrees clockwise")
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
                     HStack {
                         Button { m.editor.reorder(up: false) } label: { Image(systemName: "square.2.layers.3d.bottom.filled") }.help("Send backward")
                         Button { m.editor.reorder(up: true) } label: { Image(systemName: "square.2.layers.3d.top.filled") }.help("Bring forward")
@@ -152,7 +171,7 @@ struct ElementInspector: View {
                     IntField(b[\.y]).accessibilityLabel("Y position")
                 }
             }
-            LabeledContent("Size", value: "\(v.bitmap.width) × \(v.bitmap.height) dots")
+            LabeledContent("Size", value: "\(element.bounds.w) × \(element.bounds.h) dots")
         }
     }
 }

@@ -137,6 +137,8 @@ Scan to save a contact: phones read the QR as a MECARD (iOS Camera and Android b
 | `image` | `x y bitmap`. `bitmap` embeds `width`, `height` and `bits` (base64 of row-major bits, most significant bit first, with zero padding in the final byte). Maximum size is 2,400 × 96 dots. Ink is drawn at its original size and paper leaves underlying elements visible. |
 | `barcode` | `x y h data` plus optional `symbology` (`code128`), `moduleDots` (default 2) and `w` (centre the barcode in this width) |
 
+All element types accept an optional integer `rotation` in clockwise degrees: `0` (the default), `90`, `180` or `270`. Rotation keeps the top-left of the element's bounds fixed and swaps their width and height on quarter turns. Other fields, including image data, line endpoints and the text box size, describe the element before rotation. Barcode bounds use the resolved data and include the quiet zones.
+
 ## Optional metadata
 
 `summary` (one line), `tape` (`continuous` or `die-cut`, a hint) and `sample` (an object of example values) are optional. The app checks queued templates against the detected or selected tape. Templates without these optional fields still load.
