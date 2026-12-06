@@ -51,6 +51,7 @@ public struct Template: Codable, Equatable, Sendable {
         case box(Box)
         case line(Line)
         case barcode(Barcode)
+        case qr(QR)
 
         public struct Text: Codable, Equatable, Sendable {
             public var x: Int, y: Int, w: Int, h: Int
@@ -97,7 +98,19 @@ public struct Template: Codable, Equatable, Sendable {
             }
         }
 
-        enum Kind: String, Codable { case text, box, line, barcode }
+        public struct QR: Codable, Equatable, Sendable {
+            public var x: Int, y: Int
+            /// Square side in dots; modules are whole dots, as large as fit.
+            public var size: Int
+            public var data: String
+            /// L, M (default), Q or H. Nayuki's encoder raises it when that costs no extra size.
+            public var ecc: String?
+            public init(x: Int, y: Int, size: Int, data: String, ecc: String? = nil) {
+                self.x = x; self.y = y; self.size = size; self.data = data; self.ecc = ecc
+            }
+        }
+
+        enum Kind: String, Codable { case text, box, line, barcode, qr }
         enum K: String, CodingKey { case type }
 
         public init(from decoder: Decoder) throws {
@@ -107,6 +120,7 @@ public struct Template: Codable, Equatable, Sendable {
             case .box: self = .box(try Box(from: decoder))
             case .line: self = .line(try Line(from: decoder))
             case .barcode: self = .barcode(try Barcode(from: decoder))
+            case .qr: self = .qr(try QR(from: decoder))
             }
         }
 
@@ -117,6 +131,7 @@ public struct Template: Codable, Equatable, Sendable {
             case .box(let v): try c.encode(Kind.box, forKey: .type); try v.encode(to: encoder)
             case .line(let v): try c.encode(Kind.line, forKey: .type); try v.encode(to: encoder)
             case .barcode(let v): try c.encode(Kind.barcode, forKey: .type); try v.encode(to: encoder)
+            case .qr(let v): try c.encode(Kind.qr, forKey: .type); try v.encode(to: encoder)
             }
         }
     }
@@ -149,6 +164,7 @@ public struct Template: Codable, Equatable, Sendable {
             switch e {
             case .text(let t): s = t.text
             case .barcode(let b): s = b.data
+            case .qr(let q): s = q.data
             default: continue
             }
             for f in Self.placeholders(in: s) where !seen.contains(f) { seen.append(f) }
@@ -187,6 +203,7 @@ public struct Template: Codable, Equatable, Sendable {
             switch $0 {
             case .text(var v): v.text = Self.fill(v.text, record); return .text(v)
             case .barcode(var v): v.data = Self.fill(v.data, record); return .barcode(v)
+            case .qr(var v): v.data = Self.fill(v.data, record); return .qr(v)
             default: return $0
             }
         }

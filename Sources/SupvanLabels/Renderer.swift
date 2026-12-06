@@ -25,6 +25,8 @@ public enum Renderer {
                 warnings += drawText(tx, on: &c, index: n)
             case .barcode(let b):
                 warnings += try drawBarcode(b, on: &c, index: n)
+            case .qr(let q):
+                warnings += try drawQR(q, on: &c, index: n)
             }
         }
         return RenderResult(bitmap: c.bitmap, warnings: warnings)
@@ -84,6 +86,19 @@ public enum Renderer {
         }
         if t.invert == true { c.fill(x: t.x, y: t.y, w: t.w, h: t.h) }
         for yy in 0..<t.h { for xx in 0..<t.w where box[xx, yy] { c.set(t.x + xx, t.y + yy, t.invert != true) } }
+        return warnings
+    }
+
+    static func drawQR(_ q: Template.Element.QR, on c: inout Canvas, index: Int) throws -> [String] {
+        guard let ecc = QRCode.Ecc(letter: q.ecc ?? "M") else { throw LabelError.barcode("QR \(index + 1): ecc is L, M, Q or H") }
+        let code = try QRCode.encode(text: q.data, ecc: ecc)
+        let m = q.size / code.size
+        guard m >= 1 else { throw LabelError.barcode("QR \(index + 1) needs at least \(code.size) dots; it has \(q.size)") }
+        let off = (q.size - m * code.size) / 2
+        for y in 0..<code.size { for x in 0..<code.size where code.module(x, y) { c.fill(x: q.x + off + x * m, y: q.y + off + y * m, w: m, h: m) } }
+        var warnings: [String] = []
+        if m < 2 { warnings.append("QR \(index + 1): \(code.size) modules in \(q.size) dots gives 1-dot modules, which may not scan; shorten the data or enlarge it") }
+        if q.x + q.size > c.width || q.y + q.size > c.height || q.x < 0 || q.y < 0 { warnings.append("QR \(index + 1) runs off the label") }
         return warnings
     }
 
