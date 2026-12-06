@@ -67,12 +67,11 @@ public struct LabelLayout: Sendable, Equatable {
         let page = page(for: image)
         let g = try HeadRaster.place(page, inkRows: profile.inkRows, endTrim: profile.endTrimDots)
         var d = [UInt8](repeating: 0, count: canvasWidth * headDots)
-        let start = profile == .g15 ? profile.endTrimDots : ESeriesEncoder.marginDots
-        let skip = profile == .g15 ? 0 : ESeriesEncoder.marginDots
-        for r in 0..<headDots {
-            for c in skip..<(g.cols - skip) where g.dots[r * g.cols + c] != 0 {
-                let x = (profile == .g15 ? start + c : c)
-                if x < canvasWidth { d[r * canvasWidth + x] = 1 }
+        let loss = profile.edgeLoss
+        for y in loss.top..<(headDots - loss.bottom) {
+            for column in 0..<g.cols where g.dots[y * g.cols + column] != 0 {
+                let x = column + profile.endTrimDots
+                if x >= loss.left && x < canvasWidth - loss.right { d[y * canvasWidth + x] = 1 }
             }
         }
         return Bitmap(width: canvasWidth, height: headDots, data: d)

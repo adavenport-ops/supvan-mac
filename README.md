@@ -24,7 +24,7 @@ First target: the **Katasymbol E11**.
 | Vendor parity | 30/30 golden E11 scenarios match the vendor app's own print code, LZMA streams included |
 | App | Queue, drag and drop, true-dot preview (unprintable ink in red), tape, length, density, copies, threshold, battery and errors, remembered settings, debug panel with live frame log |
 | CLI | `e11print scan`, `status`, `test-pattern`, print a file or folder, `--simulate` |
-| Hardware | Not yet printed on a real E11 with this code. See [HANDOFF.md](HANDOFF.md) |
+| Hardware | macOS CLI verified over BLE on one E11 with 15 mm continuous tape. Mac app and die-cut hardware validation are pending. [ADR 0004](docs/adr/0004-e11-bring-up-results.md) |
 
 The vendor phone app resizes and dithers every image, so clean black-and-white
 artwork prints grainy, and it prints one label at a time. The vendor Mac app
@@ -34,7 +34,7 @@ does not connect to the E11 at all. That is why this exists.
 
 | Models | Link | Status | Reference | Offline tests |
 |---|---|---|---|---|
-| **E11** | BLE | **Supported** (hardware test pending) | marco308, khromov `e11.ts` | Golden 30/30 |
+| **E11** | BLE | **Supported** (CLI verified on continuous stock) | marco308, khromov `e11.ts` | Golden 30/30 |
 | E12 | BLE | **Experimental**: `SupvanCore` driver, not yet in the CLI or app | khromov `e12.ts` (supvan-e12) | supvan-e12 buffers 4/4, jobs on simulator |
 | E10 / T10 / T11 / T12 / A10 | BLE | Reference available | khromov `t15.ts`, supvan-cups | Fixtures upstream |
 | T50 / T80 / A50 | USB HID, BLE | Reference available | khromov `t5080.ts`, supvan-cups | Fixtures upstream |
@@ -82,6 +82,8 @@ Then read the strip with [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) before p
 
 ### The app
 
+<img src="Resources/AppIcon.png" alt="Supvan Print app icon" width="80" height="80">
+
 ```sh
 make app && open "dist/Supvan Print.app"
 ```
@@ -89,6 +91,8 @@ make app && open "dist/Supvan Print.app"
 macOS asks for Bluetooth permission the first time (for the CLI, it asks on behalf of your terminal).
 
 From other apps: Services > Print as Label, `supvanprint://quick?text=...` links for Shortcuts, and dropping images on the Dock icon. [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
+
+For high-resolution photos or illustrations, choose **File → Prepare Artwork…** to fit the source to the tape and compare the printer dots before queueing. [Artwork guide](docs/ARTWORK.md).
 
 Paste an image or text with Command-V. Imported images print 1:1; the preview offers opt-in crop, thicken, invert and whole-number scale (ADR 0003).
 
@@ -129,7 +133,7 @@ Every frame sent and received is logged in full to `~/Library/Logs/SupvanMac/fra
 
 ## Field reports
 
-None yet. Yours could be the first: [open a bring-up report](https://github.com/adavenport-ops/supvan-mac/issues/new?template=printer_bringup_report.yml).
+[ADR 0004](docs/adr/0004-e11-bring-up-results.md) records the first E11 bring-up on 2026-12-06. [Open a bring-up report](https://github.com/adavenport-ops/supvan-mac/issues/new?template=printer_bringup_report.yml) for results from another unit, firmware or stock.
 
 ## Documentation
 
@@ -195,13 +199,12 @@ claude mcp add supvan -- "$PWD/.build/release/supvan-mcp" --simulate
 
 See [ROADMAP.md](ROADMAP.md) for the plan.
 
-
-- No real-hardware print with this code yet; the two E11 profiles disagree (ADR 0001) and a bring-up test decides the default.
+- Both E11 profiles printed from the macOS CLI on one unit using continuous stock. E-series remains the default. The top two rows were blank on that unit, and the app warns about ink in that area. [ADR 0004](docs/adr/0004-e11-bring-up-results.md)
 - macOS only for printing. `SupvanCore` and the simulated CLI run on Linux.
 - No USB HID transport yet, which every USB family needs.
 - Not signed or notarised; the app is ad-hoc signed for local use.
 
-Roadmap: E11 hardware validation, then E12 and E10/T10 (BLE, golden fixtures
+Roadmap: finish E11 Mac app and die-cut validation, then E12 and E10/T10 (BLE, golden fixtures
 exist upstream), then a USB HID transport for T50/T80 and the G series.
 
 ## Credits and acknowledgements

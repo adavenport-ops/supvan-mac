@@ -219,6 +219,19 @@ final class StarterTemplateTests: XCTestCase {
         XCTAssertEqual(ProtocolProfile.g15.edgeLoss, EdgeLoss(top: 4, bottom: 4, left: 16, right: 16))
     }
 
+    func testProofMasksOnlyTheObservedEdgesAndLeavesPrintPageIntact() throws {
+        let full = Bitmap(width: 80, height: 96) { _, _ in true }
+        for profile in [ProtocolProfile.eSeries, .g15] {
+            let layout = LabelLayout(labelLengthMM: 10, profile: profile)
+            let edge = profile.edgeLoss
+            let expected = Bitmap(width: 80, height: 96) { x, y in
+                x >= edge.left && x < 80 - edge.right && y >= edge.top && y < 96 - edge.bottom
+            }
+            XCTAssertEqual(try layout.printedDots(for: full), expected)
+            XCTAssertEqual(layout.page(for: full), full)
+        }
+    }
+
     func testLoadByIDOrPath() throws {
         XCTAssertEqual(try Template.load("asset-tag-qr").name, "Asset tag, QR")
         XCTAssertThrowsError(try Template.load("no-such-template"))

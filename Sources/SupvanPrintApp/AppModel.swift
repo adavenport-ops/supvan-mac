@@ -24,6 +24,8 @@ struct QueueItem: Identifiable {
     var copies: Int?
     /// Left in the queue but not printed.
     var skip = false
+    var batchName: String?
+    var displayName: String { batchName ?? url.lastPathComponent }
 }
 
 @MainActor
@@ -50,6 +52,7 @@ final class AppModel: ObservableObject {
     let store = QueueStore(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("SupvanMac", isDirectory: true))
     @Published var selection: QueueItem.ID?
+    @Published var artworkRequest: ArtworkRequest?
     @Published var found: [DiscoveredPrinter] = []
     @Published var connected = false
     @Published var connecting = false
@@ -127,6 +130,10 @@ final class AppModel: ObservableObject {
 
     func layout(for item: QueueItem) -> LabelLayout {
         LabelLayout(labelLengthMM: item.lengthMM ?? length(for: item.image), profile: profile)
+    }
+
+    func cropsImportedImage(_ item: QueueItem) -> Bool {
+        !item.designed && (item.image.height > profile.inkRows || item.image.width > layout(for: item).canvasWidth)
     }
 
     // MARK: Files
@@ -221,6 +228,47 @@ final class AppModel: ObservableObject {
         let b = TestPattern.borderAndGrid(lengthMM: 50)
         queue.append(QueueItem(url: URL(fileURLWithPath: "/test-pattern-50mm"), image: b, warnings: []))
         selection = queue.last?.id
+    }
+
+    func openArtworkPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Prepare Artwork"
+        panel.prompt = "Prepare"
+        panel.message = "Choose photos, illustrations or a folder of images."
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        panel.allowedContentTypes = [.png, .jpeg, .heic, .heif, .tiff, .bmp, .gif]
+        if !lastFolder.isEmpty { panel.directoryURL = URL(fileURLWithPath: lastFolder) }
+        if panel.runModal() == .OK { artworkRequest = ArtworkRequest(urls: panel.urls) }
+    }
+
+    /// Keep the approved dots with the queue/history, even if the source later moves.
+    func applyArtwork(_ proofs: [(file: ArtworkFile, dots: Bitmap)], replacing id: UUID?) {
+        guard !busy, !proofs.isEmpty else { return }
+        if let id {
+            guard let i = queue.firstIndex(where: { $0.id == id }), proofs.count == 1 else {
+                message = "The original image is no longer queued."
+                return
+            }
+            let b = proofs[0].dots
+            var item = queue[i]
+            item.image = b
+            item.original = nil
+            item.edits = ImageEdits()
+            item.designed = true
+            item.lengthMM = LabelLayout.lengthMM(forWidth: b.width)
+            item.state = .ready
+            item.warnings = []
+            queue[i] = item
+            selection = id
+        } else {
+            let items = proofs.map { proof in
+                QueueItem(url: proof.file.url, image: proof.dots, warnings: [], designed: true,
+                          lengthMM: LabelLayout.lengthMM(forWidth: proof.dots.width), batchName: proof.file.relativePNG)
+            }
+            queue.append(contentsOf: items)
+            selection = items.first?.id
+        }
     }
 
     func openPanel() {
@@ -433,7 +481,7 @@ final class AppModel: ObservableObject {
     // MARK: Saved queue and history
 
     func saved(_ i: QueueItem) -> SavedLabel {
-        SavedLabel(path: i.url.path, name: i.url.lastPathComponent, dots: i.designed ? i.image : nil, lengthMM: i.lengthMM,
+        SavedLabel(path: i.url.path, name: i.displayName, dots: i.designed ? i.image : nil, lengthMM: i.lengthMM,
                    requiredTape: i.requiredTape, edits: i.edits, copies: i.copies, skip: i.skip, done: i.state == .done)
     }
 
@@ -449,7 +497,7 @@ final class AppModel: ObservableObject {
             let url = URL(fileURLWithPath: l.path)
             if let b = l.dots?.bitmap {
                 queue.append(QueueItem(url: url, image: b, warnings: [], state: asDone && l.done ? .done : .ready, designed: true,
-                                       lengthMM: l.lengthMM, requiredTape: l.requiredTape, copies: l.copies, skip: l.skip))
+                                       lengthMM: l.lengthMM, requiredTape: l.requiredTape, copies: l.copies, skip: l.skip, batchName: l.name))
             } else if let loaded = try? ImageLoader.load(url, threshold: UInt8(clamping: threshold)) {
                 var item = QueueItem(url: url, image: loaded.bitmap, warnings: loaded.warnings, state: asDone && l.done ? .done : .ready,
                                      lengthMM: l.lengthMM, requiredTape: l.requiredTape, copies: l.copies, skip: l.skip)
@@ -521,7 +569,7 @@ final class AppModel: ObservableObject {
                     self.lastPrinted = (cur.image, layout.labelLengthMM, cur.requiredTape)
                 } catch {
                     self.set(item.id, .failed("\(error)"))
-                    self.message = "\(cur.url.lastPathComponent): \(error)"
+                    self.message = "\(cur.displayName): \(error)"
                     break
                 }
             }

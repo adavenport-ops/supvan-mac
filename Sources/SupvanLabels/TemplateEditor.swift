@@ -20,6 +20,7 @@ extension Template.Element {
         case .barcode: return "Barcode"
         case .qr: return "QR code"
         case .icon: return "Icon"
+        case .image: return "Image"
         }
     }
 
@@ -36,6 +37,8 @@ extension Template.Element {
             return DotRect(x: b.x, y: b.y, w: w, h: b.h)
         case .qr(let q): return DotRect(x: q.x, y: q.y, w: q.size, h: q.size)
         case .icon(let i): return DotRect(x: i.x, y: i.y, w: i.size, h: i.size)
+        case .image(let i):
+            return DotRect(x: i.x, y: i.y, w: i.hasValidDimensions ? i.bitmap.width : 0, h: i.hasValidDimensions ? i.bitmap.height : 0)
         }
     }
 
@@ -47,6 +50,10 @@ extension Template.Element {
         case .barcode(var b): b.x += dx; b.y += dy; return .barcode(b)
         case .qr(var q): q.x += dx; q.y += dy; return .qr(q)
         case .icon(var i): i.x += dx; i.y += dy; return .icon(i)
+        case .image(var i):
+            i.x += Int(Int32(clamping: dx))
+            i.y += Int(Int32(clamping: dy))
+            return .image(i)
         }
     }
 

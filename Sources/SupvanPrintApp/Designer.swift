@@ -2,6 +2,7 @@
 import AppKit
 import SupvanCore
 import SupvanLabels
+import SupvanMac
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -52,8 +53,13 @@ final class DesignerModel: ObservableObject {
         do {
             let r = try Renderer.render(template, record: previewRecord)
             bitmap = r.bitmap
+            let otherBoundsWarnings = editor.outOfBounds.compactMap { index -> String? in
+                let element = template.elements[index]
+                if case .image = element { return nil }
+                return "\(element.kindName) \(index + 1) runs off the label"
+            }
             problems = r.warnings + LabelLayout(labelLengthMM: template.lengthMM, profile: profile).warnings(for: r.bitmap)
-                + editor.outOfBounds.map { "\(template.elements[$0].kindName) \($0 + 1) runs off the label" }
+                + otherBoundsWarnings
         } catch {
             problems = ["\(error)"]
         }
@@ -74,6 +80,19 @@ final class DesignerModel: ObservableObject {
     }
 
     // MARK: Files
+
+    func importImage(threshold: Int) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .bmp, .gif, .tiff]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let maximumSize = (Template.Element.Image.maximumWidth, Template.Element.Image.maximumHeight)
+            let bitmap = try ImageLoader.load(url, threshold: UInt8(clamping: threshold), maximumSize: maximumSize).bitmap
+            let x = max(0, min(8, template.widthDots - bitmap.width))
+            let y = max(0, min(8, template.heightDots - bitmap.height))
+            editor.add(.image(.init(x: x, y: y, bitmap: PackedBitmap(bitmap))))
+        } catch { problems = ["\(error)"] }
+    }
 
     func open() {
         let p = NSOpenPanel()
@@ -176,6 +195,7 @@ struct DesignerView: View {
                 Button { m.add("line") } label: { Label("Line", systemImage: "line.diagonal") }
                 Button { m.add("barcode") } label: { Label("Barcode", systemImage: "barcode") }
                 Button { m.add("qr") } label: { Label("QR", systemImage: "qrcode") }
+                Button { m.importImage(threshold: app.threshold) } label: { Label("Add image", systemImage: "photo") }
                 Button { showIcons = true } label: { Label("Icon", systemImage: "star.square") }
                     .popover(isPresented: $showIcons) { IconPicker { name in
                         if case .icon(var i) = m.editor.selected { i.name = name; m.editor.update(.icon(i)) }
@@ -219,7 +239,7 @@ struct DesignCanvas: View {
             ScrollView([.horizontal, .vertical]) {
                 ZStack(alignment: .topLeading) {
                     DotsImage(bitmap: m.bitmap, pointsPerDot: z)
-                    UnprintableBands(widthDots: m.bitmap.width, profile: m.profile, zoom: z)
+                    UnprintableBands(profile: m.profile, zoom: z)
                     if m.zoom >= 6 { DotGrid(widthDots: m.bitmap.width, heightDots: m.bitmap.height, zoom: z) }
                     ForEach(m.editor.outOfBounds, id: \.self) { i in
                         outline(m.template.elements[i].bounds, z: z).stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
@@ -285,24 +305,21 @@ struct DesignCanvas: View {
     }
 }
 
-/// Columns (and on g15, rows) the head never prints, tinted red.
+/// Tinted bands follow the measured printable area of the selected profile.
 struct UnprintableBands: View {
-    let widthDots: Int
     let profile: ProtocolProfile
     let zoom: CGFloat
 
     var body: some View {
         SwiftUI.Canvas { ctx, size in
-            let ends = profile == .g15 ? profile.endTrimDots : ESeriesEncoder.marginDots
-            let rows = (headDots - profile.inkRows) / 2
+            let loss = profile.edgeLoss
             let red = GraphicsContext.Shading.color(.red.opacity(0.25))
-            let e = CGFloat(ends) * zoom, r = CGFloat(rows) * zoom
-            ctx.fill(Path(CGRect(x: 0, y: 0, width: e, height: size.height)), with: red)
-            ctx.fill(Path(CGRect(x: size.width - e, y: 0, width: e, height: size.height)), with: red)
-            if rows > 0 {
-                ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: r)), with: red)
-                ctx.fill(Path(CGRect(x: 0, y: size.height - r, width: size.width, height: r)), with: red)
-            }
+            let left = CGFloat(loss.left) * zoom, right = CGFloat(loss.right) * zoom
+            let top = CGFloat(loss.top) * zoom, bottom = CGFloat(loss.bottom) * zoom
+            ctx.fill(Path(CGRect(x: 0, y: 0, width: left, height: size.height)), with: red)
+            ctx.fill(Path(CGRect(x: size.width - right, y: 0, width: right, height: size.height)), with: red)
+            ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: top)), with: red)
+            ctx.fill(Path(CGRect(x: 0, y: size.height - bottom, width: size.width, height: bottom)), with: red)
         }
         .allowsHitTesting(false)
     }

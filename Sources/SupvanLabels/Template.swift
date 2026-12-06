@@ -27,6 +27,7 @@ public enum LabelError: Error, Equatable, CustomStringConvertible {
 
 public struct Template: Codable, Equatable, Sendable {
     public static let currentVersion = 1
+    public static let maximumLengthMM = 300
 
     public var version: Int
     public var name: String
@@ -72,6 +73,7 @@ public struct Template: Codable, Equatable, Sendable {
         case barcode(Barcode)
         case qr(QR)
         case icon(Icon)
+        case image(Image)
 
         public struct Text: Codable, Equatable, Sendable {
             public var x: Int, y: Int, w: Int, h: Int
@@ -143,7 +145,40 @@ public struct Template: Codable, Equatable, Sendable {
             }
         }
 
-        enum Kind: String, Codable { case text, box, line, barcode, qr, icon }
+        public struct Image: Codable, Equatable, Sendable {
+            public static let maximumWidth = Template.maximumLengthMM * dotsPerMM
+            public static let maximumHeight = headDots
+
+            // Label coordinates have ample room for off-canvas positioning and safe bounds arithmetic.
+            private var xPosition: Int32
+            private var yPosition: Int32
+            public var bitmap: PackedBitmap
+
+            public var x: Int {
+                get { Int(xPosition) }
+                set { xPosition = Int32(clamping: newValue) }
+            }
+            public var y: Int {
+                get { Int(yPosition) }
+                set { yPosition = Int32(clamping: newValue) }
+            }
+
+            enum CodingKeys: String, CodingKey {
+                case xPosition = "x", yPosition = "y", bitmap
+            }
+
+            public init(x: Int, y: Int, bitmap: PackedBitmap) {
+                xPosition = Int32(clamping: x)
+                yPosition = Int32(clamping: y)
+                self.bitmap = bitmap
+            }
+
+            var hasValidDimensions: Bool {
+                (1...Self.maximumWidth).contains(bitmap.width) && (1...Self.maximumHeight).contains(bitmap.height)
+            }
+        }
+
+        enum Kind: String, Codable { case text, box, line, barcode, qr, icon, image }
         enum K: String, CodingKey { case type }
 
         public init(from decoder: Decoder) throws {
@@ -155,6 +190,12 @@ public struct Template: Codable, Equatable, Sendable {
             case .barcode: self = .barcode(try Barcode(from: decoder))
             case .qr: self = .qr(try QR(from: decoder))
             case .icon: self = .icon(try Icon(from: decoder))
+            case .image:
+                let image = try Image(from: decoder)
+                guard image.hasValidDimensions, image.bitmap.packedData != nil else {
+                    throw LabelError.template("Invalid image bitmap (maximum \(Image.maximumWidth) × \(Image.maximumHeight) dots)")
+                }
+                self = .image(image)
             }
         }
 
@@ -167,6 +208,7 @@ public struct Template: Codable, Equatable, Sendable {
             case .barcode(let v): try c.encode(Kind.barcode, forKey: .type); try v.encode(to: encoder)
             case .qr(let v): try c.encode(Kind.qr, forKey: .type); try v.encode(to: encoder)
             case .icon(let v): try c.encode(Kind.icon, forKey: .type); try v.encode(to: encoder)
+            case .image(let v): try c.encode(Kind.image, forKey: .type); try v.encode(to: encoder)
             }
         }
     }
@@ -178,7 +220,7 @@ public struct Template: Codable, Equatable, Sendable {
         do { t = try JSONDecoder().decode(Template.self, from: data) }
         catch { throw LabelError.template("Not a valid template: \(error)") }
         guard t.version == currentVersion else { throw LabelError.template("Template version \(t.version) is not supported (expected \(currentVersion))") }
-        guard (5...300).contains(t.lengthMM) else { throw LabelError.template("lengthMM must be 5 to 300") }
+        guard (5...maximumLengthMM).contains(t.lengthMM) else { throw LabelError.template("lengthMM must be 5 to \(maximumLengthMM)") }
         guard (8...SupvanCore.headDots).contains(t.heightDots) else { throw LabelError.template("heightDots must be 8 to \(SupvanCore.headDots)") }
         if let tape = t.tape, !["continuous", "die-cut"].contains(tape) { throw LabelError.template("tape must be continuous or die-cut") }
         return t

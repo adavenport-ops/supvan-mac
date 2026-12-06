@@ -1,0 +1,116 @@
+#if os(macOS)
+import Foundation
+import SupvanCore
+import SupvanLabels
+import SupvanMac
+@testable import SupvanPrintApp
+import XCTest
+
+final class ArtworkQueueTests: XCTestCase {
+    @MainActor
+    func testArtworkReplacesOversizedItemInPlace() async throws {
+        let directory = try temporaryDirectory()
+        let source = try artwork(in: directory)
+        let loaded = try ImageLoader.load(source)
+        let proof = try prepareArtwork(source)
+        let app = AppModel(persist: false)
+        app.addTestPattern()
+        let item = QueueItem(url: source, image: loaded.bitmap, warnings: loaded.warnings, state: .failed("old"),
+                             edits: ImageEdits(invert: true), original: loaded.bitmap, copies: 3, skip: true)
+        app.queue.append(item)
+        app.addTestPattern()
+        let order = app.queue.map(\.id)
+        XCTAssertEqual(item.image.height, 104)
+        XCTAssertFalse(item.warnings.isEmpty)
+
+        app.applyArtwork([proof], replacing: item.id)
+
+        XCTAssertEqual(app.queue.map(\.id), order)
+        XCTAssertEqual(app.selection, item.id)
+        let replaced = try XCTUnwrap(app.queue.first(where: { $0.id == item.id }))
+        XCTAssertEqual(replaced.url, source)
+        XCTAssertEqual(replaced.image, proof.dots)
+        XCTAssertEqual(replaced.lengthMM, 55)
+        XCTAssertEqual(replaced.copies, 3)
+        XCTAssertTrue(replaced.skip)
+        XCTAssertTrue(replaced.designed)
+        XCTAssertEqual(replaced.state, .ready)
+        XCTAssertTrue(replaced.warnings.isEmpty)
+        XCTAssertTrue(replaced.edits.isIdentity)
+        XCTAssertNil(replaced.original)
+    }
+
+    @MainActor
+    func testApprovedDotsSurviveQueueRoundTripAndSourceChanges() async throws {
+        let directory = try temporaryDirectory()
+        let source = try artwork(in: directory)
+        let proof = try prepareArtwork(source)
+        let app = AppModel(persist: false)
+        app.applyArtwork([proof], replacing: nil)
+        XCTAssertEqual(app.selection, app.queue.first?.id)
+        let approved = try XCTUnwrap(app.queue.first)
+        let isolatedStore = QueueStore(directory: directory.appendingPathComponent("store"))
+        try isolatedStore.saveQueue([app.saved(approved)])
+
+        let defaults = UserDefaults.standard
+        let originalArgs = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defaults.setVolatileDomain(originalArgs.merging(["threshold": 1, "autoLength": false, "labelLengthMM": 30]) { _, new in new },
+                                   forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(originalArgs, forName: UserDefaults.argumentDomain) }
+        try Data("The source has changed".utf8).write(to: source)
+        let restored = AppModel(persist: false)
+        XCTAssertEqual(restored.threshold, 1)
+        XCTAssertFalse(restored.autoLength)
+
+        restored.restore(isolatedStore.loadQueue(), asDone: false)
+        try FileManager.default.removeItem(at: source)
+        restored.reloadThreshold()
+
+        XCTAssertNil(restored.message)
+        let row = try XCTUnwrap(restored.queue.first)
+        XCTAssertEqual(row.image, proof.dots)
+        XCTAssertEqual(restored.layout(for: row).labelLengthMM, 55)
+    }
+
+    @MainActor
+    func testInvalidReplacementAndBusyQueueMakeNoPartialChanges() async throws {
+        let directory = try temporaryDirectory()
+        let source = try artwork(in: directory)
+        let proof = try prepareArtwork(source)
+        let app = AppModel(persist: false)
+        app.addTestPattern()
+        let original = try XCTUnwrap(app.queue.first)
+
+        app.applyArtwork([proof, proof], replacing: original.id)
+        XCTAssertEqual(app.queue.map(\.id), [original.id])
+        XCTAssertEqual(app.queue.first?.image, original.image)
+        app.applyArtwork([proof], replacing: UUID())
+        XCTAssertEqual(app.queue.map(\.id), [original.id])
+        XCTAssertEqual(app.selection, original.id)
+
+        app.busy = true
+        app.applyArtwork([proof, proof], replacing: nil)
+        XCTAssertEqual(app.queue.map(\.id), [original.id])
+        XCTAssertEqual(app.selection, original.id)
+    }
+
+    private func temporaryDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        return directory
+    }
+
+    private func artwork(in directory: URL) throws -> URL {
+        let file = directory.appendingPathComponent("source.png")
+        let sample = Bitmap(width: 520, height: 104) { x, y in (4..<516).contains(x) && (16..<88).contains(y) && x % 8 < 4 }
+        try PNG.encode(sample).write(to: file)
+        return file
+    }
+
+    private func prepareArtwork(_ source: URL) throws -> (file: ArtworkFile, dots: Bitmap) {
+        let file = try XCTUnwrap(ArtworkFile.collect([source]).first)
+        return (file, try file.prepare(heightDots: 88, mode: .illustration, threshold: 144))
+    }
+}
+#endif

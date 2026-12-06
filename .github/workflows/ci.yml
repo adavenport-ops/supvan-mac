@@ -38,6 +38,8 @@ jobs:
         run: |
           scripts/build-app.sh
           test -d "dist/Supvan Print.app/Contents/Resources/SupvanMac_SupvanLabels.bundle"
+          icon_file="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "dist/Supvan Print.app/Contents/Info.plist")"
+          cmp Resources/AppIcon.icns "dist/Supvan Print.app/Contents/Resources/$icon_file"
           codesign --verify --strict --verbose=2 "dist/Supvan Print.app"
           # The packaged app must find its own fonts, templates and icons, not the build directory's.
           mv .build .build-hidden

@@ -6,6 +6,7 @@
 //   e11print [print] <file.png | folder/> [options]
 //   e11print [print] --template <t.json> [--data rows.csv|.xlsx | --field name=value ...] [options]
 //   e11print quick "Line one" ["Line two"] [--icon name] [--length mm] [options]
+//   e11print prepare <image|folder> --out <new-folder> [--mode illustration|photo] [--height-mm 11]
 //   e11print templates
 //   e11print icons <search words>
 //   e11print render --template <t.json> [--data rows.csv|.xlsx | --field ...] --out <folder> [--scale 1]
@@ -56,6 +57,8 @@ struct Options {
     var fields: [String: String] = [:]
     var out: String?
     var scale = 1
+    var artworkMode: String?
+    var artworkHeight: Int?
     var icon: String?
 }
 
@@ -80,7 +83,7 @@ func parse(_ args: [String]) -> Options {
     while i < args.count {
         let a = args[i]
         switch a {
-        case "scan", "status", "test-pattern", "print", "render", "templates", "icons", "quick":
+        case "scan", "status", "test-pattern", "print", "render", "templates", "icons", "quick", "prepare":
             if o.paths.isEmpty && o.command == "print" { o.command = a } else { o.paths.append(a) }
         case "--tape":
             o.tapeSet = true
@@ -89,6 +92,8 @@ func parse(_ args: [String]) -> Options {
             case "die-cut", "diecut": o.tape = .dieCut
             default: fail("--tape is continuous or die-cut")
             }
+        case "--mode": o.artworkMode = value()
+        case "--height-mm": o.artworkHeight = need(Int(value()), "--height-mm needs whole millimetres")
         case "--length": o.lengthMM = need(Int(value()), "--length needs whole millimetres")
         case "--density": o.density = need(Int(value()), "--density needs a number")
         case "--copies": o.copies = max(1, need(Int(value()), "--copies needs a number"))
@@ -121,11 +126,15 @@ func parse(_ args: [String]) -> Options {
         }
         i += 1
     }
+    if o.command != "prepare" && (o.artworkMode != nil || o.artworkHeight != nil) {
+        fail("--mode and --height-mm apply to prepare only")
+    }
     return o
 }
 
 let usage = """
 usage: e11print scan | status | test-pattern [options] | [print] <file.png|folder> [options]
+       e11print prepare <image|folder> --out <new-folder> [--height-mm 1-12] [--mode illustration|photo]
        e11print quick "line one" ["line two"] [--icon name] [options]
        e11print templates | icons <search words>
        e11print [print|render] --template t.json [--data rows.csv|.xlsx | --field k=v ...] [options]
@@ -239,6 +248,12 @@ func run() async throws {
     var o = parse(Array(CommandLine.arguments.dropFirst()))
     if let p = o.template, !o.tapeSet, (try? Template.load(p))?.tape == "die-cut" { o.tape = .dieCut }
     switch o.command {
+    case "prepare":
+        #if os(macOS)
+        try exportArtwork(o)
+        #else
+        fail("preparing images needs macOS (ImageIO)")
+        #endif
     case "scan":
         #if os(macOS)
         let found = try await BLETransport().scan(seconds: 6)

@@ -3,7 +3,7 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
-## 0. Latest status (2026-12-06, through PR #43)
+## 0. Project status (2026-12-06)
 
 - **CI:** green on macOS 15 (Xcode 16.4) and Linux on every merge.
   - The macOS job builds, tests, bundles and codesign-verifies the app, then runs `SupvanPrint --self-test`.
@@ -20,20 +20,28 @@ status section at the end of each working session.
   - Services, `supvanprint://` links, Open With.
   - Preview polish.
 - **Not yet clicked through by a person on a Mac:** the UI from #37 onwards (designer, Quick Label, setup, edits, queue v2, Services). A screenshot pass against the HIG is part of #30.
-- **No print on real hardware yet.** Next: Printer Setup (or `docs/HARDWARE-TEST.md`) on an E11 with both profiles, then settle ADR 0001's default.
+- **E11 CLI bring-up complete on one unit with 15 mm continuous tape.** Both profiles printed over BLE. E-series remains the default. PR #46 records the observed top-row and end-column loss and adds warnings. [ADR 0004](docs/adr/0004-e11-bring-up-results.md)
+
+### Designer image layers
+
+Templates embed editable monochrome artwork. The file picker imports at the current print threshold, and the renderer preserves one pixel per dot and warns about clipped ink. Coverage is in `ImageLayerTests` and `QueueStoreTests`.
 
 ## 1. Open questions
 
-- E-series vs G15 profile on E11 hardware (ADR 0001).
+- Do other E11 units print rows 0–1? The tested unit left them blank in e-series. A second unit will help determine whether the edge loss is specific to that unit.
 - Is `b1 & 0x08` really "head too hot" on the E11? Shown as a warning only.
 - Does the E11 need the G15 2 mm end trim on die-cut labels to stay inside the label?
 
 ## 2. Next work, in order
 
-1. First hardware test through Printer Setup, then a bring-up report and an ADR 0001 update (#5).
+1. Run Printer Setup against physical E11 hardware with continuous and die-cut stock. Record GUI results, check die-cut feed and repeat the edge measurements on a second unit when available.
 2. A Mac click-through of the new UI, with fixes from real use (40-label batches).
 3. The rest of #25: a Share extension and App Intents, which need an Xcode target.
 4. The rest of #26: a split view of the original against the printed dots, and a threshold per item.
 5. The rest of #30: a HIG screenshot pass, 1:1 Retina zoom, and a keyboard audit.
 6. Icons: Tabler and Material sets, plus an original 1-bit set (#16).
 7. Next family: E12 into the CLI and app (#18), then t15 (#19) and t5080 (#20).
+
+## Artwork preparation (2026-12-06)
+
+The app and CLI can prepare a folder of high-resolution masters as native E11 bitmaps. A 41-image batch passed simulation. One 55 mm calibration job completed on a physical E11 using 15 mm continuous stock at density 5. See [the artwork guide](docs/ARTWORK.md) and [ADR 0005](docs/adr/0005-artwork-preparation.md). The owner’s photograph confirms orientation and legible small type. The ruler spacing still needs a physical measurement.

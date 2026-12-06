@@ -6,6 +6,7 @@ Versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Prepare high-resolution photos and illustrations at a chosen physical height, proof a batch in the Mac app, or export native PNGs with `e11print prepare`. [Artwork guide](docs/ARTWORK.md).
 - Template tape preflight in the app. Queue rows and reprints retain their tape requirement. The app blocks a mismatched batch and lets you recheck the tape after changing the roll.
 - Preview look: **Ink** (default) draws labels with smoothed edges, as the tape looks; **Dots** shows every dot as a square. Applies to the main preview, designer, Quick Label and Printer Setup, and fixes the uneven, grainy dots at non-whole zoom factors. Screen only: what prints is unchanged.
 - First E11 hardware bring-up ([ADR 0004](docs/adr/0004-e11-bring-up-results.md)): e-series confirmed as the default. `ProtocolProfile.edgeLoss` and printable-area warnings for the top 2 rows and the label ends that did not print. Five starter templates moved 2 dots in from the edge.
@@ -23,6 +24,7 @@ Versioning: [SemVer](https://semver.org/).
 - Icons: 2,506 Lucide icons (ISC) as 1-bit bitmaps at 16 to 88 dots, a template `icon` element (name can be a `{{field}}`), search by name and tag (`e11print icons <words>`, MCP `search_icons` with a preview sheet), and an `icon-label` starter. docs/ICONS.md.
 - Brand marks: 3,263 Simple Icons logos (CC0 entries only) as `brands:<slug>`, searchable with the icons by brand name and alias, with a trademark note wherever they are offered. TRADEMARKS.md.
 - Label designer in the app: true-dot canvas with the unprintable dots tinted, drag with 1-dot or 1 mm snap, arrow-key nudge, undo/redo, layers, inspector, searchable icon picker, open/save template JSON, starters, and add one label or a CSV/Excel batch to the print queue. Editing logic is `TemplateEditor` in SupvanLabels, tested on Linux. docs/DESIGNER.md.
+- Designer image layers embed editable monochrome artwork in template JSON. Each source pixel occupies one printer dot, and the renderer warns when ink extends past the label. [Label designer](docs/DESIGNER.md)
 - Quick Label: Option-Command-L opens a floating panel from any app; type a line, the label sizes itself (largest face that fits, length in whole mm), Return prints, Up/Down recall the last ten. Menu bar extra with printer, battery, tape, Quick Label, Reprint Last and Feed. `e11print quick "text" [--icon name]` uses the same layout (`QuickLabel` in SupvanLabels). docs/QUICK-LABEL.md.
 - Preview polish (#30, part): the label drawn as tape on the window's under-page background (dark mode follows the system), rounded corners on die-cut tape, a hover readout of the dot and millimetre under the pointer, and VoiceOver labels for the preview and queue rows (name, length, copies, state).
 - macOS integration (#25, part): Services > Print as Label for selected text, `supvanprint://` links (quick, designer, setup) for Shortcuts and scripts, and Open With / Dock drop for images and template JSON. Every path opens a preview; no link prints. `AppLink` in SupvanLabels. docs/INTEGRATIONS.md.

@@ -20,6 +20,14 @@ final class QueueStoreTests: XCTestCase {
         XCTAssertNil(PackedBitmap(width: 8, height: 8, bits: "AA==").bitmap)   // wrong length
     }
 
+    func testPackedBitmapRejectsOverflowAndOversizedPayloadBeforeInflating() {
+        XCTAssertNil(PackedBitmap(width: Int.max, height: 2, bits: "AA==").bitmap)
+        XCTAssertNil(PackedBitmap(width: 2, height: Int.max, bits: "AA==").bitmap)
+        let oversized = Data(repeating: 0, count: 4 * 1024 * 1024).base64EncodedString()
+        XCTAssertNil(PackedBitmap(width: 32 * 1024 * 1024, height: 1, bits: oversized).bitmap)
+        XCTAssertNil(PackedBitmap(width: 1, height: 1, bits: String(repeating: "AAAA", count: 1024)).bitmap)
+    }
+
     func testQueueSurvivesARestart() throws {
         let s = QueueStore(directory: dir)
         XCTAssertEqual(s.loadQueue(), [])
