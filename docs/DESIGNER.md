@@ -76,3 +76,13 @@ If an included queue row needs different tape, the app blocks the run before sen
 ## Where the logic lives
 
 Selection, hit testing, snapping, undo and the rest are in `SupvanLabels/TemplateEditor.swift` and tested on Linux (`EditorTests`). `SupvanLabels/LabelBatch.swift` prepares and renders spreadsheet ranges (`LabelBatchTests`). The designer and batch review use these types from SwiftUI.
+
+## Draft a label from a description
+
+Open **Templates → Describe a Label**. Try `A framed label reading “Spare keys” with “Drawer 2” below and a QR code for “bin:07”.` A single unquoted title also works, for example `Make a label that says Cable kit`. With Apple Intelligence available, ordinary phrasing such as `Make a label for Spare keys with a subtitle Drawer 2 and a QR code for bin:07` also works. Quotes are the most precise option and work on every supported Mac. The QR layer encodes the exact characters inside its quotes.
+
+Choose **Create Draft** to see the printer-dot preview at the current label dimensions. To revise it, enter a change such as `Change the subtitle to “Shelf B”` or `Remove the border`, then choose **Revise**. You can also edit the text, QR data, border and alignment directly. A fit warning explains when text would clip or a QR code needs more room.
+
+**Use Draft** applies the design to a blank label. **Replace Layers** replaces an existing design in one undo step. The result is editable in the designer. Use **Add to Queue** when ready.
+
+All drafting happens on the Mac. On a compatible Mac, Apple’s on-device Foundation Models framework can identify verbatim text and QR data, and suggest a border and text alignment. The built-in layout interpreter also works on macOS 14 and when Apple Intelligence is unavailable.
