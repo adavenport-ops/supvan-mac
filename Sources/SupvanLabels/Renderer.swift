@@ -29,6 +29,18 @@ public enum Renderer {
                 warnings += try drawQR(q, on: &c, index: n)
             case .icon(let i):
                 warnings += try drawIcon(i, on: &c, index: n)
+            case .image(let i):
+                guard i.hasValidDimensions, let bitmap = i.bitmap.bitmap else {
+                    throw LabelError.template("Image \(n + 1) has an invalid bitmap")
+                }
+                let label = DotRect(x: 0, y: 0, w: c.width, h: c.height)
+                let fits = label.contains(i.x, i.y) && label.contains(i.x + bitmap.width - 1, i.y + bitmap.height - 1)
+                if !fits, bitmap.data.indices.contains(where: { dot in
+                    bitmap.data[dot] != 0 && !label.contains(i.x + dot % bitmap.width, i.y + dot / bitmap.width)
+                }) {
+                    warnings.append("Image \(n + 1) has ink outside the label that will be clipped")
+                }
+                c.draw(bitmap, x: i.x, y: i.y)
             }
         }
         return RenderResult(bitmap: c.bitmap, warnings: warnings)

@@ -15,19 +15,38 @@ public struct LoadedLabel: Sendable {
 
 public enum ImageLoaderError: Error, CustomStringConvertible {
     case unreadable(URL)
+    case exceedsSize(URL, width: Int, height: Int)
     public var description: String {
-        switch self { case .unreadable(let u): return "Could not read \(u.lastPathComponent)" }
+        switch self {
+        case .unreadable(let u): return "Could not read \(u.lastPathComponent)"
+        case .exceedsSize(let u, let width, let height):
+            return "\(u.lastPathComponent) exceeds the maximum image size of \(width) × \(height) pixels"
+        }
     }
 }
 
 public enum ImageLoader {
     public static let imageExtensions: Set<String> = ["png", "bmp", "gif", "tif", "tiff"]
 
-    public static func load(_ url: URL, threshold: UInt8 = 144) throws -> LoadedLabel {
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { throw ImageLoaderError.unreadable(url) }
+    public static func load(_ url: URL, threshold: UInt8 = 144, maximumSize: (width: Int, height: Int)? = nil) throws -> LoadedLabel {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { throw ImageLoaderError.unreadable(url) }
+        if let maximumSize {
+            guard let properties = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any],
+                  let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
+                  let height = properties[kCGImagePropertyPixelHeight as String] as? Int,
+                  width > 0, height > 0 else { throw ImageLoaderError.unreadable(url) }
+            if width > maximumSize.width || height > maximumSize.height {
+                throw ImageLoaderError.exceedsSize(url, width: maximumSize.width, height: maximumSize.height)
+            }
+        }
+        guard let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { throw ImageLoaderError.unreadable(url) }
         let w = img.width, h = img.height
-        var rgba = [UInt8](repeating: 0, count: w * h * 4)
+        if let maximumSize, w > maximumSize.width || h > maximumSize.height {
+            throw ImageLoaderError.exceedsSize(url, width: maximumSize.width, height: maximumSize.height)
+        }
+        guard w > 0, h > 0, w <= Int.max / 4 / h else { throw ImageLoaderError.unreadable(url) }
+        let pixels = w * h
+        var rgba = [UInt8](repeating: 0, count: pixels * 4)
         let ok = rgba.withUnsafeMutableBytes { buf -> Bool in
             guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                       space: CGColorSpaceCreateDeviceRGB(),
@@ -38,9 +57,9 @@ public enum ImageLoader {
             return true
         }
         guard ok else { throw ImageLoaderError.unreadable(url) }
-        var luma = [UInt8](repeating: 255, count: w * h)
-        var alpha = [UInt8](repeating: 0, count: w * h)
-        for i in 0..<(w * h) {
+        var luma = [UInt8](repeating: 255, count: pixels)
+        var alpha = [UInt8](repeating: 0, count: pixels)
+        for i in 0..<pixels {
             let a = rgba[i * 4 + 3]
             alpha[i] = a
             guard a > 0 else { continue }

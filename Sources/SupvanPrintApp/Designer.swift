@@ -2,6 +2,7 @@
 import AppKit
 import SupvanCore
 import SupvanLabels
+import SupvanMac
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -52,8 +53,13 @@ final class DesignerModel: ObservableObject {
         do {
             let r = try Renderer.render(template, record: previewRecord)
             bitmap = r.bitmap
+            let otherBoundsWarnings = editor.outOfBounds.compactMap { index -> String? in
+                let element = template.elements[index]
+                if case .image = element { return nil }
+                return "\(element.kindName) \(index + 1) runs off the label"
+            }
             problems = r.warnings + LabelLayout(labelLengthMM: template.lengthMM, profile: profile).warnings(for: r.bitmap)
-                + editor.outOfBounds.map { "\(template.elements[$0].kindName) \($0 + 1) runs off the label" }
+                + otherBoundsWarnings
         } catch {
             problems = ["\(error)"]
         }
@@ -74,6 +80,19 @@ final class DesignerModel: ObservableObject {
     }
 
     // MARK: Files
+
+    func importImage(threshold: Int) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .bmp, .gif, .tiff]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let maximumSize = (Template.Element.Image.maximumWidth, Template.Element.Image.maximumHeight)
+            let bitmap = try ImageLoader.load(url, threshold: UInt8(clamping: threshold), maximumSize: maximumSize).bitmap
+            let x = max(0, min(8, template.widthDots - bitmap.width))
+            let y = max(0, min(8, template.heightDots - bitmap.height))
+            editor.add(.image(.init(x: x, y: y, bitmap: PackedBitmap(bitmap))))
+        } catch { problems = ["\(error)"] }
+    }
 
     func open() {
         let p = NSOpenPanel()
@@ -176,6 +195,7 @@ struct DesignerView: View {
                 Button { m.add("line") } label: { Label("Line", systemImage: "line.diagonal") }
                 Button { m.add("barcode") } label: { Label("Barcode", systemImage: "barcode") }
                 Button { m.add("qr") } label: { Label("QR", systemImage: "qrcode") }
+                Button { m.importImage(threshold: app.threshold) } label: { Label("Add image", systemImage: "photo") }
                 Button { showIcons = true } label: { Label("Icon", systemImage: "star.square") }
                     .popover(isPresented: $showIcons) { IconPicker { name in
                         if case .icon(var i) = m.editor.selected { i.name = name; m.editor.update(.icon(i)) }

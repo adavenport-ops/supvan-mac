@@ -22,6 +22,10 @@ status section at the end of each working session.
 - **Not yet clicked through by a person on a Mac:** the UI from #37 onwards (designer, Quick Label, setup, edits, queue v2, Services). A screenshot pass against the HIG is part of #30.
 - **E11 CLI bring-up complete on one unit with 15 mm continuous tape.** Both profiles printed over BLE. E-series remains the default. PR #46 records the observed top-row and end-column loss and adds warnings. [ADR 0004](docs/adr/0004-e11-bring-up-results.md)
 
+### Designer image layers
+
+Templates embed editable monochrome artwork. The file picker imports at the current print threshold, and the renderer preserves one pixel per dot and warns about clipped ink. Coverage is in `ImageLayerTests` and `QueueStoreTests`.
+
 ## 1. Open questions
 
 - Do other E11 units print rows 0–1? The tested unit left them blank in e-series. A second unit will help determine whether the edge loss is specific to that unit.

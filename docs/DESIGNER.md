@@ -10,7 +10,7 @@ The canvas is the renderer's own 1-bit output, zoomed with no smoothing: the sam
 
 | Action | How |
 |---|---|
-| Add | Toolbar: Text, Box, Line, Barcode, QR, Icon. New items land beside the selection. |
+| Add | Toolbar: Text, Box, Line, Barcode, QR, Icon, Add image. |
 | Select | Click. The topmost element under the pointer wins; thin lines have a few dots of slop. The Layers list in the inspector selects too. |
 | Move | Drag. Snap is 1 dot or 1 mm (8 dots). A whole drag is one undo step. |
 | Nudge | Arrow keys: 1 dot. Shift-arrow: 1 mm. |
@@ -20,6 +20,12 @@ The canvas is the renderer's own 1-bit output, zoomed with no smoothing: the sam
 | Icons | The Icon button opens a searchable picker over 2,506 icons and 3,263 brand marks. |
 
 Anything that runs off the label gets a dashed orange outline, and the bar under the canvas lists every warning: clipped text, barcodes that won't scan, ink in the unprintable columns.
+
+## Image layers
+
+Choose **Add image** and select a PNG, BMP, GIF or TIFF up to 2,400 × 96 pixels. The designer converts the first frame to monochrome using the current print threshold. Each pixel occupies one printer dot. White and transparent pixels leave the layer below visible. If ink extends past the label, the renderer warns and keeps the visible portion at its original size.
+
+Move the image by dragging, nudging or entering its X and Y position in the inspector. The template embeds the monochrome dots, so the original file can be moved or deleted after import.
 
 ## Fields
 

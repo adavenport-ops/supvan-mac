@@ -12,7 +12,7 @@ struct Inspector: View {
         Form {
             Section("Label") {
                 TextField("Name", text: Binding(get: { m.template.name }, set: { v in m.editor.setTemplate { $0.name = v } }))
-                Stepper(value: Binding(get: { m.template.lengthMM }, set: { v in m.editor.setTemplate { $0.lengthMM = v } }), in: 5...300) {
+                Stepper(value: Binding(get: { m.template.lengthMM }, set: { v in m.editor.setTemplate { $0.lengthMM = v } }), in: 5...Template.maximumLengthMM) {
                     Text("Length \(m.template.lengthMM) mm (\(m.template.widthDots) dots)")
                 }
                 Picker("Tape", selection: Binding(get: { m.template.tape ?? "continuous" }, set: { v in m.editor.setTemplate { $0.tape = v } })) {
@@ -73,6 +73,7 @@ struct Inspector: View {
         case .icon(let i): return i.name
         case .box(let b): return "\(b.w) x \(b.h)"
         case .line(let l): return "\(l.x1),\(l.y1) to \(l.x2),\(l.y2)"
+        case .image(let i): return "\(i.bitmap.width) × \(i.bitmap.height) dots"
         }
     }
 }
@@ -129,6 +130,15 @@ struct ElementInspector: View {
             LabeledContent("Position") { HStack { IntField(b[\.x]); IntField(b[\.y]) } }
             Picker("Size", selection: b[\.size]) { ForEach([16, 24, 32, 48, 64, 88], id: \.self) { Text("\($0) dots").tag($0) } }
             Toggle("White on black", isOn: b[\.invert, default: false])
+        case .image(let v):
+            let b = Bind(v) { apply(.image($0)) }
+            LabeledContent("Position") {
+                HStack {
+                    IntField(b[\.x]).accessibilityLabel("X position")
+                    IntField(b[\.y]).accessibilityLabel("Y position")
+                }
+            }
+            LabeledContent("Size", value: "\(v.bitmap.width) × \(v.bitmap.height) dots")
         }
     }
 }

@@ -134,6 +134,7 @@ Scan to save a contact: phones read the QR as a MECARD (iOS Camera and Android b
 | `line` | `x1 y1 x2 y2` plus optional `thickness` (default 2) |
 | `qr` | `x y size data` plus optional `ecc` (`L`, `M`, `Q` or `H`, default `M`). Modules are whole dots, as large as fit in `size` |
 | `icon` | `x y size name` plus optional `invert`. `name` is a bundled icon (`wifi` or `lucide:wifi`) and may be a `{{field}}`. Drawn at the largest stored size that fits `size` (16, 24, 32, 48, 64 or 88 dots), centred. See docs/ICONS.md |
+| `image` | `x y bitmap`. `bitmap` embeds `width`, `height` and `bits` (base64 of row-major bits, most significant bit first, with zero padding in the final byte). Maximum size is 2,400 × 96 dots. Ink is drawn at its original size and paper leaves underlying elements visible. |
 | `barcode` | `x y h data` plus optional `symbology` (`code128`), `moduleDots` (default 2) and `w` (centre the barcode in this width) |
 
 ## Optional metadata
