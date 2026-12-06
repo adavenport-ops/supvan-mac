@@ -26,6 +26,11 @@ struct QueueItem: Identifiable {
     var skip = false
     var batchName: String?
     var displayName: String { batchName ?? url.lastPathComponent }
+
+    /// Queue jobs send one laid-out page per row. Keep that page for later repeats.
+    func historyLabel(page: Bitmap, lengthMM: Int, tape: TapeKind) -> SavedLabel {
+        SavedLabel(path: url.path, name: displayName, dots: page, lengthMM: lengthMM, requiredTape: tape)
+    }
 }
 
 @MainActor
@@ -77,11 +82,46 @@ final class AppModel: ObservableObject {
     private var cutConfirmation: CheckedContinuation<Bool, Never>?
     private var cutCountdown: Task<Void, Never>?
 
-    @Published var queue: [QueueItem] = [] { didSet { if restored { saveQueue() } } }
+    @Published var queue: [QueueItem] = [] {
+        didSet {
+            if let selection, !visibleQueue.contains(where: { $0.id == selection }) {
+                self.selection = preferredVisibleID
+            }
+            if restored { saveQueue() }
+        }
+    }
+    @Published private(set) var showingPrinted = false
+    var visibleQueue: [QueueItem] { queue.filter { ($0.state == .done) == showingPrinted } }
+    private var preferredVisibleID: QueueItem.ID? {
+        let rows = visibleQueue
+        return rows.first(where: { !$0.skip })?.id ?? rows.first?.id
+    }
+
+    func showPrinted(_ printed: Bool) {
+        guard showingPrinted != printed else { return }
+        showingPrinted = printed
+        selection = preferredVisibleID
+    }
+
+    func moveVisibleItems(from offsets: IndexSet, to destination: Int) {
+        guard !busy else { return }
+        var visible = visibleQueue
+        visible.move(fromOffsets: offsets, toOffset: destination)
+        var reordered = queue
+        let slots = queue.indices.filter { (queue[$0].state == .done) == showingPrinted }
+        for (slot, item) in zip(slots, visible) { reordered[slot] = item }
+        queue = reordered
+    }
     @Published var history: [PrintBatch] = []
     private var restored = false
     let store: QueueStore
-    @Published var selection: QueueItem.ID?
+    @Published var selection: QueueItem.ID? {
+        didSet {
+            guard let item = queue.first(where: { $0.id == selection }) else { return }
+            let printed = item.state == .done
+            if printed != showingPrinted { showingPrinted = printed }
+        }
+    }
     @Published var artworkRequest: ArtworkRequest?
     @Published var found: [DiscoveredPrinter] = []
     @Published var connected = false
@@ -185,15 +225,19 @@ final class AppModel: ObservableObject {
                 files.append(u)
             }
         }
+        var imported: [QueueItem] = []
         for f in files {
             do {
                 let l = try ImageLoader.load(f, threshold: UInt8(clamping: threshold))
-                queue.append(QueueItem(url: f, image: l.bitmap, warnings: l.warnings))
+                imported.append(QueueItem(url: f, image: l.bitmap, warnings: l.warnings))
             } catch {
                 message = "\(error)"
             }
         }
-        if selection == nil { selection = queue.first?.id }
+        if let first = imported.first {
+            queue.append(contentsOf: imported)
+            selection = first.id
+        }
     }
 
     func reloadThreshold() {
@@ -533,42 +577,72 @@ final class AppModel: ObservableObject {
         do { try store.saveQueue(queue.map(saved)) } catch { message = "Could not save the queue: \(error)" }
     }
 
-    /// Put saved labels in the queue. Files are read again (current threshold, then their edits);
-    /// files that have gone are left out and counted.
-    func restore(_ labels: [SavedLabel], asDone: Bool) {
-        var missing = 0
-        for l in labels {
-            let url = URL(fileURLWithPath: l.path)
-            if let b = l.dots?.bitmap {
-                queue.append(QueueItem(url: url, image: b, warnings: [], state: asDone && l.done ? .done : .ready, designed: true,
-                                       lengthMM: l.lengthMM, requiredTape: l.requiredTape, copies: l.copies, skip: l.skip, batchName: l.name))
-            } else if let loaded = try? ImageLoader.load(url, threshold: UInt8(clamping: threshold)) {
-                var item = QueueItem(url: url, image: loaded.bitmap, warnings: loaded.warnings, state: asDone && l.done ? .done : .ready,
-                                     lengthMM: l.lengthMM, requiredTape: l.requiredTape, copies: l.copies, skip: l.skip)
-                if !l.edits.isIdentity {
-                    item.original = loaded.bitmap
-                    item.edits = l.edits
-                    item.image = l.edits.apply(loaded.bitmap)
-                    item.warnings = ImageLoader.warnings(for: item.image)
-                }
-                queue.append(item)
-            } else {
-                missing += 1
+    /// Saved artwork keeps its approved dots. Older file-backed labels reload the
+    /// original at the current threshold, then apply the saved edits.
+    @discardableResult
+    func restore(_ labels: [SavedLabel], asDone: Bool) -> [QueueItem] {
+        let items: [QueueItem] = labels.compactMap { label in
+            let url = URL(fileURLWithPath: label.path)
+            let state: QueueItem.State = asDone && label.done ? .done : .ready
+            if let bitmap = label.dots?.bitmap {
+                return QueueItem(url: url, image: bitmap, warnings: [], state: state, designed: true,
+                                 lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
+                                 skip: label.skip, batchName: label.name)
             }
+            guard let loaded = try? ImageLoader.load(url, threshold: UInt8(clamping: threshold)) else { return nil }
+            var item = QueueItem(url: url, image: loaded.bitmap, warnings: loaded.warnings, state: state,
+                                 lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
+                                 skip: label.skip, batchName: label.name)
+            if !label.edits.isIdentity {
+                item.original = loaded.bitmap
+                item.edits = label.edits
+                item.image = label.edits.apply(loaded.bitmap)
+                item.warnings = ImageLoader.warnings(for: item.image)
+            }
+            return item
         }
-        if missing > 0 { message = "\(missing) file\(missing == 1 ? "" : "s") no longer exist\(missing == 1 ? "s" : "") and were left out." }
-        if selection == nil { selection = queue.first?.id }
+        let missing = labels.count - items.count
+        if missing > 0 {
+            message = missing == 1 ? "One source image could not be opened." : "\(missing) source images could not be opened."
+        }
+        guard !items.isEmpty else { return [] }
+        queue.append(contentsOf: items)
+        if selection == nil {
+            selection = queue.first { $0.state != .done && !$0.skip }?.id ?? queue.first { $0.state != .done }?.id
+        }
+        return items
     }
 
-    /// Add a past batch back to the queue, ready to print.
-    func reprint(_ b: PrintBatch) {
-        restore(b.labels.map { var l = $0; l.done = false; l.skip = false; return l }, asDone: false)
-        selection = queue.last?.id
+    /// Stage a past batch. The operator reviews its new queue rows before printing.
+    func reprint(_ batch: PrintBatch) {
+        guard !busy else { return }
+        let labels = batch.labels.map { saved in
+            var label = saved
+            label.skip = false
+            return label
+        }
+        if let first = restore(labels, asDone: false).first { selection = first.id }
+    }
+
+    /// Stage one individual label with an explicit copy count, independent of
+    /// the default quantity and how many were printed in the original batch.
+    func queueHistoryLabel(_ saved: SavedLabel, copies: Int) -> Bool {
+        guard !busy, (1...99).contains(copies) else { return false }
+        var label = saved
+        label.copies = copies
+        label.skip = false
+        guard let item = restore([label], asDone: false).first else { return false }
+        selection = item.id
+        return true
     }
 
     func clearHistory() {
-        try? store.clearHistory()
-        history = []
+        do {
+            try store.clearHistory()
+            history = []
+        } catch {
+            message = "Could not clear print history. \(error)"
+        }
     }
 
     func copies(for item: QueueItem) -> Int { max(1, item.copies ?? copies) }
@@ -711,7 +785,9 @@ final class AppModel: ObservableObject {
                             $0.state = printed == totalCopies ? .done : .ready
                             $0.copies = printed == totalCopies ? item.copies : totalCopies - printed
                         }
-                        if printed == perJob { batch.labels.append(saved(item)) }
+                        if printed == perJob {
+                            batch.labels.append(item.historyLabel(page: job.pages[0], lengthMM: length, tape: job.tape))
+                        }
                         let i = batch.labels.count - 1
                         batch.labels[i].copies = printed
                         batch.labels[i].done = true
@@ -810,7 +886,14 @@ final class AppModel: ObservableObject {
         finishCutConfirmation(false)
     }
 
-    func retry(_ id: QueueItem.ID) { set(id, .ready) }
+    func retry(_ id: QueueItem.ID) {
+        guard !busy, queue.contains(where: { $0.id == id }) else { return }
+        update(id) {
+            $0.skip = false
+            $0.state = .ready
+        }
+        selection = id
+    }
 
     func update(_ id: QueueItem.ID, _ change: (inout QueueItem) -> Void) {
         if let i = queue.firstIndex(where: { $0.id == id }) { change(&queue[i]) }

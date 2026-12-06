@@ -52,14 +52,7 @@ struct SupvanPrintApp: App {
         .commands {
             CommandGroup(after: .appSettings) { SetupMenuItem() }
             CommandMenu("History") {
-                if model.history.isEmpty { Text("Nothing printed yet") }
-                ForEach(model.history.prefix(15)) { b in
-                    Button(historyTitle(b)) { model.reprint(b) }
-                }
-                if !model.history.isEmpty {
-                    Divider()
-                    Button("Clear History") { model.clearHistory() }
-                }
+                PrintHistoryMenu(model: model)
             }
             CommandGroup(after: .newItem) {
                 Button("Add Images…") { model.openPanel() }.keyboardShortcut("o")
@@ -76,6 +69,11 @@ struct SupvanPrintApp: App {
                 .environmentObject(model)
                 .frame(minWidth: 860, minHeight: 520)
         }
+        Window("Print History", id: "history") {
+            PrintHistoryView()
+                .environmentObject(model)
+        }
+        .defaultSize(width: 580, height: 460)
         Window("Printer Setup", id: "setup") {
             SetupView().environmentObject(model)
         }
@@ -91,14 +89,6 @@ struct DesignerMenuItem: View {
     var body: some View {
         Button("Label Designer") { openWindow(id: "designer") }.keyboardShortcut("d", modifiers: [.command, .shift])
     }
-}
-
-/// "2026-12-06 14:30, 12 labels: shelf-1.png, shelf-2.png…"
-func historyTitle(_ b: PrintBatch) -> String {
-    let f = DateFormatter()
-    f.dateFormat = "yyyy-MM-dd HH:mm"
-    let names = b.labels.prefix(2).map(\.name).joined(separator: ", ") + (b.labels.count > 2 ? "…" : "")
-    return "\(f.string(from: b.date)), \(b.count) label\(b.count == 1 ? "" : "s"): \(names)"
 }
 
 struct SetupMenuItem: View {

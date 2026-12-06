@@ -9,7 +9,7 @@ import SupvanCore
 public struct SavedLabel: Codable, Equatable, Sendable {
     public var path: String
     public var name: String
-    /// Dots for labels with no file (designer, Quick Label, paste of text); nil for files.
+    /// Embedded artwork for design or prepared queue rows, and the approved page for new print history.
     public var dots: PackedBitmap?
     public var lengthMM: Int?
     public var requiredTape: TapeKind?
