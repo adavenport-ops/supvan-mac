@@ -22,6 +22,8 @@ public final class IconSet: @unchecked Sendable {   // immutable after init
     let tags: [[String]]
     /// Each tag split into words, for search ("raspberry pi" -> raspberry, pi).
     let tagWords: [[String]]
+    /// Name split on "-", precomputed so search allocates nothing per icon.
+    let nameParts: [[String]]
     private let table: [UInt8]
     private let offsets: [Int]   // start of each icon's first bitmap
     private let index: [String: Int]
@@ -47,6 +49,7 @@ public final class IconSet: @unchecked Sendable {   // immutable after init
         }
         guard p == raw.count else { throw LabelError.template("Icon table \(id) has \(raw.count - p) stray bytes") }
         self.id = id; self.sizes = sizes; self.names = names; self.tags = tags
+        self.nameParts = names.map { $0.split(separator: "-").map(String.init) }
         self.tagWords = tags.map { ts in Array(Set(ts.flatMap { $0.split { $0 == " " || $0 == "-" || $0 == "." }.map(String.init) })) }
         self.table = raw; self.offsets = offsets
         self.index = Dictionary(names.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
@@ -99,7 +102,7 @@ public enum Icons {
         var out: [IconMatch] = []
         for set in sets {
             for (i, name) in set.names.enumerated() {
-                let parts = name.split(separator: "-").map(String.init)
+                let parts = set.nameParts[i]
                 var score = 0
                 var all = true
                 for w in words {

@@ -89,6 +89,7 @@ final class IconTests: XCTestCase {
     }
 
     func testSearchIsFast() {
+        _ = Icons.sets   // load and inflate first: this measures typing, not the one-time load
         let start = Date()
         for q in ["w", "wi", "wif", "wifi", "b", "ba", "bat", "batt", "battery", "g", "gu", "guitar"] { _ = Icons.search(q) }
         let perKeystroke = Date().timeIntervalSince(start) / 12
