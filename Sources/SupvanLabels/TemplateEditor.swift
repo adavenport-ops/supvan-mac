@@ -16,7 +16,7 @@ extension Template.Element {
     /// Short human name for lists and the inspector.
     public var kindName: String {
         switch self {
-        case .text: return "Text"
+        case .text(let text): return text.dateField == nil ? "Text" : "Date"
         case .box: return "Box"
         case .line: return "Line"
         case .barcode: return "Barcode"
@@ -45,6 +45,7 @@ extension Template.Element {
     public static func new(_ kind: String, x: Int = 8, y: Int = 8) -> Self? {
         switch kind {
         case "text": return .text(.init(x: x, y: y, w: 200, h: 40, text: "Text", size: 32, fit: true))
+        case "date": return .text(.init(x: x, y: y, w: 240, h: 40, text: "", size: 24, fit: true, dateField: .init()))
         case "box": return .box(.init(x: x, y: y, w: 120, h: 60))
         case "line": return .line(.init(x1: x, y1: y, x2: x + 120, y2: y))
         case "barcode": return .barcode(.init(x: x, y: y, h: 40, data: "12345678"))

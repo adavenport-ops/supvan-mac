@@ -68,9 +68,11 @@ public struct LabelBatch: Sendable {
     private let fields: [String]
     private let source: Source
     private let values: [String: String]
+    private let dateContext: LabelDateContext
     public let missingBindings: [String]
 
-    public init(template: Template, table: CSVTable, values: [String: String]) {
+    public init(template: Template, table: CSVTable, values: [String: String], dateContext: LabelDateContext = .init()) {
+        self.dateContext = dateContext
         self.template = template
         self.fields = template.fields
         self.source = .records(table.records)
@@ -78,7 +80,9 @@ public struct LabelBatch: Sendable {
         self.missingBindings = []
     }
 
-    public init(template: Template, table: SpreadsheetTable, values: [String: String], mapping: SpreadsheetMapping) {
+    public init(template: Template, table: SpreadsheetTable, values: [String: String], mapping: SpreadsheetMapping,
+                dateContext: LabelDateContext = .init()) {
+        self.dateContext = dateContext
         let fields = template.fields
         let defaults = SpreadsheetMapping.defaults(template: template, values: values)
         self.template = template
@@ -150,7 +154,7 @@ public struct LabelBatch: Sendable {
             throw LabelError.template("Data row \(row) is outside the table")
         }
         do {
-            let result = try Renderer.render(template, record: record(row: row))
+            let result = try Renderer.render(template, record: record(row: row), dateContext: dateContext)
             return Label(name: "\(template.name) row \(row)", bitmap: result.bitmap, warnings: result.warnings)
         } catch {
             throw LabelError.template("Data row \(row) — \(error)")

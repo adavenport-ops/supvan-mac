@@ -103,11 +103,15 @@ public struct Template: Codable, Equatable, Sendable {
             public var fit: Bool?
             /// Paper-coloured text on an inked box.
             public var invert: Bool?
+            /// When present, use a formatted date in place of literal text.
+            public var dateField: LabelDateField?
             public init(x: Int, y: Int, w: Int, h: Int, text: String, size: Int, weight: FontWeight? = nil,
-                        align: HAlign? = nil, valign: VAlign? = nil, fit: Bool? = nil, invert: Bool? = nil, rotation: Rotation? = nil) {
+                        align: HAlign? = nil, valign: VAlign? = nil, fit: Bool? = nil, invert: Bool? = nil,
+                        rotation: Rotation? = nil, dateField: LabelDateField? = nil) {
                 self.x = x; self.y = y; self.w = w; self.h = h; self.text = text; self.size = size
                 self.weight = weight; self.align = align; self.valign = valign; self.fit = fit; self.invert = invert
                 self.rotation = rotation
+                self.dateField = dateField
             }
         }
         public struct Box: Codable, Equatable, Sendable {
@@ -240,7 +244,10 @@ public struct Template: Codable, Equatable, Sendable {
         public init(from decoder: Decoder) throws {
             let kind = try decoder.container(keyedBy: K.self).decode(Kind.self, forKey: .type)
             switch kind {
-            case .text: self = .text(try Text(from: decoder))
+            case .text:
+                let text = try Text(from: decoder)
+                try text.dateField?.validate()
+                self = .text(text)
             case .box: self = .box(try Box(from: decoder))
             case .line: self = .line(try Line(from: decoder))
             case .barcode: self = .barcode(try Barcode(from: decoder))
@@ -308,7 +315,7 @@ public struct Template: Codable, Equatable, Sendable {
         for e in elements {
             let s: String
             switch e {
-            case .text(let t): s = t.text
+            case .text(let t) where t.dateField == nil: s = t.text
             case .barcode(let b): s = b.data
             case .qr(let q): s = q.data
             case .icon(let i): s = i.name
@@ -367,14 +374,17 @@ public struct Template: Codable, Equatable, Sendable {
         }
     }
 
-    /// The template with every placeholder replaced. Throws if any field is missing from `record`.
-    public func filled(with record: [String: String]) throws -> Template {
+    /// Resolve placeholders and dates into literal layer content for this render.
+    public func filled(with record: [String: String], dateContext: LabelDateContext = .init()) throws -> Template {
         let missing = fields.filter { record[$0] == nil }
         guard missing.isEmpty else { throw LabelError.missingFields(missing) }
         var t = self
-        t.elements = elements.map {
+        t.elements = try elements.map {
             switch $0 {
-            case .text(var v): v.text = Self.fill(v.text, record); return .text(v)
+            case .text(var v):
+                v.text = try v.dateField?.value(in: dateContext) ?? Self.fill(v.text, record)
+                v.dateField = nil
+                return .text(v)
             case .barcode(var v): v.data = Self.fill(v.data, record); return .barcode(v)
             case .qr(var v): v.data = Self.fill(v.data, record); return .qr(v)
             case .icon(var v): v.name = Self.fill(v.name, record); return .icon(v)

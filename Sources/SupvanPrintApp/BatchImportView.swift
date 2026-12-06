@@ -9,6 +9,7 @@ struct BatchImportView: View {
     let template: Template
     let values: [String: String]
     let profile: ProtocolProfile
+    let dateContext: LabelDateContext
     let enqueue: ([LabelBatch.Label]) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -77,7 +78,7 @@ struct BatchImportView: View {
         do {
             let table = try await Task.detached(priority: .userInitiated) { try source.mappingTable(sheet: sheet) }.value
             guard !Task.isCancelled, self.sheet == sheet else { return }
-            review = BatchReviewModel(template: template, table: table, values: values, templateID: templateID)
+            review = BatchReviewModel(template: template, table: table, values: values, templateID: templateID, dateContext: dateContext)
         } catch {
             if !Task.isCancelled, self.sheet == sheet { loadError = String(describing: error) }
         }

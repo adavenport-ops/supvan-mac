@@ -32,7 +32,9 @@ struct Inspector: View {
                 }
             }
             if let e = m.editor.selected {
-                Section(e.kindName) { ElementInspector(element: e, apply: { m.editor.update($0) }) }
+                Section(e.kindName) {
+                    ElementInspector(element: e, apply: { m.editor.update($0) }, refreshDate: m.rerender)
+                }
             } else if !m.editor.selectedIndices.isEmpty {
                 Section("\(m.editor.selectedIndices.count) layers selected") {
                     Menu("Align Layers") {
@@ -107,7 +109,7 @@ struct Inspector: View {
 
     func summary(_ e: Template.Element) -> String {
         switch e {
-        case .text(let t): return t.text
+        case .text(let t): return t.dateField?.format.rawValue ?? t.text
         case .barcode(let b): return b.data
         case .qr(let q): return q.data
         case .icon(let i): return i.name
@@ -118,17 +120,46 @@ struct Inspector: View {
     }
 }
 
+private extension LabelDateField.Format {
+    var example: String {
+        switch self {
+        case .isoDate: return "2026-12-31"
+        case .dayFirst: return "31/12/2026"
+        case .monthFirst: return "12/31/2026"
+        case .isoDateTime: return "2026-12-31 14:30 PST"
+        }
+    }
+}
+
 /// Fields for one element. Each edit is applied (and undoable) immediately.
 struct ElementInspector: View {
     let element: Template.Element
     let apply: (Template.Element) -> Void
+    let refreshDate: () -> Void
     @State private var showIcons = false
 
     var body: some View {
         switch element {
         case .text(let t):
             let b = Bind(t) { apply(.text($0)) }
-            TextField("Text", text: b[\.text], axis: .vertical).lineLimit(1...4)
+            if let date = t.dateField {
+                let dateBinding = Bind(date) { value in
+                    var text = t
+                    text.dateField = value
+                    apply(.text(text))
+                }
+                Picker("Format", selection: dateBinding[\.format]) {
+                    ForEach(LabelDateField.Format.allCases, id: \.self) { format in
+                        Text(format.example).tag(format)
+                    }
+                }
+                Stepper("Offset: \(date.daysOffset) days", value: dateBinding[\.daysOffset], in: LabelDateField.allowedDayOffsets)
+                    .help("Add or subtract calendar days, for example +7 for a use-by date")
+                Button("Refresh Date", action: refreshDate)
+                    .help("Update all date fields in this preview to the Mac’s current date and time")
+            } else {
+                TextField("Text", text: b[\.text], axis: .vertical).lineLimit(1...4)
+            }
             BoundsFields(x: b[\.x], y: b[\.y], w: b[\.w], h: b[\.h])
             Picker("Text size", selection: b[\.size]) { ForEach(BitmapFont.bold.sizes, id: \.self) { Text("\($0) px").tag($0) } }
             Picker("Weight", selection: b[\.weight, default: .bold]) { Text("Bold").tag(FontWeight.bold); Text("Regular").tag(FontWeight.regular) }

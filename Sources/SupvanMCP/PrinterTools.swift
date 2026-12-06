@@ -156,8 +156,9 @@ public final class PrinterTools: @unchecked Sendable {
         guard records.count <= 200 else { throw ToolError("at most 200 labels per job") }
         var s2 = s
         s2.lengthMM = t.lengthMM
+        let dateContext = LabelDateContext()
         return try records.enumerated().map { n, rec in
-            let r = try Renderer.render(t, record: rec)
+            let r = try Renderer.render(t, record: rec, dateContext: dateContext)
             return try prepare(r.bitmap, name: records.count == 1 ? t.name : "\(t.name) row \(n + 1)", extraWarnings: r.warnings, s: s2)
         }
     }

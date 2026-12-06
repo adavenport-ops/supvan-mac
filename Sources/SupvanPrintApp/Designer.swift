@@ -12,11 +12,16 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class DesignerModel: ObservableObject {
-    @Published var editor = TemplateEditor(Template(name: "Untitled", lengthMM: 50, elements: [])) { didSet { rerender() } }
+    @Published var editor = TemplateEditor(Template(name: "Untitled", lengthMM: 50, elements: [])) {
+        didSet {
+            if editor.template != oldValue.template { rerender() }
+        }
+    }
     /// Values for {{fields}}, for the preview and for "Add to queue".
     @Published var values: [String: String] = [:] { didSet { rerender() } }
     @Published private(set) var bitmap = Bitmap(width: 400, height: 96, data: [UInt8](repeating: 0, count: 400 * 96))
     @Published private(set) var problems: [String] = []
+    private var rendered = Result<RenderResult, Error>.failure(LabelError.template("The label preview is unavailable."))
     @Published var fileURL: URL?
     private(set) var documentID = UUID()
     struct DraftRequest: Identifiable {
@@ -34,6 +39,7 @@ final class DesignerModel: ObservableObject {
     private var baseline: Template?
     private let confirmReplacement: @MainActor (String) -> DesignerSwitchChoice
     private let chooseSaveURL: @MainActor (String) -> URL?
+    private let dateContext: @MainActor () -> LabelDateContext
     // Saving field values should not change the layout undo stack.
     private var savedFieldEdits: [String: String] = [:]
     // Persisted by hand: @AppStorage inside an ObservableObject does not publish changes.
@@ -64,9 +70,11 @@ final class DesignerModel: ObservableObject {
              panel.allowedContentTypes = [.json]
              panel.nameFieldStringValue = name.replacingOccurrences(of: "/", with: "-") + ".json"
              return panel.runModal() == .OK ? panel.url : nil
-         }) {
+         },
+         dateContext: @escaping @MainActor () -> LabelDateContext = { .init() }) {
         self.confirmReplacement = confirmReplacement
         self.chooseSaveURL = chooseSaveURL
+        self.dateContext = dateContext
         editor.snap = snap
         load(StarterTemplates.named("asset-tag-qr") ?? editor.template)
     }
@@ -84,9 +92,11 @@ final class DesignerModel: ObservableObject {
     var outOfBounds: [Int] { editor.outOfBounds(record: previewRecord) }
 
     func rerender() {
+        let template = template
         let record = previewRecord
         do {
-            let r = try Renderer.render(template, record: record)
+            let r = try Renderer.render(template, record: record, dateContext: dateContext())
+            rendered = .success(r)
             bitmap = r.bitmap
             let otherBoundsWarnings = editor.outOfBounds(record: record).compactMap { index -> String? in
                 let element = template.elements[index]
@@ -96,9 +106,12 @@ final class DesignerModel: ObservableObject {
             problems = r.warnings + LabelLayout(labelLengthMM: template.lengthMM, profile: profile).warnings(for: r.bitmap)
                 + otherBoundsWarnings
         } catch {
+            rendered = .failure(error)
             problems = ["\(error)"]
         }
     }
+
+    func renderedPreview() throws -> RenderResult { try rendered.get() }
 
     /// Install a validated document. Interactive entry points go through replace.
     func load(_ t: Template, url: URL? = nil) {
@@ -124,6 +137,12 @@ final class DesignerModel: ObservableObject {
         if let iconName, case .icon(var icon) = e {
             icon.name = iconName
             e = .icon(icon)
+        }
+        if case .text(var date) = e, date.dateField != nil {
+            date.w = min(date.w, template.widthDots - date.x)
+            date.y = min(date.y, max(0, template.heightDots - date.h))
+            date.h = min(date.h, template.heightDots - date.y)
+            e = .text(date)
         }
         editor.add(e)
     }
@@ -201,13 +220,15 @@ final class DesignerModel: ObservableObject {
         }
     }
 
-    /// Render with the typed values (no placeholders) and hand the label to the print queue.
+    /// Stage the approved canvas render once all required fields have values.
     func addToQueue(_ app: AppModel) {
         let template = template
         var rec = (template.sample ?? [:]).merging(template.savedValues ?? [:]) { _, saved in saved }
         rec.merge(values) { _, typed in typed }
         do {
-            let r = try Renderer.render(template, record: rec)
+            let missing = template.fields.filter { rec[$0] == nil }
+            guard missing.isEmpty else { throw LabelError.missingFields(missing) }
+            let r = try renderedPreview()
             app.add(designed: [(name: template.name, bitmap: r.bitmap, warnings: r.warnings)], requiredTape: template.tapeHint)
             app.workspacePage = .queue
         } catch { problems = ["\(error)"] }
@@ -226,6 +247,7 @@ struct DesignerView: View {
         let id = UUID()
         let file: URL
         let templateID: String
+        let dateContext = LabelDateContext()
         let template: Template
         let values: [String: String]
         let profile: ProtocolProfile
@@ -273,6 +295,7 @@ struct DesignerView: View {
             ToolbarItemGroup {
                 Menu {
                     Button { addLayer("text") } label: { Label("Text", systemImage: "textformat") }
+                    Button { addLayer("date") } label: { Label("Date", systemImage: "calendar") }
                     Button { m.importImage(threshold: app.threshold); canvasFocused = true } label: { Label("Image…", systemImage: "photo") }
                     Button { showIcons = true } label: { Label("Icon…", systemImage: "star.square") }
                     Divider()
@@ -319,7 +342,8 @@ struct DesignerView: View {
             }
         }
         .sheet(item: $spreadsheetReview) { request in
-            BatchImportView(url: request.file, templateID: request.templateID, template: request.template, values: request.values, profile: request.profile) { labels in
+            BatchImportView(url: request.file, templateID: request.templateID, template: request.template, values: request.values,
+                            profile: request.profile, dateContext: request.dateContext) { labels in
                 app.add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings) }, requiredTape: request.template.tapeHint)
                 app.workspacePage = .queue
             }

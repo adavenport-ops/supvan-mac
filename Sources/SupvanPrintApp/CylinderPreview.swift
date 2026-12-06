@@ -4,9 +4,9 @@ import SupvanLabels
 import SwiftUI
 
 extension DesignerModel {
-    /// Fresh render with the current field values, including the active print head's edge loss.
+    /// The canvas render with the active print head's edge loss applied.
     func containerPrintedDots() throws -> Bitmap {
-        let rendered = try Renderer.render(template, record: previewRecord)
+        let rendered = try renderedPreview()
         return try LabelLayout(labelLengthMM: template.lengthMM, profile: profile).printedDots(for: rendered.bitmap)
     }
 }
@@ -64,6 +64,7 @@ struct CylinderPreview: View {
         .onAppear(perform: updateDots)
         .onChange(of: m.template) { updateDots() }
         .onChange(of: m.previewRecord) { updateDots() }
+        .onChange(of: m.bitmap) { updateDots() }
         .onChange(of: m.profile) { updateDots() }
     }
 

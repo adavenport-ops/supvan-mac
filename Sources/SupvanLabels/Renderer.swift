@@ -1,5 +1,5 @@
-// Template -> 1-bit Bitmap. Deterministic and platform-independent: the same
-// template renders to the same dots on macOS and Linux.
+// Template -> 1-bit Bitmap. The same template, record and date context render
+// to the same dots on macOS and Linux.
 
 import SupvanCore
 
@@ -10,11 +10,12 @@ public struct RenderResult: Sendable {
 }
 
 public enum Renderer {
-    public static func render(_ t: Template, record: [String: String] = [:]) throws -> RenderResult {
+    public static func render(_ t: Template, record: [String: String] = [:],
+                              dateContext: LabelDateContext = .init()) throws -> RenderResult {
         guard (5...Template.maximumLengthMM).contains(t.lengthMM), (8...headDots).contains(t.heightDots) else {
             throw LabelError.template("Invalid label dimensions")
         }
-        let t = try t.filled(with: record)
+        let t = try t.filled(with: record, dateContext: dateContext)
         var c = Canvas(width: t.widthDots, height: t.heightDots)
         var warnings: [String] = []
         for (n, e) in t.elements.enumerated() {
