@@ -31,6 +31,28 @@ final class BatchReviewModelTests: XCTestCase {
         XCTAssertThrowsError(try review.labels())
     }
 
+    func testColumnChangesKeepTheDateShownWhenTheReviewOpened() throws {
+        let instant = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-06T07:59:00Z"))
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let captured = LabelDateContext(instant: instant, timeZone: zone)
+        let template = Template(name: "Inventory", lengthMM: 50, elements: [
+            .text(.init(x: 8, y: 4, w: 320, h: 32, text: "", size: 24, dateField: .init())),
+            .text(.init(x: 8, y: 48, w: 320, h: 32, text: "{{item}}", size: 24)),
+        ])
+        let table = try SpreadsheetTable.parse("item,alt\nPliers,Hammer\nWrench,Clamps")
+        var review = BatchReviewModel(template: template, table: table, values: [:], templateID: UUID().uuidString,
+                                      dateContext: captured)
+        let original = try review.batch.render(row: 1).bitmap
+        review.bind("item", to: .column(1))
+        XCTAssertNotEqual(try review.batch.render(row: 1).bitmap, original)
+        let expected = try ["Hammer", "Clamps"].map {
+            try Renderer.render(template, record: ["item": $0], dateContext: captured).bitmap
+        }
+        XCTAssertEqual(try review.labels().map(\.bitmap), expected)
+        review.bind("item", to: .column(0))
+        XCTAssertEqual(try review.batch.render(row: 1).bitmap, original)
+    }
+
     func testSuccessfulImportCanRememberOrForgetMatchesAfterColumnReorder() throws {
         let suite = UUID().uuidString
         let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))

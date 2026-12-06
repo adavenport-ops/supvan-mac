@@ -120,6 +120,17 @@ struct Inspector: View {
     }
 }
 
+private extension LabelDateField.Format {
+    var example: String {
+        switch self {
+        case .isoDate: return "2026-12-31"
+        case .dayFirst: return "31/12/2026"
+        case .monthFirst: return "12/31/2026"
+        case .isoDateTime: return "2026-12-31 14:30 PST"
+        }
+    }
+}
+
 /// Fields for one element. Each edit is applied (and undoable) immediately.
 struct ElementInspector: View {
     let element: Template.Element
@@ -138,7 +149,9 @@ struct ElementInspector: View {
                     apply(.text(text))
                 }
                 Picker("Format", selection: dateBinding[\.format]) {
-                    ForEach(LabelDateField.Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(LabelDateField.Format.allCases, id: \.self) { format in
+                        Text(format.example).tag(format)
+                    }
                 }
                 Stepper("Offset: \(date.daysOffset) days", value: dateBinding[\.daysOffset], in: LabelDateField.allowedDayOffsets)
                     .help("Add or subtract calendar days, for example +7 for a use-by date")
