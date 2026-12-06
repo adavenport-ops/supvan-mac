@@ -87,7 +87,7 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             QueueList()
-                .disabled(m.manualBatchActive)
+                .disabled(m.cutBatchActive)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260)
         } detail: {
             VStack(spacing: 0) {
@@ -324,7 +324,7 @@ struct PreviewPane: View {
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 if !item.designed {
-                    EditsBar(item: item).disabled(m.manualBatchActive)
+                    EditsBar(item: item).disabled(m.cutBatchActive)
                     if m.cropsImportedImage(item) {
                         Button("Fit Artwork to Tape…") {
                             m.artworkRequest = ArtworkRequest(urls: [item.url], replacing: item.id)
@@ -430,26 +430,42 @@ struct SettingsBar: View {
                 Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }.fixedSize()
             }
             .disabled(m.busy)
+            if let prompt = m.cutPrompt {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let seconds = prompt.secondsRemaining {
+                        Text("Cut now · \(seconds) s remaining").font(.headline.monospacedDigit())
+                    } else if prompt.isCountdownPaused {
+                        Text("Countdown paused · Cut the label").font(.headline)
+                    } else {
+                        Text("Cut the printed label").font(.headline)
+                    }
+                    Text("Next label: \(prompt.nextName)").lineLimit(1).help(prompt.nextName)
+                }
+            }
             HStack(spacing: 10) {
                 if !m.busy {
-                    Toggle("Cut between labels", isOn: $m.cutBetweenLabels).toggleStyle(.checkbox)
-                        .help("Wait for Print Next Label after every printed copy.")
-                } else if let prompt = m.cutPrompt {
-                    Text("Cut the printed label. Next: \(prompt.nextName)").lineLimit(1)
-                        .help(prompt.nextName)
+                    CutModeControls(mode: Binding(get: { m.cutMode }, set: { m.cutMode = $0 }),
+                                    interval: Binding(get: { m.cutIntervalSeconds }, set: { m.cutIntervalSeconds = $0 }))
                 }
                 Spacer()
                 if m.busy {
                     ProgressView(value: Double(m.progress.done), total: Double(max(1, m.progress.total))).frame(width: 120)
                     Text("\(m.progress.done)/\(m.progress.total)")
-                    if m.manualBatchActive {
+                    if m.cutBatchActive {
                         if let prompt = m.cutPrompt {
-                            Button("Print Next Label") { m.printNextLabel(after: prompt.id) }
-                                .buttonStyle(.borderedProminent)
+                            if prompt.timedInterval == nil {
+                                Button("Print Next Label") { m.printNextLabel(after: prompt.id) }
+                                    .buttonStyle(.borderedProminent)
+                            } else if prompt.isCountdownPaused {
+                                Button("Resume Countdown") { m.resumeCutCountdown(after: prompt.id) }
+                                    .buttonStyle(.borderedProminent)
+                            } else {
+                                Button("Pause Countdown") { m.pauseCutCountdown(after: prompt.id) }
+                            }
                         }
                         Button(m.pauseRequested ? "Stopping…" : "End Batch") { m.pause() }
                             .disabled(m.pauseRequested)
-                            .help("Finish the current label and keep the remaining copies in the queue.")
+                            .help("Keep the remaining copies in the queue and finish the current label, if printing.")
                     } else {
                         Button(m.pauseRequested ? "Pausing…" : "Pause") { m.pause() }.disabled(m.pauseRequested)
                         Button("Cancel") { m.cancel() }

@@ -11,9 +11,15 @@ For a calibration label with a 20 mm ruler, check that the outer tick centres me
 
 ## Print and cut a batch
 
-With the printer connected, choose **File → Print Images with Manual Cuts…** to print one copy of each selected, printer-ready image. A folder supplies its supported images in filename order. **Print First Label** starts this selection and leaves other queued work in place. If any file contains ink outside the printable area, the app identifies the file before sending the first label.
+With the printer connected, choose **File → Print Image Batch…** to print one copy of each selected, printer-ready image. A folder supplies its supported images in filename order. The picker starts in **Timed cut** with a 5-second wait by default. **Start Batch** prints the selected files and leaves other queued work in place. If any file contains ink outside the printable area, the app identifies the file before sending the first label.
 
-To use the existing queue and its copy counts, select **Cut between labels** in the print settings and click **Print**. After the printer reports completion, cut the label and click **Print Next Label**. Each copy gets its own cut. **End Batch** finishes a copy already in progress and leaves the remaining copies queued. On reopening the app, printed rows remain marked as printed.
+Choose **Between labels** in the file picker or the main print settings.
+
+- **Continuous** sends the queue without a cut pause.
+- **Timed cut** shows the seconds remaining and the next label after each completed copy. Cut the label during the countdown. The app checks the tape and printer before sending the next copy. Set the wait from 1 to 60 seconds. **Pause Countdown** holds the batch at the next copy. **Resume Countdown** starts a full countdown for that copy. Time spent with the Mac asleep does not count towards the wait.
+- **Manual cut** waits for you to cut the label and click **Print Next Label** after each completed copy.
+
+The last copy ends the batch without a cut prompt. **End Batch** cancels a pending countdown or finishes the copy already in progress, leaving the remaining copies queued. On reopening the app, printed rows remain marked as printed.
 
 ## Export native PNGs offline
 
