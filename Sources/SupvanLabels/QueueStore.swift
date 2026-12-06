@@ -101,6 +101,7 @@ public struct QueueStore: Sendable {
     @discardableResult
     public func record(_ b: PrintBatch) throws -> [PrintBatch] {
         var h = loadHistory()
+        h.removeAll { $0.id == b.id }
         h.insert(b, at: 0)
         if h.count > Self.historyLimit { h.removeLast(h.count - Self.historyLimit) }
         try write(h, historyURL)

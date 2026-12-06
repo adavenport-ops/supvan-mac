@@ -94,6 +94,30 @@ final class ArtworkQueueTests: XCTestCase {
         XCTAssertEqual(app.selection, original.id)
     }
 
+    @MainActor
+    func testThresholdChangePreservesFinishedAndRepeatedRowsAndTheirCopies() async throws {
+        let directory = try temporaryDirectory()
+        let source = try artwork(in: directory)
+        let m = AppModel(persist: false)
+        m.add(urls: [source])
+        m.addTestPattern()
+        m.add(urls: [source])
+        let ids = m.queue.map(\.id)
+        m.update(ids[0]) { $0.state = .done; $0.copies = 1 }
+        m.update(ids[2]) { $0.skip = true; $0.copies = 2 }
+        m.setEdits(ImageEdits(invert: true), for: ids[2])
+        m.selection = ids[2]
+        let edited = m.queue[2].image
+        m.reloadThreshold()
+        XCTAssertEqual(m.selection, ids[2])
+        XCTAssertEqual(m.queue.map(\.id), ids)
+        XCTAssertEqual(m.queue[0].state, .done)
+        XCTAssertEqual(m.queue[2].copies, 2)
+        XCTAssertEqual(m.queue[2].image, edited)
+        XCTAssertTrue(m.queue[2].skip)
+        XCTAssertEqual(m.pending.map(\.id), [ids[1]])
+    }
+
     private func temporaryDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

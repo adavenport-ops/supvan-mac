@@ -9,6 +9,18 @@ In **File → Prepare Artwork…**, choose a photo, illustrations, or a folder o
 
 For a calibration label with a 20 mm ruler, check that the outer tick centres measure 20 mm on continuous stock. Look at both the small type and the grey details before choosing a rendering for the full batch.
 
+## Print and cut a batch
+
+With the printer connected, choose **File → Print Image Batch…** to print one copy of each selected, printer-ready image. A folder supplies its supported images in filename order. The picker starts in **Timed cut** with a 5-second wait by default. **Start Batch** prints the selected files and leaves other queued work in place. If any file contains ink outside the printable area, the app identifies the file before sending the first label.
+
+Choose **Between labels** in the file picker or the main print settings.
+
+- **Continuous** sends the queue without a cut pause.
+- **Timed cut** shows the seconds remaining and the next label after each completed copy. Cut the label during the countdown. The app checks the tape and printer before sending the next copy. Set the wait from 1 to 60 seconds. A timed batch remembers your chosen wait for the next batch. **Pause Countdown** holds the batch at the next copy. **Resume Countdown** starts a full countdown for that copy. Time spent with the Mac asleep does not count towards the wait.
+- **Manual cut** waits for you to cut the label and click **Print Next Label** after each completed copy.
+
+The last copy ends the batch without a cut prompt. **End Batch** cancels a pending countdown or finishes the copy already in progress, leaving the remaining copies queued. On reopening the app, printed rows remain marked as printed.
+
 ## Export native PNGs offline
 
 On macOS, the CLI uses the same preparation engine. Give it a new output directory. It preserves the source directory structure, emits one PNG per input and publishes the directory once the whole batch succeeds.

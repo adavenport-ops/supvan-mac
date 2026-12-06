@@ -87,6 +87,7 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             QueueList()
+                .disabled(m.cutBatchActive)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260)
         } detail: {
             VStack(spacing: 0) {
@@ -95,7 +96,7 @@ struct ContentView: View {
                 PreviewPane()
                 Divider()
                 SettingsBar()
-                if showDebug { Divider(); DebugPanel().frame(height: 240) }
+                if showDebug { Divider(); DebugPanel().frame(height: 240).disabled(m.busy) }
             }
         }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
@@ -323,7 +324,7 @@ struct PreviewPane: View {
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 if !item.designed {
-                    EditsBar(item: item)
+                    EditsBar(item: item).disabled(m.cutBatchActive)
                     if m.cropsImportedImage(item) {
                         Button("Fit Artwork to Tape…") {
                             m.artworkRequest = ArtworkRequest(urls: [item.url], replacing: item.id)
@@ -416,34 +417,71 @@ struct SettingsBar: View {
     @EnvironmentObject var m: AppModel
     @State private var confirmCropping = false
     var body: some View {
-        HStack(spacing: 16) {
-            Picker("Selected tape", selection: Binding(get: { m.tapeKind }, set: { m.tapeKind = $0 })) {
-                Text("15 mm continuous").tag(TapeKind.continuous)
-                Text("Die-cut").tag(TapeKind.dieCut)
-            }.fixedSize()
-            Toggle("Length from image", isOn: $m.autoLength).toggleStyle(.checkbox)
-            Stepper("Length \(m.labelLengthMM) mm", value: $m.labelLengthMM, in: 10...200).disabled(m.autoLength).fixedSize()
-            Stepper("Density \(m.density)", value: $m.density, in: m.profile.densityRange).fixedSize()
-            Stepper("Default copies \(m.copies)", value: $m.copies, in: 1...99).fixedSize()
-            Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }.fixedSize()
-            Spacer()
-            if m.busy {
-                ProgressView(value: Double(m.progress.done), total: Double(max(1, m.progress.total))).frame(width: 120)
-                Text("\(m.progress.done)/\(m.progress.total)")
-                Button(m.pauseRequested ? "Pausing…" : "Pause") { m.pause() }.disabled(m.pauseRequested)
-                    .help("Stop after the label printing now")
-                Button("Cancel") { m.cancel() }
-            } else {
-                Button("Print \(m.estimate.labels)") {
-                    if m.pending.contains(where: m.cropsImportedImage) {
-                        confirmCropping = true
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Picker("Selected tape", selection: Binding(get: { m.tapeKind }, set: { m.tapeKind = $0 })) {
+                    Text("15 mm continuous").tag(TapeKind.continuous)
+                    Text("Die-cut").tag(TapeKind.dieCut)
+                }.fixedSize()
+                Toggle("Length from image", isOn: $m.autoLength).toggleStyle(.checkbox)
+                Stepper("Length \(m.labelLengthMM) mm", value: $m.labelLengthMM, in: 10...200).disabled(m.autoLength).fixedSize()
+                Stepper("Density \(m.density)", value: $m.density, in: m.profile.densityRange).fixedSize()
+                Stepper("Default copies \(m.copies)", value: $m.copies, in: 1...99).fixedSize()
+                Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }.fixedSize()
+            }
+            .disabled(m.busy)
+            if let prompt = m.cutPrompt {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let seconds = prompt.secondsRemaining {
+                        Text("Cut now · \(seconds) s remaining").font(.headline.monospacedDigit())
+                    } else if prompt.isCountdownPaused {
+                        Text("Countdown paused · Cut the label").font(.headline)
                     } else {
-                        m.printAll()
+                        Text("Cut the printed label").font(.headline)
                     }
+                    Text("Next label: \(prompt.nextName)").lineLimit(1).help(prompt.nextName)
                 }
-                    .keyboardShortcut("p")
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!m.connected || m.recheckingTape || m.pending.isEmpty || m.queueStockProblem != nil)
+            }
+            HStack(spacing: 10) {
+                if !m.busy {
+                    CutModeControls(mode: Binding(get: { m.cutMode }, set: { m.cutMode = $0 }),
+                                    interval: Binding(get: { m.cutIntervalSeconds }, set: { m.cutIntervalSeconds = $0 }))
+                }
+                Spacer()
+                if m.busy {
+                    ProgressView(value: Double(m.progress.done), total: Double(max(1, m.progress.total))).frame(width: 120)
+                    Text("\(m.progress.done)/\(m.progress.total)")
+                    if m.cutBatchActive {
+                        if let prompt = m.cutPrompt {
+                            if prompt.timedInterval == nil {
+                                Button("Print Next Label") { m.printNextLabel(after: prompt.id) }
+                                    .buttonStyle(.borderedProminent)
+                            } else if prompt.isCountdownPaused {
+                                Button("Resume Countdown") { m.resumeCutCountdown(after: prompt.id) }
+                                    .buttonStyle(.borderedProminent)
+                            } else {
+                                Button("Pause Countdown") { m.pauseCutCountdown(after: prompt.id) }
+                            }
+                        }
+                        Button(m.pauseRequested ? "Stopping…" : "End Batch") { m.pause() }
+                            .disabled(m.pauseRequested)
+                            .help("Keep the remaining copies in the queue and finish the current label, if printing.")
+                    } else {
+                        Button(m.pauseRequested ? "Pausing…" : "Pause") { m.pause() }.disabled(m.pauseRequested)
+                        Button("Cancel") { m.cancel() }
+                    }
+                } else {
+                    Button("Print \(m.estimate.labels)") {
+                        if m.pending.contains(where: m.cropsImportedImage) {
+                            confirmCropping = true
+                        } else {
+                            m.printAll()
+                        }
+                    }
+                        .keyboardShortcut("p")
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!m.connected || m.recheckingTape || m.pending.isEmpty || m.queueStockProblem != nil)
+                }
             }
         }
         .padding(10)

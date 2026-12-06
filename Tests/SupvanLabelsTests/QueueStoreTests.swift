@@ -51,6 +51,17 @@ final class QueueStoreTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(SavedLabel.self, from: oldLabel).requiredTape)
     }
 
+    func testRecordingCompletedCopiesUpdatesTheSameHistoryBatch() throws {
+        let store = QueueStore(directory: dir)
+        var batch = PrintBatch(date: Date(timeIntervalSince1970: 100),
+                               labels: [SavedLabel(path: "/label", name: "label", copies: 1, done: true)])
+        try store.record(batch)
+        batch.labels[0].copies = 2
+        try store.record(batch)
+        XCTAssertEqual(store.loadHistory(), [batch])
+        XCTAssertEqual(store.loadHistory().first?.count, 2)
+    }
+
     func testHistoryNewestFirstAndCapped() throws {
         let s = QueueStore(directory: dir)
         for i in 0..<(QueueStore.historyLimit + 5) {
