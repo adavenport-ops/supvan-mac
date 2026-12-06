@@ -35,7 +35,7 @@ does not connect to the E11 at all. That is why this exists.
 | Models | Link | Status | Reference | Offline tests |
 |---|---|---|---|---|
 | **E11** | BLE | **Supported** (hardware test pending) | marco308, khromov `e11.ts` | Golden 30/30 |
-| E12 | BLE | Reference available | khromov `e12.ts` | Fixtures upstream |
+| E12 | BLE | **Experimental**: `SupvanCore` driver, not yet in the CLI or app | khromov `e12.ts` (supvan-e12) | supvan-e12 buffers 4/4, jobs on simulator |
 | E10 / T10 / T11 / T12 / A10 | BLE | Reference available | khromov `t15.ts`, supvan-cups | Fixtures upstream |
 | T50 / T80 / A50 | USB HID, BLE | Reference available | khromov `t5080.ts`, supvan-cups | Fixtures upstream |
 | G11 / G15 / G18 / G21 / G25 / G28 / Q15 / Q25 | USB HID | Reference available | khromov `g.ts` | None |
