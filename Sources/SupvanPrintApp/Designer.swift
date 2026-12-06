@@ -201,7 +201,7 @@ struct DesignCanvas: View {
         VStack(spacing: 0) {
             ScrollView([.horizontal, .vertical]) {
                 ZStack(alignment: .topLeading) {
-                    Image(nsImage: nsImage(m.bitmap)).interpolation(.none).resizable().frame(width: w, height: h)
+                    DotsImage(bitmap: m.bitmap, pointsPerDot: z)
                     UnprintableBands(widthDots: m.bitmap.width, profile: m.profile, zoom: z)
                     if m.zoom >= 6 { DotGrid(widthDots: m.bitmap.width, heightDots: m.bitmap.height, zoom: z) }
                     ForEach(m.editor.outOfBounds, id: \.self) { i in
@@ -341,7 +341,7 @@ struct IconPicker: View {
                         let id = h.set == "lucide" ? h.name : "\(h.set):\(h.name)"
                         Button { pick(id) } label: {
                             if let b = iconBitmap(id, size: 48) {
-                                Image(nsImage: nsImage(b)).interpolation(.none).resizable().frame(width: 48, height: 48)
+                                DotsImage(bitmap: b, pointsPerDot: 48 / CGFloat(max(1, b.width, b.height)))
                             }
                         }
                         .buttonStyle(.plain)

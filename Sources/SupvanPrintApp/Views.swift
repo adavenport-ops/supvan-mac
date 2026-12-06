@@ -6,25 +6,75 @@ import SupvanMac
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Renders a Bitmap with one square of `scale` points per dot, no smoothing.
-func nsImage(_ b: Bitmap, printed: Bitmap? = nil) -> NSImage {
-    var px = [UInt8](repeating: 255, count: b.width * b.height * 4)
-    for i in 0..<(b.width * b.height) {
-        let inked = b.data[i] != 0
-        // Explicit types: Swift 6.1 (Xcode 16.4) mis-infers the nested ternary as Bool?.
-        let prints: Bool = printed.map { $0.data[i] != 0 } ?? inked
-        let rgb: (UInt8, UInt8, UInt8)
-        if !inked { rgb = (255, 255, 255) } else if prints { rgb = (0, 0, 0) } else { rgb = (210, 60, 60) }
-        let (r, g, bl) = rgb
-        px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = bl; px[i * 4 + 3] = 255
+/// Renders a Bitmap as pixels: black ink, white tape, red for ink that will
+/// not print. With `pixelsPerDot` above 1 the dots are drawn smoothed
+/// (`InkPreview`); the print path never comes through here.
+@MainActor
+func nsImage(_ b: Bitmap, printed: Bitmap? = nil, pixelsPerDot: Int = 1) -> NSImage {
+    if let hit = ImageCache.shared.find(b, printed, pixelsPerDot) { return hit }
+    let s = max(1, pixelsPerDot)
+    let ink = s > 1 ? InkPreview.smooth(b, scale: s) : b
+    let prints = printed.map { s > 1 ? InkPreview.smooth($0, scale: s) : $0 }
+    var px = [UInt8](repeating: 255, count: ink.width * ink.height * 4)
+    for i in 0..<(ink.width * ink.height) where ink.data[i] != 0 {
+        // Explicit types: Swift 6.1 (Xcode 16.4) mis-infers a nested ternary as Bool?.
+        let p: Bool = prints.map { $0.data[i] != 0 } ?? true
+        let rgb: (UInt8, UInt8, UInt8) = p ? (0, 0, 0) : (210, 60, 60)
+        px[i * 4] = rgb.0; px[i * 4 + 1] = rgb.1; px[i * 4 + 2] = rgb.2
     }
-    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: b.width, pixelsHigh: b.height, bitsPerSample: 8,
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: ink.width, pixelsHigh: ink.height, bitsPerSample: 8,
                                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                               bytesPerRow: b.width * 4, bitsPerPixel: 32)!
+                               bytesPerRow: ink.width * 4, bitsPerPixel: 32)!
     px.withUnsafeBytes { src in rep.bitmapData!.update(from: src.bindMemory(to: UInt8.self).baseAddress!, count: px.count) }
-    let img = NSImage(size: NSSize(width: b.width, height: b.height))
+    let img = NSImage(size: NSSize(width: ink.width, height: ink.height))
     img.addRepresentation(rep)
+    ImageCache.shared.store(img, b, printed, pixelsPerDot)
     return img
+}
+
+/// The last few rendered previews: hovering redraws the view on every mouse
+/// move, and smoothing a long label at 8x is not free.
+@MainActor
+final class ImageCache {
+    static let shared = ImageCache()
+    private var entries: [(b: Bitmap, printed: Bitmap?, s: Int, image: NSImage)] = []
+    func find(_ b: Bitmap, _ printed: Bitmap?, _ s: Int) -> NSImage? {
+        entries.first { $0.s == s && $0.b == b && $0.printed == printed }?.image
+    }
+    func store(_ image: NSImage, _ b: Bitmap, _ printed: Bitmap?, _ s: Int) {
+        entries.insert((b, printed, s, image), at: 0)
+        if entries.count > 24 { entries.removeLast() }
+    }
+}
+
+/// How labels look on screen: "ink" (smoothed, like the tape) or "dots" (hard squares).
+enum PreviewLook: String, CaseIterable, Identifiable {
+    case ink, dots
+    var id: String { rawValue }
+    var title: String { self == .ink ? "Ink" : "Dots" }
+}
+
+/// A label bitmap at `pointsPerDot`, in the chosen look, sharp at the
+/// display's real pixel density.
+struct DotsImage: View {
+    let bitmap: Bitmap
+    var printed: Bitmap? = nil
+    let pointsPerDot: CGFloat
+    @AppStorage("previewLook") private var look: PreviewLook = .ink
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        let device = pointsPerDot * displayScale
+        let s = look == .dots ? 1 : InkPreview.scale(for: bitmap, wanted: Int(device.rounded(.up)))
+        let drawn = CGFloat(s)
+        // Whole pixels per drawn pixel: hard edges. Otherwise filter, which reads
+        // cleaner than nearest-neighbour's uneven dots.
+        let exact = (device / drawn).rounded() == device / drawn
+        Image(nsImage: nsImage(bitmap, printed: printed, pixelsPerDot: s))
+            .interpolation(exact ? .none : .high)
+            .resizable()
+            .frame(width: CGFloat(bitmap.width) * pointsPerDot, height: CGFloat(bitmap.height) * pointsPerDot)
+    }
 }
 
 struct ContentView: View {
@@ -204,6 +254,7 @@ struct PrinterBar: View {
 
 struct PreviewPane: View {
     @EnvironmentObject var m: AppModel
+    @AppStorage("previewLook") private var look: PreviewLook = .ink
     @State private var hover: (x: Int, y: Int)?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -212,8 +263,11 @@ struct PreviewPane: View {
                 let page = layout.page(for: item.image)
                 let printed = try? layout.printedDots(for: item.image)
                 HStack {
-                    Text("Preview at \(m.zoom)x dot size. Black prints; red is ink that will not print.").font(.caption)
+                    Text("Preview at \(m.zoom)x. Black prints; red is ink that will not print.").font(.caption)
                     Spacer()
+                    Picker("Look", selection: $look) { ForEach(PreviewLook.allCases) { Text($0.title).tag($0) } }
+                        .pickerStyle(.segmented).frame(width: 110).labelsHidden()
+                        .help("Ink: smooth edges, as the tape looks. Dots: every dot as a square, to check detail.")
                     Picker("Zoom", selection: $m.zoom) { ForEach([1, 2, 3, 4, 6, 8], id: \.self) { Text("\($0)x").tag($0) } }
                         .pickerStyle(.segmented).frame(width: 260)
                 }
@@ -260,13 +314,9 @@ struct LabelPaper: View {
     @Binding var hover: (x: Int, y: Int)?
 
     var body: some View {
-        let w = CGFloat(page.width * zoom), h = CGFloat(page.height * zoom)
         let shape = RoundedRectangle(cornerRadius: dieCut ? CGFloat(2 * dotsPerMM * zoom) / 2 : 0)
         // A margin of bare tape round the dots, so a border at the edge stays visible on a dark background.
-        Image(nsImage: nsImage(page, printed: printed))
-            .interpolation(.none)
-            .resizable()
-            .frame(width: w, height: h)
+        DotsImage(bitmap: page, printed: printed, pointsPerDot: CGFloat(zoom))
             .padding(CGFloat(2 * zoom))
             .background(Color.white)
             .clipShape(shape)
