@@ -608,6 +608,7 @@ final class AppModel: ObservableObject {
         panel.canChooseDirectories = true
         if !lastFolder.isEmpty { panel.directoryURL = URL(fileURLWithPath: lastFolder) }
         if panel.runModal() == .OK {
+            if options.mode == .timed { cutIntervalSeconds = options.interval }
             printImageBatch(panel.urls, cutMode: options.mode, cutIntervalSeconds: options.interval)
         }
     }
