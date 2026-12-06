@@ -197,14 +197,23 @@ final class AppModel: ObservableObject {
     }
 
     func reloadThreshold() {
-        let files = queue.filter { !$0.designed }
-        queue.removeAll { !$0.designed }
-        selection = nil
-        add(urls: files.map(\.url))
-        // Keep each file's edits across the reload.
-        for f in files where !f.edits.isIdentity {
-            if let i = queue.firstIndex(where: { $0.url == f.url && $0.edits.isIdentity && $0.original == nil }) { setEdits(f.edits, at: i) }
+        guard !busy else { return }
+        // Recompute only the image. A threshold edit must preserve each copy's
+        // print state, position, edits and remaining count, even for repeated paths.
+        var updated = queue
+        for i in updated.indices where !updated[i].designed {
+            do {
+                let loaded = try ImageLoader.load(updated[i].url, threshold: UInt8(clamping: threshold))
+                let edits = updated[i].edits
+                updated[i].original = edits.isIdentity ? nil : loaded.bitmap
+                updated[i].image = edits.isIdentity ? loaded.bitmap : edits.apply(loaded.bitmap)
+                updated[i].warnings = ImageLoader.warnings(for: updated[i].image)
+            } catch {
+                message = "Could not update \(updated[i].displayName). \(error)"
+                return
+            }
         }
+        queue = updated
     }
 
     /// Apply opt-in edits to an imported item; ImageEdits() puts it back as loaded.
