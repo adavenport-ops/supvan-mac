@@ -6,16 +6,23 @@ import SupvanCore
 public struct SpreadsheetSource: Sendable {
     private enum Content: Sendable {
         case workbook(XLSXWorkbook)
-        case delimited(CSVTable)
+        case delimited([[String]])
     }
 
     private let content: Content
 
     public init(contentsOf url: URL) throws {
-        if url.pathExtension.lowercased() == "xlsx" {
+        let ext = url.pathExtension.lowercased()
+        switch ext {
+        case "xlsx", "xlsm":
             content = .workbook(try XLSXWorkbook(contentsOf: url))
-        } else {
-            content = .delimited(try CSVTable.load(path: url.path))
+        case "xls":
+            throw LabelError.xlsx("Old .xls workbooks are not supported; save as .xlsx or .csv")
+        default:
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let rows = try CSVTable.parseRows(text, separator: ext == "tsv" ? "\t" : ",")
+            guard !rows.isEmpty else { throw LabelError.csv("The CSV is empty") }
+            content = .delimited(rows)
         }
     }
 
@@ -27,7 +34,14 @@ public struct SpreadsheetSource: Sendable {
     public func table(sheet: String? = nil) throws -> CSVTable {
         switch content {
         case .workbook(let workbook): return try workbook.table(sheet: sheet)
-        case .delimited(let table): return table
+        case .delimited(let rows): return try CSVTable.namedTable(rows: rows)
+        }
+    }
+
+    public func mappingTable(sheet: String? = nil) throws -> SpreadsheetTable {
+        switch content {
+        case .workbook(let workbook): return try workbook.mappingTable(sheet: sheet)
+        case .delimited(let rows): return try SpreadsheetTable(parsedRows: rows)
         }
     }
 }
@@ -45,17 +59,47 @@ public struct LabelBatch: Sendable {
         }
     }
 
+    private enum Source: Sendable {
+        case records([[String: String]])
+        case mapped(SpreadsheetTable, SpreadsheetMapping)
+    }
+
     private let template: Template
-    private let records: [[String: String]]
+    private let fields: [String]
+    private let source: Source
     private let values: [String: String]
+    public let missingBindings: [String]
 
     public init(template: Template, table: CSVTable, values: [String: String]) {
         self.template = template
-        self.records = table.records
-        self.values = (template.savedValues ?? [:]).merging(values) { _, typed in typed }
+        self.fields = template.fields
+        self.source = .records(table.records)
+        self.values = SpreadsheetMapping.defaults(template: template, values: values)
+        self.missingBindings = []
     }
 
-    public var rowCount: Int { records.count }
+    public init(template: Template, table: SpreadsheetTable, values: [String: String], mapping: SpreadsheetMapping) {
+        let fields = template.fields
+        let defaults = SpreadsheetMapping.defaults(template: template, values: values)
+        self.template = template
+        self.fields = fields
+        self.source = .mapped(table, mapping)
+        self.values = defaults
+        self.missingBindings = fields.filter { field in
+            switch mapping.bindings[field] {
+            case .column(let column): return !table.columns.indices.contains(column)
+            case .defaultValue: return defaults[field] == nil
+            case nil: return true
+            }
+        }
+    }
+
+    public var rowCount: Int {
+        switch source {
+        case .records(let records): return records.count
+        case .mapped(let table, _): return table.rowCount
+        }
+    }
 
     /// Data rows are numbered from 1, after the parser removes the header and any blank rows.
     public func rows(first: String, last: String) -> ClosedRange<Int>? {
@@ -65,13 +109,48 @@ public struct LabelBatch: Sendable {
         return first...last
     }
 
+    public func record(row: Int) throws -> [String: String] {
+        guard row >= 1, row <= rowCount else {
+            throw LabelError.template("Data row \(row) is outside the table")
+        }
+        switch source {
+        case .records(let records):
+            return records[row - 1].merging(values) { rowValue, _ in rowValue }
+        case .mapped(let table, let mapping):
+            guard missingBindings.isEmpty else {
+                let label = missingBindings.count == 1 ? "field" : "fields"
+                throw LabelError.template("Choose a source for \(label): \(missingBindings.joined(separator: ", "))")
+            }
+            var record: [String: String] = [:]
+            var missingCells: [String] = []
+            for field in fields {
+                switch mapping.bindings[field] {
+                case .column(let column):
+                    if let value = table.cell(row: row, column: column) {
+                        record[field] = value
+                    } else {
+                        missingCells.append("\(field) (column \(table.columns[column].letter))")
+                    }
+                case .defaultValue:
+                    record[field] = values[field]
+                case nil:
+                    break
+                }
+            }
+            if !missingCells.isEmpty {
+                let label = missingCells.count == 1 ? "cell" : "cells"
+                throw LabelError.template("Missing \(label) for \(missingCells.joined(separator: ", "))")
+            }
+            return record
+        }
+    }
+
     public func render(row: Int) throws -> Label {
         guard row >= 1, row <= rowCount else {
             throw LabelError.template("Data row \(row) is outside the table")
         }
         do {
-            let record = records[row - 1].merging(values) { rowValue, _ in rowValue }
-            let result = try Renderer.render(template, record: record)
+            let result = try Renderer.render(template, record: record(row: row))
             return Label(name: "\(template.name) row \(row)", bitmap: result.bitmap, warnings: result.warnings)
         } catch {
             throw LabelError.template("Data row \(row) — \(error)")
@@ -80,5 +159,10 @@ public struct LabelBatch: Sendable {
 
     public func render(rows: ClosedRange<Int>) throws -> [Label] {
         try rows.map { try render(row: $0) }
+    }
+
+    /// Render each selected data row once in spreadsheet order. Any failure rejects the whole batch.
+    public func render(rows: [Int]) throws -> [Label] {
+        try Set(rows).sorted().map { try render(row: $0) }
     }
 }

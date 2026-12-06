@@ -3,6 +3,10 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
+## Spreadsheet batch review
+
+The Designer's spreadsheet importer supports column matching, reuse after column reordering, per-row print proofs and individual exclusions. The queue receives a complete rendered selection in source order. See [spreadsheet batches](docs/DESIGNER.md#spreadsheet-batches).
+
 ## Printer workspace and repeat printing
 
 The Printer page exposes read-only Bluetooth diagnostics, local print defaults, a searchable family catalogue and roll tracking. Updated CLI and MCP binaries contribute to the same per-user usage ledger. Queue and History can reprint one saved label independently of other pending rows. For stock calibration, transport differences, current limits and the next hardware trials, see [Printer capabilities](docs/PRINTER-CAPABILITIES.md) and [ADR 0006](docs/adr/0006-printer-diagnostics-and-stock.md).

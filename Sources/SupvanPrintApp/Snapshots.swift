@@ -56,6 +56,18 @@ enum Snapshots {
         await shot("describe", CGSize(width: 600, height: 360)) {
             DescribeLabelView(original: m.designer.template, profile: m.profile) { _ in }
         }
+        if let template = StarterTemplates.named("food-date") {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-review-\(UUID().uuidString)", isDirectory: true)
+            if (try? FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)) != nil {
+                defer { try? FileManager.default.removeItem(at: file) }
+                let csv = file.appendingPathComponent("Kitchen inventory.csv")
+                if (try? "Item,Made,Use by\nChilli,2026-12-06,2027-03-06\nSoup,2026-12-07,2027-02-07\n".write(to: csv, atomically: true, encoding: .utf8)) != nil {
+                    await shot("spreadsheet", CGSize(width: 740, height: 470)) {
+                        BatchImportView(url: csv, templateID: "snapshot-food-date", template: template, values: [:], profile: .eSeries) { _ in }
+                    }
+                }
+            }
+        }
         await shot("quick-label", CGSize(width: 620, height: 340)) { QuickLabelView(close: {}) }
         await shot("menu-bar", CGSize(width: 280, height: 300)) {
             VStack(alignment: .leading, spacing: 6) { StatusMenu() }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -57,6 +57,21 @@ public struct XLSXWorkbook: Sendable {
 
     /// The sheet as a table. `sheet` is a name or 1-based number; default the first sheet.
     public func table(sheet: String? = nil) throws -> CSVTable {
+        let data = try sheetData(sheet)
+        let columns = data.header.keys.sorted().filter { !data.header[$0, default: ""].isEmpty }
+        let header = columns.map { data.header[$0, default: ""] }
+        guard Set(header).count == header.count else { throw LabelError.xlsx("Duplicate column names in the header row") }
+        let rows = data.rows.map { row in columns.map { row[$0, default: ""] } }
+        return CSVTable(header: header, rows: rows)
+    }
+
+    /// Keep the original column positions for interactive mapping.
+    public func mappingTable(sheet: String? = nil) throws -> SpreadsheetTable {
+        let data = try sheetData(sheet)
+        return SpreadsheetTable(header: data.header, rows: data.rows)
+    }
+
+    private func sheetData(_ sheet: String?) throws -> (header: [Int: String], rows: [[Int: String]]) {
         var index = 0
         if let s = sheet {
             if let n = sheetNames.firstIndex(of: s) { index = n }
@@ -64,29 +79,21 @@ public struct XLSXWorkbook: Sendable {
             else { throw LabelError.xlsx("No sheet \"\(s)\". Sheets: \(sheetNames.joined(separator: ", "))") }
         }
         guard let bytes = entries[sheetPaths[index]] else { throw LabelError.xlsx("Sheet \(sheetNames[index]) is missing from the file") }
-        var grid: [[String]] = []
-        var nextRow = 0
+        var rows: [[Int: String]] = []
         for row in try XML.parse(bytes).all("row") {
-            let r = (row["r"].flatMap(Int.init) ?? nextRow + 1) - 1
-            nextRow = r + 1
-            var cells: [String] = []
+            var cells: [Int: String] = [:]
+            var nextColumn = 0
             for c in row.children where c.name == "c" {
-                let col = c["r"].flatMap(Self.column) ?? cells.count
-                while cells.count < col { cells.append("") }
-                cells.append(value(c))
+                let column = c["r"].flatMap(Self.column) ?? nextColumn
+                cells[column] = value(c)
+                nextColumn = column + 1
             }
-            while grid.count < r { grid.append([]) }
-            grid.append(cells)
+            if cells.values.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+                rows.append(cells)
+            }
         }
-        func blank(_ r: [String]) -> Bool { r.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty } }
-        guard let h = grid.firstIndex(where: { !blank($0) }) else { throw LabelError.xlsx("Sheet \(sheetNames[index]) is empty") }
-        // Columns with a blank header cell are dropped: nothing can name them as a field.
-        let names = grid[h].map { $0.trimmingCharacters(in: .whitespaces) }
-        let keep = names.indices.filter { !names[$0].isEmpty }
-        let header = keep.map { names[$0] }
-        guard Set(header).count == header.count else { throw LabelError.xlsx("Duplicate column names in the header row") }
-        let rows = grid[(h + 1)...].filter { !blank($0) }.map { r in keep.map { $0 < r.count ? r[$0] : "" } }
-        return CSVTable(header: header, rows: Array(rows))
+        guard let header = rows.first else { throw LabelError.xlsx("Sheet \(sheetNames[index]) is empty") }
+        return (header.mapValues { $0.trimmingCharacters(in: .whitespaces) }, Array(rows.dropFirst()))
     }
 
     private func value(_ c: XML.Node) -> String {
@@ -114,6 +121,7 @@ public struct XLSXWorkbook: Sendable {
         for u in ref.unicodeScalars {
             guard (65...90).contains(u.value) || (97...122).contains(u.value) else { break }
             n = n * 26 + Int((u.value & ~0x20) - 64)
+            guard n <= 16_384 else { return nil }
         }
         return n > 0 ? n - 1 : nil
     }

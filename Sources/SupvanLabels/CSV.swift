@@ -13,10 +13,23 @@ public struct CSVTable: Equatable, Sendable {
     }
 
     public static func parse(_ text: String, separator: Character = ",") throws -> CSVTable {
+        try namedTable(rows: parseRows(text, separator: separator))
+    }
+
+    static func namedTable(rows parsed: [[String]]) throws -> CSVTable {
+        let rows = parsed.lazy.filter { $0 != [""] }
+        guard let header = rows.first else { throw LabelError.csv("The CSV is empty") }
+        let names = header.map { $0.trimmingCharacters(in: .whitespaces) }
+        guard Set(names).count == names.count else { throw LabelError.csv("Duplicate column names in the header") }
+        return CSVTable(header: names, rows: Array(rows.dropFirst()))
+    }
+
+    static func parseRows(_ text: String, separator: Character) throws -> [[String]] {
         var rows: [[String]] = []
         var row: [String] = []
         var field = ""
         var quoted = false
+        var explicitlyQuoted = false
         var chars = Array(text)
         if chars.first == "\u{FEFF}" { chars.removeFirst() }
         var i = 0
@@ -28,20 +41,22 @@ public struct CSVTable: Equatable, Sendable {
                 } else { field.append(ch) }
             } else if ch == "\"" && field.isEmpty {
                 quoted = true
+                explicitlyQuoted = true
             } else if ch == separator {
                 row.append(field); field = ""
             } else if ch == "\n" || ch == "\r\n" || ch == "\r" {
-                row.append(field); field = ""
-                rows.append(row); row = []
+                if !field.isEmpty || !row.isEmpty || explicitlyQuoted {
+                    row.append(field)
+                    rows.append(row)
+                }
+                row = []
+                field = ""
+                explicitlyQuoted = false
             } else { field.append(ch) }
             i += 1
         }
         if quoted { throw LabelError.csv("Unterminated quoted field") }
-        if !field.isEmpty || !row.isEmpty { row.append(field); rows.append(row) }
-        rows.removeAll { $0 == [""] }
-        guard let header = rows.first else { throw LabelError.csv("The CSV is empty") }
-        let names = header.map { $0.trimmingCharacters(in: .whitespaces) }
-        guard Set(names).count == names.count else { throw LabelError.csv("Duplicate column names in the header") }
-        return CSVTable(header: names, rows: Array(rows.dropFirst()))
+        if !field.isEmpty || !row.isEmpty || explicitlyQuoted { row.append(field); rows.append(row) }
+        return rows
     }
 }

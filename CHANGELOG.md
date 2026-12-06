@@ -7,6 +7,8 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- Map spreadsheet columns to label fields, preview individual rows, omit rows and remember named column matches for later imports.
+
 - Reprint the last label or an individual saved print directly from Queue or History.
 - Inspect printer and Bluetooth values, set a starting roll balance and track confirmed prints from the Mac app, CLI and MCP server in the Printer workspace.
 - Queue, Designer and History share one Mac window. Switch between them while keeping the current design, and open Describe a Label from any page.
