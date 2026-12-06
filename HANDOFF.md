@@ -22,6 +22,10 @@ status section at the end of each working session.
 - **Not yet clicked through by a person on a Mac:** the UI from #37 onwards (designer, Quick Label, setup, edits, queue v2, Services). A screenshot pass against the HIG is part of #30.
 - **E11 CLI bring-up complete on one unit with 15 mm continuous tape.** Both profiles printed over BLE. E-series remains the default. PR #46 records the observed top-row and end-column loss and adds warnings. [ADR 0004](docs/adr/0004-e11-bring-up-results.md)
 
+### Describe a label
+
+Open **Designer → Templates → Describe a Label…** to draft a title, subtitle, QR code and border, then revise the wording or layout. The Mac uses Apple’s on-device model when available and also has a built-in drafter. Review the dot preview and apply the layers in one undoable edit. [Description examples](docs/DESIGNER.md#draft-a-label-from-a-description)
+
 ### Cylindrical container labels
 
 The designer checks the seam and the usable straight wall independently. The 3 mL reference has a 17 mm body and a 40 mm overall height. A 44 mm cut leaves a nominal 9.4 mm gap. **Save Fit Proof…** exports the current label and its physical stock outline at 100% scale. Verify the 20 mm reference and wrap a paper cutout to confirm placement on the actual container. [Designer guide](docs/DESIGNER.md)
