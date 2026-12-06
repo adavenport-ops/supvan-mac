@@ -148,6 +148,18 @@ struct QueueRow: View {
             case .failed(let e): Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).help(e)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(item.url.lastPathComponent), \(m.layout(for: item).labelLengthMM) millimetres, \(m.copies(for: item)) copies\(item.skip ? ", skipped" : "")")
+        .accessibilityValue(stateText)
+    }
+
+    var stateText: String {
+        switch item.state {
+        case .ready: return "Ready"
+        case .printing: return "Printing"
+        case .done: return "Printed"
+        case .failed(let e): return "Failed: \(e)"
+        }
     }
 }
 
@@ -192,6 +204,7 @@ struct PrinterBar: View {
 
 struct PreviewPane: View {
     @EnvironmentObject var m: AppModel
+    @State private var hover: (x: Int, y: Int)?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let item = m.queue.first(where: { $0.id == m.selection }) {
@@ -205,14 +218,23 @@ struct PreviewPane: View {
                         .pickerStyle(.segmented).frame(width: 260)
                 }
                 ScrollView([.horizontal, .vertical]) {
-                    Image(nsImage: nsImage(page, printed: printed))
-                        .interpolation(.none)
-                        .resizable()
-                        .frame(width: CGFloat(page.width * m.zoom), height: CGFloat(page.height * m.zoom))
-                        .border(Color.secondary.opacity(0.5))
-                        .padding()
+                    LabelPaper(page: page, printed: printed, zoom: m.zoom, dieCut: m.tapeKind == .dieCut, hover: $hover)
+                        .padding(24)
+                        .accessibilityElement()
+                        .accessibilityLabel("Label preview, \(layout.labelLengthMM) millimetres")
+                        .accessibilityValue(item.url.lastPathComponent)
                 }
-                .background(Color(white: 0.85))
+                .background(Color(nsColor: .underPageBackgroundColor))
+                HStack {
+                    if let h = hover {
+                        Text("Dot \(h.x), \(h.y)  ·  \(String(format: "%.1f", Double(h.x) / Double(dotsPerMM))) mm from the leading end")
+                    } else {
+                        Text("\(page.width) x \(page.height) dots, \(layout.labelLengthMM) mm")
+                    }
+                    Spacer()
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
                 if !item.designed { EditsBar(item: item) }
                 ForEach(item.warnings + layout.warnings(for: item.image), id: \.self) {
                     Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.caption)
@@ -224,6 +246,37 @@ struct PreviewPane: View {
             }
         }
         .padding(10)
+    }
+}
+
+/// The label as it will come out: white tape with a soft shadow, rounded
+/// corners for die-cut labels, dots drawn as hard squares. Reports the dot
+/// under the pointer.
+struct LabelPaper: View {
+    let page: Bitmap
+    let printed: Bitmap?
+    let zoom: Int
+    let dieCut: Bool
+    @Binding var hover: (x: Int, y: Int)?
+
+    var body: some View {
+        let w = CGFloat(page.width * zoom), h = CGFloat(page.height * zoom)
+        let shape = RoundedRectangle(cornerRadius: dieCut ? CGFloat(2 * dotsPerMM * zoom) / 2 : 0)
+        Image(nsImage: nsImage(page, printed: printed))
+            .interpolation(.none)
+            .resizable()
+            .frame(width: w, height: h)
+            .clipShape(shape)
+            .overlay(shape.stroke(Color.black.opacity(0.15), lineWidth: 1))
+            .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let p):
+                    let x = Int(p.x) / max(1, zoom), y = Int(p.y) / max(1, zoom)
+                    hover = (0..<page.width).contains(x) && (0..<page.height).contains(y) ? (x, y) : nil
+                case .ended: hover = nil
+                }
+            }
     }
 }
 
