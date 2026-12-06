@@ -210,7 +210,7 @@ func labels(_ o: Options) throws -> [Label] {
     #endif
 }
 
-func makeChannel(_ o: Options) async throws -> (FrameChannel, String) {
+func makeChannel(_ o: Options) async throws -> (FrameChannel, String, UUID?) {
     let logger: FrameLogger
     let where_: String
     #if os(macOS)
@@ -224,16 +224,17 @@ func makeChannel(_ o: Options) async throws -> (FrameChannel, String) {
     if o.simulate {
         let ch = FrameChannel(transport: SimulatedPrinter(), sleep: { _ in })
         ch.logger = logger
-        return (ch, where_)
+        return (ch, where_, nil)
     }
     #if os(macOS)
     let ble = BLETransport()
     print("Connecting\(o.printer.map { " to \($0)" } ?? "")… (close the Katasymbol phone app first)")
     try await ble.connect(to: o.printer, requiringFamily: .e11)
-    print("Connected to \(ble.connectedName ?? "printer") \(ble.connectedID?.uuidString ?? "")")
+    guard let connectedID = ble.connectedID else { throw BLEError.disconnected }
+    print("Connected to \(ble.connectedName ?? "printer") \(connectedID.uuidString)")
     let ch = FrameChannel(transport: ble)
     ch.logger = logger
-    return (ch, where_)
+    return (ch, where_, connectedID)
     #else
     fail("Bluetooth needs macOS; use --simulate")
     #endif
@@ -263,7 +264,7 @@ func run() async throws {
         fail("scan needs macOS")
         #endif
     case "status":
-        let (ch, log) = try await makeChannel(o)
+        let (ch, log, _) = try await makeChannel(o)
         let d = E11Driver(channel: ch, profile: o.profile)
         _ = try await d.handshake()
         let info = try await d.info()
@@ -313,7 +314,7 @@ func run() async throws {
         if !o.simulate && !o.yes && !confirm("Print \(total) label\(total == 1 ? "" : "s") on \(o.tape.rawValue) tape, density \(o.density), \(o.profile.rawValue) profile?") {
             print("Not printed."); return
         }
-        let (ch, log) = try await makeChannel(o)
+        let (ch, log, printerID) = try await makeChannel(o)
         let d = E11Driver(channel: ch, profile: o.profile)
         let st = try await d.handshake()
         for w in st.displayWarnings { print("Warning: \(w)") }
@@ -323,7 +324,9 @@ func run() async throws {
         for (len, group) in Dictionary(grouping: ls, by: \.lengthMM).sorted(by: { $0.key < $1.key }) {
             let job = PrintJob(pages: group.map(\.page), copies: o.copies, density: o.density, tape: o.tape, labelLengthMM: len)
             let base = n
-            try await d.print(job) { p in
+            try await AccountedPrint.send(job, using: d, printer: printerID, warning: { warning in
+                FileHandle.standardError.write(Data("e11print: \(warning)\n".utf8))
+            }) { p in
                 if p.phase == .sending { print("  label \(base + p.label)/\(total)") }
             }
             n += group.count * o.copies

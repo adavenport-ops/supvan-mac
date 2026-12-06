@@ -5,7 +5,7 @@ status section at the end of each working session.
 
 ## Printer workspace and repeat printing
 
-The Printer page exposes read-only Bluetooth diagnostics, local print defaults, a searchable family catalogue and roll tracking. Queue and History can reprint one saved label independently of other pending rows. For stock calibration, transport differences, current limits and the next hardware trials, see [Printer capabilities](docs/PRINTER-CAPABILITIES.md) and [ADR 0006](docs/adr/0006-printer-diagnostics-and-stock.md).
+The Printer page exposes read-only Bluetooth diagnostics, local print defaults, a searchable family catalogue and roll tracking. Updated CLI and MCP binaries contribute to the same per-user usage ledger. Queue and History can reprint one saved label independently of other pending rows. For stock calibration, transport differences, current limits and the next hardware trials, see [Printer capabilities](docs/PRINTER-CAPABILITIES.md) and [ADR 0006](docs/adr/0006-printer-diagnostics-and-stock.md).
 
 ## 0. Project status (2026-12-06)
 

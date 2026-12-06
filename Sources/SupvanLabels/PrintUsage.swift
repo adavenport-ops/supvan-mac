@@ -37,6 +37,18 @@ public struct PrintUsage: Codable, Equatable, Sendable {
     public func confirmed(for printer: UUID) -> Int { printers[printer.uuidString]?.confirmed ?? 0 }
     public func remaining(for roll: UsageRoll, printer: UUID) -> Int? { printers[printer.uuidString]?.rolls[roll.key] }
 
+    /// True if this snapshot includes every previously observed run checkpoint.
+    /// Remaining amounts can legitimately change in either direction after calibration.
+    public func containsConfirmations(from previous: PrintUsage) -> Bool {
+        previous.printers.allSatisfy { key, older in
+            guard !older.confirmedByRun.isEmpty else { return true }
+            guard let current = printers[key], current.confirmed >= older.confirmed else { return false }
+            return older.confirmedByRun.allSatisfy { run, count in
+                (current.confirmedByRun[run] ?? 0) >= count
+            }
+        }
+    }
+
     /// Copies confirmed so far in this execution of one row. A deliberate repeat
     /// gets a new run ID. Duplicate/out-of-order checkpoints have no extra cost.
     public mutating func record(printer: UUID, roll: UsageRoll, run: UUID, completed: Int, lengthMM: Int) {
@@ -67,20 +79,25 @@ public struct PrintUsageStore: Sendable {
 
     public init(directory: URL) { self.directory = directory }
 
+    public static var applicationDefault: PrintUsageStore {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return PrintUsageStore(directory: support.appendingPathComponent("SupvanMac", isDirectory: true))
+    }
+
     public func load() throws -> PrintUsage {
         do { return try JSONDecoder().decode(PrintUsage.self, from: Data(contentsOf: file)) }
         catch let error as CocoaError where error.code == .fileReadNoSuchFile { return PrintUsage() }
     }
 
     @discardableResult
-    public func update(_ change: (inout PrintUsage) -> Void) throws -> PrintUsage {
+    public func update(_ change: (inout PrintUsage) throws -> Void) throws -> PrintUsage {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let fd = open(directory.appendingPathComponent("print-usage.lock").path, O_RDWR | O_CREAT, 0o600)
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { _ = close(fd) }
         guard flock(fd, LOCK_EX) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         var usage = try load()
-        change(&usage)
+        try change(&usage)
         try JSONEncoder().encode(usage).write(to: file, options: .atomic)
         return usage
     }

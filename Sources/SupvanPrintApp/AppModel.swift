@@ -209,18 +209,48 @@ final class AppModel: ObservableObject {
         saveUsage { $0.setRemaining(amount, for: roll, printer: printer) }
     }
 
-    private func saveUsage(_ change: @escaping (inout PrintUsage) -> Void) {
-        unsavedUsage.append(change)
-        do {
-            printUsage = try usageStore.update { usage in
-                for update in unsavedUsage { update(&usage) }
-            }
-            unsavedUsage.removeAll()
-            usageError = nil
-        } catch { usageError = "Could not save print usage. \(error.localizedDescription)" }
+    private enum UsageRefreshError: LocalizedError {
+        case missingConfirmations
+
+        var errorDescription: String? {
+            "The shared usage file is missing or older than the last known counts."
+        }
     }
 
-    private func recordUsage(printer: UUID?, roll: UsageRoll, run: UUID, completed: Int, lengthMM: Int) {
+    private func checkUsage(_ latest: PrintUsage) throws {
+        guard latest.containsConfirmations(from: printUsage),
+              latest != PrintUsage() || printUsage == PrintUsage() else { throw UsageRefreshError.missingConfirmations }
+    }
+
+    /// Activation, navigation and explicit refresh read the shared ledger. Only pending edits need a write.
+    func refreshPrintUsage() {
+        guard persist else { return }
+        do {
+            let latest: PrintUsage
+            if unsavedUsage.isEmpty {
+                latest = try usageStore.load()
+                try checkUsage(latest)
+            } else {
+                latest = try usageStore.update { usage in
+                    try checkUsage(usage)
+                    for update in unsavedUsage { update(&usage) }
+                }
+                unsavedUsage.removeAll()
+            }
+            if latest != printUsage { printUsage = latest }
+            if usageError != nil { usageError = nil }
+        } catch {
+            let action = unsavedUsage.isEmpty ? "refresh" : "save"
+            usageError = "Could not \(action) print usage. \(error.localizedDescription)"
+        }
+    }
+
+    private func saveUsage(_ change: @escaping (inout PrintUsage) -> Void) {
+        unsavedUsage.append(change)
+        refreshPrintUsage()
+    }
+
+    func recordUsage(printer: UUID?, roll: UsageRoll, run: UUID, completed: Int, lengthMM: Int) {
         guard persist, let printer else { return }
         saveUsage { $0.record(printer: printer, roll: roll, run: run, completed: completed, lengthMM: lengthMM) }
     }
@@ -319,8 +349,7 @@ final class AppModel: ObservableObject {
         self.persist = persist
         defer { restored = persist }
         if persist {
-            do { printUsage = try usageStore.load() }
-            catch { usageError = "Could not read print usage. \(error.localizedDescription)" }
+            refreshPrintUsage()
             history = store.loadHistory()
             restore(store.loadQueue(), asDone: true)
         }
@@ -570,6 +599,7 @@ final class AppModel: ObservableObject {
             if let tape { tapeKind = tape.kind }
             connected = true
             message = nil
+            refreshPrintUsage()
             startPolling()
         } catch {
             guard driver === d else { return }
@@ -625,6 +655,7 @@ final class AppModel: ObservableObject {
     }
 
     func recheckTape(bluetooth scope: BluetoothReadScope? = nil) async {
+        refreshPrintUsage()
         guard connected, let d = driver, !busy, !servicingPrinter else { return }
         recheckingTape = true
         let previousPoll = pollTask
