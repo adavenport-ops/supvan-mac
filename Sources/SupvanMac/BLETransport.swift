@@ -4,7 +4,9 @@
 // The printer takes one BLE connection: close the phone app first.
 
 #if canImport(CoreBluetooth)
-import CoreBluetooth
+// CBPeripheral and CBCharacteristic are not Sendable; every use is confined
+// to the central manager's queue, so the warnings are suppressed here.
+@preconcurrency import CoreBluetooth
 import SupvanCore
 import Foundation
 
@@ -218,7 +220,10 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
 
     /// One GATT write per call; the driver already splits data frames into 128-byte pieces.
     public func write(_ data: [UInt8]) async throws {
-        guard let p = peripheral, let w = writeChar else { throw BLEError.disconnected }
+        // queue.sync would deadlock if write were ever called on the BLE queue itself.
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        let (peer, char) = queue.sync { (peripheral, writeChar) }
+        guard let p = peer, let w = char else { throw BLEError.disconnected }
         if withResponse {
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
                 queue.async {

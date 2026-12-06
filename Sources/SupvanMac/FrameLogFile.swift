@@ -23,7 +23,11 @@ public final class FrameLogFile: @unchecked Sendable {
     }
 
     public init(url: URL? = nil) {
-        let day = String(ISO8601DateFormatter().string(from: Date()).prefix(10))
+        // Local calendar day, so an evening run in Seattle lands in today's file.
+        let dayFormat = DateFormatter()
+        dayFormat.locale = Locale(identifier: "en_US_POSIX")
+        dayFormat.dateFormat = "yyyy-MM-dd"
+        let day = dayFormat.string(from: Date())
         let u = url ?? Self.defaultDirectory.appendingPathComponent("frames-\(day).log")
         try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: u.path) { _ = FileManager.default.createFile(atPath: u.path, contents: nil) }
@@ -34,8 +38,11 @@ public final class FrameLogFile: @unchecked Sendable {
 
     deinit { try? handle?.close() }
 
+    /// Captures `self` strongly on purpose: whoever holds the logger keeps the
+    /// file open. A weak capture let the CLI's log file be freed on return from
+    /// `makeChannel`, so every frame was dropped and the log stayed empty.
     public var logger: FrameLogger {
-        { [weak self] dir, bytes, label in self?.write(dir, bytes, label) }
+        { dir, bytes, label in self.write(dir, bytes, label) }
     }
 
     public func write(_ dir: FrameDirection, _ bytes: [UInt8], _ label: String) {
