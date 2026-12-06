@@ -11,13 +11,16 @@ The canvas is the renderer's own 1-bit output, zoomed with no smoothing: the sam
 | Action | How |
 |---|---|
 | Add | Toolbar: Text, Box, Line, Barcode, QR, Icon, Add image. |
-| Select | Click. The topmost element under the pointer wins; thin lines have a few dots of slop. The Layers list in the inspector selects too. |
-| Move | Drag. Snap is 1 dot or 1 mm (8 dots). A whole drag is one undo step. |
-| Nudge | Arrow keys: 1 dot. Shift-arrow: 1 mm. |
-| Duplicate, delete | Command-D, Delete. |
-| Order | Bring forward and send backward in the inspector. |
+| Select | Click the topmost layer on the canvas or a row in Layers. Command-click or Shift-click toggles individual layers. Click empty canvas or press Escape to clear. |
+| Select all | Command-A selects all layers. In a text field it selects the text. |
+| Move | Drag a selected layer to move the whole selection. Snap applies to the group's top-left corner in 1-dot or 1 mm (8-dot) increments. A whole drag is one undo step. |
+| Nudge | Arrow keys move the selection 1 dot. Shift-arrow moves it 1 mm. |
+| Duplicate, delete | Command-D duplicates the selection. Delete removes it. |
+| Order | Bring Forward and Send Backward in the inspector move selected layers one step while preserving their drawing order. |
 | Undo, redo | Command-Z, Shift-Command-Z. 200 steps. |
 | Icons | The Icon button opens a searchable picker over 2,506 icons and 3,263 brand marks. |
+
+The inspector shows property controls for a single layer or the layer count and group actions for a multi-selection. Each selected layer is outlined on the canvas.
 
 Anything that runs off the label gets a dashed orange outline, and the bar under the canvas lists every warning: clipped text, barcodes that won't scan, ink in the unprintable columns.
 

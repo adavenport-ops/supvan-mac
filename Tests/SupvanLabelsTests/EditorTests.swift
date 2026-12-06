@@ -72,6 +72,138 @@ final class EditorTests: XCTestCase {
         XCTAssertFalse(e.canUndo)
     }
 
+    func testSelectionTogglesReplacesAndClearsWithoutHistory() {
+        var e = editor()
+        e.select(0)
+        e.select(2, toggling: true)
+        XCTAssertEqual(Array(e.selectedIndices), [0, 2])
+        XCTAssertNil(e.selected)
+        XCTAssertNil(e.selection)
+
+        e.select(0, toggling: true)
+        XCTAssertEqual(e.selection, 2)
+        XCTAssertEqual(e.selected, e.template.elements[2])
+        e.select(1)
+        XCTAssertEqual(Array(e.selectedIndices), [1])
+        e.selectAll()
+        XCTAssertEqual(Array(e.selectedIndices), [0, 1, 2])
+        e.select(nil)
+        XCTAssertTrue(e.selectedIndices.isEmpty)
+        XCTAssertFalse(e.canUndo)
+    }
+
+    func testGroupDragAndNudgePreservePlacementAndHistory() {
+        var template = editor().template
+        template.elements[2] = template.elements[2].offset(dx: -3, dy: 0)
+        var e = TemplateEditor(template)
+        e.select(1)
+        e.select(2, toggling: true)
+        e.snap = 8
+
+        e.beginDrag()
+        e.drag(dx: 3, dy: 1)
+        e.drag(dx: 13, dy: 4)
+        e.endDrag()
+        let moved = [
+            template.elements[0],
+            template.elements[1].offset(dx: 17, dy: 6),
+            template.elements[2].offset(dx: 17, dy: 6),
+        ]
+        XCTAssertEqual(e.template.elements, moved)
+
+        e.select(0)
+        e.undo()
+        XCTAssertEqual(e.template, template)
+        XCTAssertEqual(Array(e.selectedIndices), [1, 2])
+        XCTAssertFalse(e.canUndo)
+        e.redo()
+        XCTAssertEqual(e.template.elements, moved)
+        XCTAssertEqual(Array(e.selectedIndices), [1, 2])
+
+        e.nudge(dx: 1, dy: -8)
+        XCTAssertEqual(e.template.elements, [moved[0], moved[1].offset(dx: 1, dy: -8), moved[2].offset(dx: 1, dy: -8)])
+        e.undo()
+        XCTAssertEqual(e.template.elements, moved)
+        XCTAssertEqual(Array(e.selectedIndices), [1, 2])
+    }
+
+    func testGroupDuplicateAndDeleteKeepDrawingOrder() {
+        var e = editor()
+        let original = e.template.elements
+        e.select(2)
+        e.select(0, toggling: true)
+        e.duplicateSelection()
+        let copies = [original[0], original[2]].map { $0.offset(dx: 8, dy: 8) }
+        XCTAssertEqual(e.template.elements, original + copies)
+        XCTAssertEqual(Array(e.selectedIndices), [3, 4])
+        e.undo()
+        XCTAssertEqual(e.template.elements, original)
+        XCTAssertEqual(Array(e.selectedIndices), [0, 2])
+        e.redo()
+        XCTAssertEqual(e.template.elements, original + copies)
+        XCTAssertEqual(Array(e.selectedIndices), [3, 4])
+        e.undo()
+
+        e.deleteSelection()
+        XCTAssertEqual(e.template.elements, [original[1]])
+        XCTAssertTrue(e.selectedIndices.isEmpty)
+        e.undo()
+        XCTAssertEqual(e.template.elements, original)
+        XCTAssertEqual(Array(e.selectedIndices), [0, 2])
+        e.redo()
+        XCTAssertEqual(e.template.elements, [original[1]])
+        XCTAssertTrue(e.selectedIndices.isEmpty)
+    }
+
+    func testGroupReorderMovesSelectedLayersPastNeighbours() throws {
+        var template = editor().template
+        template.elements.append(try XCTUnwrap(Template.Element.new("icon")))
+        template.elements.append(try XCTUnwrap(Template.Element.new("qr")))
+        let original = template.elements
+        var e = TemplateEditor(template)
+        e.select(0)
+        e.select(1, toggling: true)
+        e.select(3, toggling: true)
+
+        e.reorder(up: true)
+        XCTAssertEqual(e.template.elements, [2, 0, 1, 4, 3].map { original[$0] })
+        XCTAssertEqual(Array(e.selectedIndices), [1, 2, 4])
+        e.reorder(up: true)
+        XCTAssertEqual(e.template.elements, [2, 4, 0, 1, 3].map { original[$0] })
+        XCTAssertEqual(Array(e.selectedIndices), [2, 3, 4])
+        e.reorder(up: true)
+        e.undo()
+        XCTAssertEqual(e.template.elements, [2, 0, 1, 4, 3].map { original[$0] })
+        XCTAssertEqual(Array(e.selectedIndices), [1, 2, 4])
+        e.redo()
+        XCTAssertEqual(Array(e.selectedIndices), [2, 3, 4])
+        e.reorder(up: false)
+        XCTAssertEqual(e.template.elements, [2, 0, 1, 3, 4].map { original[$0] })
+        XCTAssertEqual(Array(e.selectedIndices), [1, 2, 3])
+    }
+
+    func testBulkAddUpdatesMetadataInOneStepAndSelectsNewLayers() {
+        var e = editor()
+        let original = e.template
+        let layers = [original.elements[2], original.elements[0]]
+        e.select(1)
+        e.add(layers) { $0.sample = ["place": "Garage"] }
+        XCTAssertEqual(e.template.elements, original.elements + layers)
+        XCTAssertEqual(e.template.sample, ["place": "Garage"])
+        XCTAssertEqual(Array(e.selectedIndices), [3, 4])
+        e.undo()
+        XCTAssertEqual(e.template, original)
+        XCTAssertEqual(e.selection, 1)
+        XCTAssertFalse(e.canUndo)
+        e.add([]) { $0.sample = ["place": "Kitchen"] }
+        XCTAssertEqual(e.template, original)
+        XCTAssertTrue(e.canRedo)
+        e.redo()
+        XCTAssertEqual(e.template.elements, original.elements + layers)
+        XCTAssertEqual(e.template.sample, ["place": "Garage"])
+        XCTAssertEqual(Array(e.selectedIndices), [3, 4])
+    }
+
     func testOutOfBoundsAndDefaultsRender() throws {
         var e = editor()
         e.selection = 1

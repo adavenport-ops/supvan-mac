@@ -7,6 +7,7 @@ import SwiftUI
 struct Inspector: View {
     @ObservedObject var m: DesignerModel
     @Binding var showIcons: Bool
+    let focusCanvas: () -> Void
 
     var body: some View {
         Form {
@@ -32,6 +33,18 @@ struct Inspector: View {
             }
             if let e = m.editor.selected {
                 Section(e.kindName) { ElementInspector(element: e, apply: { m.editor.update($0) }, showIcons: $showIcons) }
+            } else if !m.editor.selectedIndices.isEmpty {
+                Section("\(m.editor.selectedIndices.count) layers selected") {
+                    Text("Drag a selected layer to move the group.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            } else {
+                Section {
+                    Text("Click a layer to edit it. Command-click or Shift-click to select several.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            if !m.editor.selectedIndices.isEmpty {
                 Section {
                     HStack {
                         Button { m.editor.reorder(up: false) } label: { Image(systemName: "square.2.layers.3d.bottom.filled") }.help("Send backward")
@@ -41,15 +54,14 @@ struct Inspector: View {
                         Button(role: .destructive) { m.editor.deleteSelection() } label: { Image(systemName: "trash") }.help("Delete")
                     }
                 }
-            } else {
-                Section {
-                    Text("Click an element to edit it. Drag to move; arrow keys nudge by a dot, Shift-arrow by a millimetre.")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
             }
             Section("Layers") {
                 ForEach(Array(m.template.elements.enumerated().reversed()), id: \.offset) { i, e in
-                    Button { m.editor.selection = i } label: {
+                    let selected = m.editor.selectedIndices.contains(i)
+                    Button {
+                        m.editor.select(i, toggling: DesignerModel.togglesLayerSelection)
+                        focusCanvas()
+                    } label: {
                         HStack {
                             Text(e.kindName)
                             Text(summary(e)).foregroundStyle(.secondary).lineLimit(1)
@@ -59,7 +71,8 @@ struct Inspector: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.vertical, 1)
-                    .background(m.editor.selection == i ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 4))
+                    .background(selected ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 4))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
         }
