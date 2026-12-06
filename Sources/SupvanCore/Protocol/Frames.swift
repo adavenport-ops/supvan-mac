@@ -76,7 +76,8 @@ public enum Frames {
     /// Like G15Print / t15DataFrames, one 506-byte inner buffer is reused, so the
     /// last frame's unused tail keeps bytes from the frame before (the printer
     /// takes the real length from the stream header). The golden fixtures depend on it.
-    public static func data(_ stream: [UInt8]) -> [[UInt8]] {
+    /// `staleTail: false` zero-fills instead, as t5080-bt btDataFrames (T50, E12) does.
+    public static func data(_ stream: [UInt8], staleTail: Bool = true) -> [[UInt8]] {
         let count = (stream.count + 499) / 500
         var inner = [UInt8](repeating: 0, count: 506)
         inner[0] = 0xAA
@@ -85,6 +86,7 @@ public enum Frames {
         for i in 0..<count {
             inner[4] = UInt8(truncatingIfNeeded: i)
             inner[5] = UInt8(truncatingIfNeeded: count)
+            if !staleTail { for k in 6..<506 { inner[k] = 0 } }
             let lo = i * 500, hi = min(stream.count, lo + 500)
             for k in lo..<hi { inner[6 + k - lo] = stream[k] }
             let s = sum16(inner, 4, 506)

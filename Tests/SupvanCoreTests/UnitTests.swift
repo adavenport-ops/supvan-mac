@@ -118,6 +118,7 @@ final class LineupTests: XCTestCase {
 
     func testOnlyE11IsSupportedToday() {
         XCTAssertEqual(Family.allCases.filter { $0.support == .supported }, [.e11])
+        XCTAssertEqual(Family.allCases.filter { $0.support == .experimental }, [.e12])
         XCTAssertEqual(Lineup.usbModel(productId: 0x2092)?.name, "G15 Pro")
     }
 }

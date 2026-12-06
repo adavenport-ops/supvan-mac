@@ -20,6 +20,9 @@ public final class SimulatedPrinter: ByteTransport {
     public var material: [UInt8]?
     public var dpi = 0
     public var ackData = true
+    /// When set, a stream may hold several buffers of this length and any of them
+    /// with the job-end flag clears printing (the E12 packs up to four per stream).
+    public var bufferLength: Int?
     public let deviceName: String
 
     private var pending: [UInt8] = []
@@ -117,6 +120,8 @@ public final class SimulatedPrinter: ByteTransport {
         let raw = try LZMA.decompress(stream)
         guard raw.count == size else { throw Failure(description: "LZMA stream does not decode (\(raw.count) of \(size) bytes)") }
         buffers.append(raw)
-        if raw[2] & 0x08 != 0 { printing = false }
+        if let len = bufferLength {
+            for o in stride(from: 0, to: raw.count, by: len) where raw[o + 2] & 0x08 != 0 { printing = false }
+        } else if raw[2] & 0x08 != 0 { printing = false }
     }
 }

@@ -27,6 +27,8 @@ public enum Family: String, CaseIterable, Codable, Sendable {
     public enum Support: String, Sendable {
         /// A driver ships in this project.
         case supported
+        /// A driver ships, checked only against reference vectors; no hardware report yet.
+        case experimental
         /// A reverse-engineered reference exists (see `reference`); no driver here yet.
         case referenceAvailable
         /// Protocol unknown to every reference.
@@ -36,6 +38,7 @@ public enum Family: String, CaseIterable, Codable, Sendable {
     public var support: Support {
         switch self {
         case .e11: return .supported
+        case .e12: return .experimental
         case .e16: return .unknown
         default: return .referenceAvailable
         }
@@ -102,7 +105,8 @@ public enum Lineup {
             return Identification(family: .t15, model: name)
         }
         if upper.hasPrefix("E11") { return Identification(family: .e11, model: "E11") }
-        if upper.hasPrefix("E12") { return Identification(family: .e12, model: "E12") }
+        // devices.ts E12_MODEL_NAMES = /^(E12|G15$)/i: the E12 firmware answers RD_DEV_NAME with "G15".
+        if upper.hasPrefix("E12") || upper == "G15" { return Identification(family: .e12, model: "E12") }
         if upper.hasPrefix("E16") || upper.hasPrefix("T16") || upper.hasPrefix("A16") { return Identification(family: .e16, model: name) }
         return nil
     }

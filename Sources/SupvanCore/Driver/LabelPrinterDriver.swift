@@ -20,11 +20,18 @@ extension E11Driver: LabelPrinterDriver {
     public var dotsPerMM: Double { Double(SupvanCore.dotsPerMM) }
 }
 
+extension E12Driver: LabelPrinterDriver {
+    public static var family: Family { .e12 }
+    public var headDots: Int { E12.headDots }
+    public var dotsPerMM: Double { 8 }
+}
+
 public enum Drivers {
     /// A driver for `family` on `channel`, or nil if the family is not implemented yet.
     public static func make(for family: Family, channel: FrameChannel) -> LabelPrinterDriver? {
         switch family {
         case .e11: return E11Driver(channel: channel)
+        case .e12: return E12Driver(channel: channel)
         default: return nil
         }
     }

@@ -106,8 +106,9 @@ public final class FrameChannel: @unchecked Sendable {
     /// Send announced data frames as `pieceSize` writes, 10 ms after each and
     /// `pauseMs` before every piece after the first. With `waitForAck`, any input
     /// after a frame counts as its reply (G15Print), and none within
-    /// `ackTimeoutMs` fails the transfer.
-    public func sendFrames(_ frames: [[UInt8]], pieceSize: Int, pauseMs: Int, waitForAck: Bool) async throws {
+    /// `ackTimeoutMs` fails the transfer, unless `strictAck` is false (T50/E12
+    /// FrameChannel), when a missing reply only costs the wait.
+    public func sendFrames(_ frames: [[UInt8]], pieceSize: Int, pauseMs: Int, waitForAck: Bool, strictAck: Bool = true) async throws {
         for (n, f) in frames.enumerated() {
             if Task.isCancelled { throw E11Error.cancelled }
             clear()
@@ -122,7 +123,10 @@ public final class FrameChannel: @unchecked Sendable {
             if waitForAck {
                 let deadline = Date().addingTimeInterval(Double(ackTimeoutMs) / 1000)
                 while receivedCount <= before {
-                    if Date() >= deadline { throw E11Error.notAcknowledged }
+                    if Date() >= deadline {
+                        if strictAck { throw E11Error.notAcknowledged }
+                        break
+                    }
                     try await Task.sleep(nanoseconds: 1_000_000)
                     if Task.isCancelled { throw E11Error.cancelled }
                 }

@@ -7,7 +7,7 @@ their licences require. Nobody listed here endorses this project.
 | Project | Commit | What came from it | Copyright |
 |---|---|---|---|
 | [marco308/supvan-e11-mcp](https://github.com/marco308/supvan-e11-mcp) | `cb2c112` | E-series print flow, buffer layout, framing, status bits (`ESeriesEncoder`, `printESeries`) | (c) 2026 marco308; (c) 2026 Florian Hänel |
-| [khromov/supvan-katasymbol-printer-web-ui](https://github.com/khromov/supvan-katasymbol-printer-web-ui) | `fd7b53e` | G15 print flow, margins, status and tape parsing, emulator, golden fixtures (`G15Encoder`, `printG15`, `SimulatedPrinter`, `Tests/SupvanCoreTests/Fixtures/e11-golden.json`) | (c) 2026 Katasymbol Web contributors |
+| [khromov/supvan-katasymbol-printer-web-ui](https://github.com/khromov/supvan-katasymbol-printer-web-ui) | `fd7b53e` | G15 print flow, margins, status and tape parsing, emulator, golden fixtures (`G15Encoder`, `printG15`, `SimulatedPrinter`, `Tests/SupvanCoreTests/Fixtures/e11-golden.json`); E12 driver and supvan-e12 buffer digests (`E12`, `E12Driver`, `Fixtures/e12-python.json`) | (c) 2026 Katasymbol Web contributors |
 | [efcroasdell/supvan-cups](https://github.com/efcroasdell/supvan-cups) | `1d9d534` | E11 hardware verification notes, E-series profile constants (cross-check) | (c) 2026 Florian Hänel |
 | [heeen/supvan-cups](https://github.com/heeen/supvan-cups) | `908430b` | Upstream of the above | (c) 2026 Florian Hänel |
 | [LZMA-JS](https://github.com/LZMA-JS/LZMA-JS), as vendored and patched in the Katasymbol editor | via khromov `src/lib/printer/lzma.js` | `LZMAEncoder.swift` is a line-for-line port | (c) 2015 Nathan Rugg |
