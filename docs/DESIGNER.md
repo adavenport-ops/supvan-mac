@@ -18,6 +18,10 @@ The **Wrap preview** projects the current cut onto the straight cylindrical body
 
 **Save Fit Proof…** exports the current canvas at its current cut length. Apply any length change first, then reopen the sheet for the revised proof. Print the PDF at 100%, check the scale mark, cut out the physical tape outline and wrap it around the vial to confirm the fit.
 
+## Switching labels
+
+If you have changed the layout or a template field, opening another file, choosing a starter or creating a new label offers **Save**, **Discard Changes** and **Cancel**. Cancel keeps the current draft open. Saving writes both the layout and the field values.
+
 ## Editing
 
 | Action | How |

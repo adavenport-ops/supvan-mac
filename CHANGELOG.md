@@ -6,6 +6,7 @@ Versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The Designer offers to save layout and field edits before switching labels.
 - Search Print History for an individual label and choose how many copies to add to the queue. New history entries keep the printed page, length and tape type.
 - Fit the entire label to the Designer window or select a fixed zoom. Inspector coordinate fields identify each axis.
 - Browse waiting and printed rows separately. The print workspace centres the selected proof and keeps print settings, image adjustments and printer maintenance in their own controls.

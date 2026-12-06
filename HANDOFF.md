@@ -19,7 +19,7 @@ status section at the end of each working session.
   - Queue v2, with a saved queue and History.
   - Services, `supvanprint://` links, Open With.
   - Preview polish.
-- **Mac workspace review:** Queue and Printed have separate views. Print History searches all retained batches and can stage selected labels with individual quantities. The designer fits an entire label to its canvas, and the queue preview puts print settings and image adjustments behind labelled controls. Native snapshots cover the main window and designer at their minimum widths, History, Quick Label, the menu-bar panel and the setup wizard in light and dark appearances. End-to-end Services and physical die-cut checks remain open.
+- **Mac workspace review:** Queue and Printed have separate views. Print History searches all retained batches and can stage selected labels with individual quantities. The designer offers to save edits when switching labels and fits an entire label to its canvas, and the queue preview puts print settings and image adjustments behind labelled controls. Native snapshots cover the main window and designer at their minimum widths, History, Quick Label, the menu-bar panel and the setup wizard in light and dark appearances. End-to-end Services and physical die-cut checks remain open.
 - **E11 CLI bring-up complete on one unit with 15 mm continuous tape.** Both profiles printed over BLE. E-series remains the default. PR #46 records the observed top-row and end-column loss and adds warnings. [ADR 0004](docs/adr/0004-e11-bring-up-results.md)
 
 ### Describe a label
