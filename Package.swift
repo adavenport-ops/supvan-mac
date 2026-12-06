@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "SupvanCore", targets: ["SupvanCore"]),
         .library(name: "SupvanMac", targets: ["SupvanMac"]),
+        .library(name: "SupvanLabels", targets: ["SupvanLabels"]),
         .executable(name: "e11print", targets: ["e11print"]),
         .executable(name: "SupvanPrintApp", targets: ["SupvanPrintApp"]),
         .executable(name: "supvan-mcp", targets: ["supvan-mcp"]),
@@ -26,6 +27,8 @@ let package = Package(
             ]
         ),
         .executableTarget(name: "SupvanPrintApp", dependencies: ["SupvanCore", "SupvanMac"]),
+        // Templates, text, barcodes, CSV: everything above the encoder. Linux-testable.
+        .target(name: "SupvanLabels", dependencies: ["SupvanCore"], resources: [.copy("Resources")]),
         // MCP protocol and printer tools, zero dependencies. Builds and tests on Linux (ADR 0002).
         .target(name: "SupvanMCP", dependencies: ["SupvanCore"]),
         .executableTarget(
@@ -37,6 +40,7 @@ let package = Package(
             ]
         ),
         .testTarget(name: "SupvanCoreTests", dependencies: ["SupvanCore"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "SupvanLabelsTests", dependencies: ["SupvanLabels", "SupvanCore"]),
         .testTarget(name: "SupvanMCPTests", dependencies: ["SupvanMCP", "SupvanCore"]),
     ]
 )

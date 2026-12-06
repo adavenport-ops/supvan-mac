@@ -11,9 +11,10 @@ their licences require. Nobody listed here endorses this project.
 | [efcroasdell/supvan-cups](https://github.com/efcroasdell/supvan-cups) | `1d9d534` | E11 hardware verification notes, E-series profile constants (cross-check) | (c) 2026 Florian Hänel |
 | [heeen/supvan-cups](https://github.com/heeen/supvan-cups) | `908430b` | Upstream of the above | (c) 2026 Florian Hänel |
 | [LZMA-JS](https://github.com/LZMA-JS/LZMA-JS), as vendored and patched in the Katasymbol editor | via khromov `src/lib/printer/lzma.js` | `LZMAEncoder.swift` is a line-for-line port | (c) 2015 Nathan Rugg |
+| [Inter](https://github.com/rsms/inter) | Debian fonts-inter (Inter 4.x) | `Sources/SupvanLabels/Resources/label-sans-*.svf`: 1-bit glyph tables rasterised from Inter Bold and Regular by `scripts/gen-bitmap-font.py`. A derivative font, so it stays under the **SIL OFL 1.1**, not MIT | (c) 2016-2023 The Inter Project Authors |
 | [LZMA SDK](https://www.7-zip.org/sdk.html) | | Algorithm behind LZMA-JS | Igor Pavlov, public domain |
 
-Their licence texts are in [licenses/](licenses/). LZMA-JS is MIT; the LZMA SDK is public domain.
+Their licence texts are in [licenses/](licenses/). LZMA-JS is MIT; the LZMA SDK is public domain; Inter and the glyph tables derived from it are SIL OFL 1.1 ([licenses/Inter-OFL.txt](licenses/Inter-OFL.txt)).
 
 Katasymbol and Supvan are trademarks of their owners. This project is not affiliated
 with either.

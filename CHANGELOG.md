@@ -12,6 +12,7 @@ Versioning: [SemVer](https://semver.org/).
 - `e11print` CLI: `scan`, `status`, `test-pattern`, print a file or folder, `--simulate`.
 - E12 (experimental): `E12Driver` and `E12` encoder in `SupvanCore`, ported from khromov `families/e12.ts`. Print buffers match the supvan-e12 digests 4/4; status and tape replies captured from a real E12 parse; whole jobs run on the simulated printer. Not wired into the CLI or app yet; no E12 hardware run.
 - `supvan-mcp` (experimental): zero-dependency MCP server over stdio with `printer_status`, `preview_label`, `print_labels`, `test_pattern` and `confirm_print`. Printing always takes two calls (stage, then confirm). ADR 0002, docs/MCP.md.
+- `SupvanLabels`: label templates (versioned JSON: text, box, line, Code 128 barcode, `{{field}}` placeholders), a deterministic 1-bit renderer with fit-to-box text and wrap, Inter-derived bitmap fonts in 11 sizes (no anti-aliasing, identical on macOS and Linux), and an RFC 4180 CSV reader for one-label-per-row printing. docs/TEMPLATES.md.
 - ROADMAP.md: milestones M0 to M6, with hardware validation as the gate.
 - `Family.Support.experimental` for drivers checked only against reference vectors.
 - `SupvanPrintApp`: SwiftUI app with queue, true-dot preview, remembered settings, debug panel.
