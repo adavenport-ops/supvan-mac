@@ -15,10 +15,11 @@ public enum LabelError: Error, Equatable, CustomStringConvertible {
     case template(String)
     case missingFields([String])
     case csv(String)
+    case xlsx(String)
 
     public var description: String {
         switch self {
-        case .font(let m), .barcode(let m), .template(let m), .csv(let m): return m
+        case .font(let m), .barcode(let m), .template(let m), .csv(let m), .xlsx(let m): return m
         case .missingFields(let f): return "Missing field\(f.count == 1 ? "" : "s"): \(f.joined(separator: ", "))"
         }
     }

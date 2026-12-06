@@ -180,6 +180,27 @@ final class StarterTemplateTests: XCTestCase {
         XCTAssertTrue(all.contains { $0.template.tape == "die-cut" && $0.template.lengthMM == 40 })
     }
 
+    func testStartersLoseNoInkOnTheDefaultProfile() throws {
+        for s in StarterTemplates.all {
+            let r = try Renderer.render(s.template, record: s.template.sample ?? [:])
+            let layout = LabelLayout(labelLengthMM: s.template.lengthMM, profile: .eSeries)
+            XCTAssertEqual(layout.warnings(for: r.bitmap), [], s.id)
+        }
+    }
+
+    func testEndWarningNeedsInk() {
+        let layout = LabelLayout(labelLengthMM: 10, profile: .eSeries)
+        var b = Bitmap(width: 80, height: 96, data: [UInt8](repeating: 0, count: 80 * 96))
+        XCTAssertEqual(layout.warnings(for: b), [], "a full-width bitmap with clean ends prints as is")
+        b.data[40 * 80 + 79] = 1
+        XCTAssertEqual(layout.warnings(for: b).count, 1, "ink in the last column is lost")
+        let g15 = LabelLayout(labelLengthMM: 10, profile: .g15)
+        var c = Bitmap(width: 40, height: 96, data: [UInt8](repeating: 0, count: 40 * 96))
+        XCTAssertEqual(g15.warnings(for: c), [])
+        c.data[1 * 40 + 20] = 1
+        XCTAssertEqual(g15.warnings(for: c), ["g15 profile prints only the middle 88 of 96 rows; ink outside them is lost"])
+    }
+
     func testLoadByIDOrPath() throws {
         XCTAssertEqual(try Template.load("asset-tag-qr").name, "Asset tag, QR")
         XCTAssertThrowsError(try Template.load("no-such-template"))

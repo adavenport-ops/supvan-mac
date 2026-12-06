@@ -137,7 +137,7 @@ public final class PrinterTools: @unchecked Sendable {
         let noInput = fields.isEmpty && a["data"] == nil && a["records"] == nil
         var records: [[String: String]] = [preview && noInput ? t.sample ?? [:] : fields]
         if let d = a["data"]?.string {
-            let csv = try CSVTable.parse(try String(contentsOfFile: (d as NSString).expandingTildeInPath, encoding: .utf8))
+            let csv = try CSVTable.load(path: d, sheet: a["sheet"]?.string)
             records = csv.records.map { $0.merging(fields) { _, f in f } }
         } else if let rs = a["records"]?.array {
             records = rs.map { strings($0).merging(fields) { _, f in f } }
@@ -199,7 +199,8 @@ public final class PrinterTools: @unchecked Sendable {
         imageProps["folder"] = ["type": "string", "description": "Folder of PNGs, printed in name order."]
         imageProps["template"] = ["type": "string", "description": "A starter template id from list_templates, or an absolute path to a template JSON (docs/TEMPLATES.md). Use instead of path/paths/folder. preview_label with no values renders the template's sample."]
         imageProps["template_json"] = ["type": "object", "description": "An inline template object, same schema as the file."]
-        imageProps["data"] = ["type": "string", "description": "With a template: absolute path to a CSV; one label per row, columns fill {{fields}}."]
+        imageProps["data"] = ["type": "string", "description": "With a template: absolute path to a .csv, .tsv or .xlsx; one label per row, header columns fill {{fields}}."]
+        imageProps["sheet"] = ["type": "string", "description": "With an .xlsx data file: sheet name or 1-based number. Default the first sheet."]
         imageProps["records"] = ["type": "array", "items": ["type": "object"], "description": "With a template: one label per object of field values."]
         imageProps["fields"] = ["type": "object", "description": "With a template: field values for a single label (also overrides data columns)."]
         imageProps["threshold"] = ["type": "integer", "minimum": 1, "maximum": 254, "description": "Luma below this is ink. Default 144. No dithering."]

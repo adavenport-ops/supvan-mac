@@ -27,13 +27,27 @@ public struct LabelLayout: Sendable, Equatable {
         if image.width > canvasWidth {
             w.append("\(image.width) px wide: wider than the \(labelLengthMM) mm label (\(canvasWidth) dots), ends will be cropped")
         }
+        // Warn only when ink actually lands where the head doesn't print, so a
+        // full-width template with clean ends prints without noise.
         let trim = profile == .g15 ? profile.endTrimDots : ESeriesEncoder.marginDots
         let left = (canvasWidth - image.width) / 2
-        if left < trim {
+        let top = (headDots - image.height) / 2
+        let lostCol = { (x: Int) in left + x < trim || left + x >= canvasWidth - trim }
+        let rowMargin = (headDots - profile.inkRows) / 2
+        let lostRow = { (y: Int) in top + y < rowMargin || top + y >= headDots - rowMargin }
+        var inkInEnds = false, inkInRows = false
+        for y in 0..<image.height {
+            for x in 0..<image.width where image[x, y] {
+                if lostCol(x) { inkInEnds = true }
+                if lostRow(y) { inkInRows = true }
+            }
+            if inkInEnds && inkInRows { break }
+        }
+        if inkInEnds {
             w.append("The first and last \(trim) dot\(trim == 1 ? "" : "s") of the label are not printed (\(profile.rawValue) profile); ink there is lost")
         }
-        if profile == .g15 && image.height > profile.inkRows {
-            w.append("G15 profile prints only the middle 88 of 96 rows")
+        if inkInRows {
+            w.append("\(profile.rawValue) profile prints only the middle \(profile.inkRows) of \(headDots) rows; ink outside them is lost")
         }
         return w
     }

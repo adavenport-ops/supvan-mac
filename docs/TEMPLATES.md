@@ -133,7 +133,9 @@ Label Sans comes in bold and regular at 12, 16, 20, 24, 32, 40, 48, 56, 64, 80 a
 
 ## Data
 
-Use `CSVTable.parse` and `Renderer.render(template, record:)` to print one label per row. A row that lacks a field the template uses is an error, so it never prints a blank label. Rendering warns when text is clipped or a barcode doesn't fit.
+`--data` (CLI) and `data` (MCP) take `.csv`, `.tsv` or `.xlsx`. For a workbook, `--sheet` / `sheet` picks a sheet by name or number; the default is the first. The first non-empty row is the header, blank rows are skipped, and columns with a blank header are ignored. Formulas give their cached value as Excel last saved it. Date cells come out as ISO 8601 (`2026-12-06`, `2026-12-06 14:30`), whole numbers without `.0`, booleans as `TRUE`/`FALSE`. Old `.xls` files are refused; save as `.xlsx`.
+
+In code, use `CSVTable.load(path:sheet:)`, or `CSVTable.parse` and `Renderer.render(template, record:)` to print one label per row. A row that lacks a field the template uses is an error, so it never prints a blank label. Rendering warns when text is clipped or a barcode doesn't fit.
 
 From the command line:
 
@@ -144,6 +146,8 @@ e11print render --template asset-tag-barcode --data assets.csv --out previews --
 e11print --template asset-tag-barcode --field asset=A-0042 --field name="MacBook Pro" --simulate
 # print the batch
 e11print --template asset-tag-barcode --data assets.csv
+# or straight from Excel
+e11print --template food-date --data freezer.xlsx --sheet Food
 ```
 
 `--field` values override the same column in every CSV row. Over MCP, pass `template` (a starter id or a path) or `template_json` (the object), plus `data` (a CSV path), `records` (an array of objects) or `fields` (one object) to `preview_label` or `print_labels`.

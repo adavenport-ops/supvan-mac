@@ -40,7 +40,7 @@ let package = Package(
             ]
         ),
         .testTarget(name: "SupvanCoreTests", dependencies: ["SupvanCore"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "SupvanLabelsTests", dependencies: ["SupvanLabels", "SupvanCore"]),
+        .testTarget(name: "SupvanLabelsTests", dependencies: ["SupvanLabels", "SupvanCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SupvanMCPTests", dependencies: ["SupvanMCP", "SupvanCore", "SupvanLabels"]),
     ]
 )

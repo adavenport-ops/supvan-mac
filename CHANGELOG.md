@@ -16,11 +16,13 @@ Versioning: [SemVer](https://semver.org/).
 - QR codes: `QRCode` (port of Nayuki's QR Code generator, all versions and error-correction levels; matches the reference on 6 golden vectors) and a `qr` template element with whole-dot modules.
 - Template printing: `e11print --template t.json --data rows.csv` (and `--field k=v`), `e11print render` writes PNG previews without touching the printer; `preview_label` and `print_labels` in the MCP server take `template`/`template_json` with `data`, `records` or `fields`. `PNG` moved to `SupvanLabels`.
 - Starter templates: 13 bundled layouts (asset tags with QR or barcode, cable flag, bin label, gear, return address, Wi-Fi QR, link QR, die-cut 40 x 12, food date, caution, folder tab, name tag), each with sample values and a gallery preview. `e11print templates`, MCP `list_templates`, and template ids accepted wherever a template path is. Templates gain optional `summary`, `tape` and `sample`.
+- Excel: `--data` and MCP `data` read `.xlsx` (and `.tsv`), with `--sheet`/`sheet`. Zero-dependency reader (raw DEFLATE, ZIP, a small XML tokenizer): shared and inline strings, cached formula values, dates as ISO 8601 including the 1904 system. Checked against zlib at levels 0, 1 and 9 and against openpyxl and hand-built workbooks.
 - ROADMAP.md: milestones M0 to M6, with hardware validation as the gate.
 - `Family.Support.experimental` for drivers checked only against reference vectors.
 - `SupvanPrintApp`: SwiftUI app with queue, true-dot preview, remembered settings, debug panel.
 
 ### Fixed
+- The "first and last dot are not printed" warning fired for every full-width image, including every template, even with nothing there. It now fires only when ink falls in the dropped columns (or, on g15, the dropped rows). Five starters had a 1-dot border in the dropped column; they are inset by one dot.
 - `e11print` frame log was always empty: `FrameLogFile.logger` held its file weakly, so the CLI's log file was freed as soon as the channel was built. The logger now keeps the file alive.
 - Frame log file names use the local date, not the UTC date.
 - `BLETransport.write` reads the peripheral and characteristic on the Bluetooth queue; CoreBluetooth Sendable warnings suppressed with `@preconcurrency`.

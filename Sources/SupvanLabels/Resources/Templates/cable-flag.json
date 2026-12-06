@@ -7,11 +7,11 @@
   "tape": "continuous",
   "sample": { "label": "NAS-01 eth0", "detail": "Rack A U12 to SW1 p7" },
   "elements": [
-    { "type": "box", "x": 0, "y": 0, "w": 200, "h": 96, "thickness": 2 },
+    { "type": "box", "x": 1, "y": 0, "w": 199, "h": 96, "thickness": 2 },
     { "type": "text", "x": 6, "y": 6, "w": 188, "h": 50, "text": "{{label}}", "size": 32, "align": "center", "fit": true },
     { "type": "text", "x": 6, "y": 58, "w": 188, "h": 34, "text": "{{detail}}", "size": 16, "weight": "regular", "align": "center", "fit": true },
     { "type": "line", "x1": 200, "y1": 47, "x2": 359, "y2": 47, "thickness": 1 },
-    { "type": "box", "x": 360, "y": 0, "w": 200, "h": 96, "thickness": 2 },
+    { "type": "box", "x": 360, "y": 0, "w": 199, "h": 96, "thickness": 2 },
     { "type": "text", "x": 366, "y": 6, "w": 188, "h": 50, "text": "{{label}}", "size": 32, "align": "center", "fit": true },
     { "type": "text", "x": 366, "y": 58, "w": 188, "h": 34, "text": "{{detail}}", "size": 16, "weight": "regular", "align": "center", "fit": true }
   ]
