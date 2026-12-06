@@ -20,6 +20,7 @@ struct Inspector: View {
                     Text("Continuous").tag("continuous" as String?)
                     Text("Die-cut").tag("die-cut" as String?)
                 }
+                ContainerFitButton(m: m)
             }
             if !m.template.fields.isEmpty {
                 Section("Fields") {
