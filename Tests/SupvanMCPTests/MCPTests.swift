@@ -94,6 +94,23 @@ final class MCPTests: XCTestCase {
         XCTAssertEqual(names, ["list_templates", "search_icons", "printer_status", "preview_label", "print_labels", "test_pattern", "confirm_print"])
     }
 
+    func testDescribedHouseholdLabelMatchesStagedProofAndConfirmsOnce() async throws {
+        let args: JSON = ["description": "A label reading “M4 screws” with “Drawer 3” below and a QR code for “parts:M4”.", "copies": 2]
+        let preview = try await call("preview_label", args)
+        XCTAssertEqual(preview["isError"], false, text(preview))
+        let staged = try await call("print_labels", args)
+        XCTAssertEqual(preview["content"]?.array?.last, staged["content"]?.array?.last)
+        XCTAssertTrue(text(staged).contains("Estimated tape: 100 mm"))
+        XCTAssertTrue(backend.printer.writes.isEmpty)
+        let id = try XCTUnwrap(text(staged).range(of: #"job_id "([0-9a-f]{8})""#, options: .regularExpression).map { String(text(staged)[$0].dropFirst(8).dropLast()) })
+        let printed = try await call("confirm_print", ["job_id": .string(id), "confirm": true])
+        XCTAssertEqual(printed["isError"], false, text(printed))
+        XCTAssertEqual(backend.printer.events.filter { $0.hasPrefix("cmd 13 ") }.count, 2)
+        let mixed = try await call("print_labels", ["description": "label for Towels", "template": "food-date"])
+        XCTAssertEqual(mixed["isError"], true)
+        XCTAssertEqual(tools.pendingCount, 0)
+    }
+
     func testPreviewNeverPrints() async throws {
         let r = try await call("test_pattern")
         XCTAssertEqual(r["isError"], false)

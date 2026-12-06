@@ -9,6 +9,16 @@ final class LabelDescriptionExampleTests: XCTestCase {
         for example in LabelDescriptionExample.allCases {
             let draft = try DescriptionDraft.interpreting(example.prompt)
             switch example {
+            case .pantry:
+                XCTAssertEqual(draft.title, "Red lentils")
+                XCTAssertEqual(draft.subtitle, "Dry goods")
+            case .linen:
+                XCTAssertEqual(draft.title, "Guest towels")
+                XCTAssertEqual(draft.subtitle, "Top shelf")
+            case .workshop:
+                XCTAssertEqual(draft.title, "M4 screws")
+                XCTAssertEqual(draft.subtitle, "Drawer 3")
+                XCTAssertEqual(draft.qr, "parts:M4")
             case .storage:
                 XCTAssertEqual(draft.title, "Batteries")
                 XCTAssertEqual(draft.subtitle, "Hall cupboard")

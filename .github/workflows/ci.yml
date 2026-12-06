@@ -44,6 +44,10 @@ jobs:
           # The packaged app must find its own fonts, templates and icons, not the build directory's.
           mv .build .build-hidden
           "dist/Supvan Print.app/Contents/MacOS/SupvanPrint" --self-test
+          codesign --verify --strict "dist/Supvan Print.app/Contents/MacOS/supvan-mcp"
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"preview_label","arguments":{"description":"A label reading “Red lentils” with a leaf icon."}}}' |
+            "dist/Supvan Print.app/Contents/MacOS/supvan-mcp" --simulate |
+            jq -e '.result.isError == false and any(.result.content[]; .type == "image")'
           mv .build-hidden .build
       - uses: actions/upload-artifact@v7
         with:

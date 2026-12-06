@@ -7,6 +7,8 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- Describe household labels in the Designer or from an MCP client using the server bundled with the Mac app.
+
 - Map a spreadsheet quantity column and review the label count and estimated tape before queueing.
 
 - Map spreadsheet columns to label fields, preview individual rows, omit rows and remember named column matches for later imports.
