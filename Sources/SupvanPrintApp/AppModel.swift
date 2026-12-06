@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SupvanCore
+import SupvanLabels
 import SupvanMac
 import SwiftUI
 
@@ -11,6 +12,8 @@ struct QueueItem: Identifiable {
     var image: Bitmap
     var warnings: [String]
     var state: State = .ready
+    /// Made in the designer, not loaded from a file: kept when the threshold changes.
+    var designed = false
 }
 
 @MainActor
@@ -103,10 +106,18 @@ final class AppModel: ObservableObject {
     }
 
     func reloadThreshold() {
-        let urls = queue.map(\.url)
-        queue.removeAll()
+        let urls = queue.filter { !$0.designed }.map(\.url)
+        queue.removeAll { !$0.designed }
         selection = nil
         add(urls: urls)
+    }
+
+    /// Labels rendered by the designer go straight into the print queue.
+    func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String])]) {
+        for b in bitmaps {
+            queue.append(QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings, designed: true))
+        }
+        selection = queue.last?.id
     }
 
     func addTestPattern() {

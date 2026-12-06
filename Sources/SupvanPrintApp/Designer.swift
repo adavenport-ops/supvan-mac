@@ -1,0 +1,353 @@
+#if os(macOS)
+import AppKit
+import SupvanCore
+import SupvanLabels
+import SwiftUI
+import UniformTypeIdentifiers
+
+// Label designer: a true-dot canvas over TemplateEditor (SupvanLabels), an
+// inspector, and an icon picker. What the canvas shows is the Renderer's
+// bitmap, so it is exactly what prints; dots the head can't print are tinted.
+
+@MainActor
+final class DesignerModel: ObservableObject {
+    @Published var editor = TemplateEditor(Template(name: "Untitled", lengthMM: 50, elements: [])) { didSet { rerender() } }
+    /// Values for {{fields}}, for the preview and for "Add to queue".
+    @Published var values: [String: String] = [:] { didSet { rerender() } }
+    @Published private(set) var bitmap = Bitmap(width: 400, height: 96, data: [UInt8](repeating: 0, count: 400 * 96))
+    @Published private(set) var problems: [String] = []
+    @Published var fileURL: URL?
+    // Persisted by hand: @AppStorage inside an ObservableObject does not publish changes.
+    @Published var zoom = UserDefaults.standard.object(forKey: "designerZoom") as? Int ?? 4 {
+        didSet { UserDefaults.standard.set(zoom, forKey: "designerZoom") }
+    }
+    @Published var snap = UserDefaults.standard.object(forKey: "designerSnap") as? Int ?? 1 {
+        didSet { UserDefaults.standard.set(snap, forKey: "designerSnap"); editor.snap = snap }
+    }
+    @AppStorage("profile") var profileRaw = ProtocolProfile.eSeries.rawValue
+
+    var profile: ProtocolProfile { ProtocolProfile(rawValue: profileRaw) ?? .eSeries }
+    var template: Template { editor.template }
+
+    init() {
+        editor.snap = snap
+        if let t = StarterTemplates.named("asset-tag-qr") { load(t) } else { rerender() }
+    }
+
+    /// Fields the preview shows: typed values, else samples, else ‹name›.
+    var previewRecord: [String: String] {
+        var r: [String: String] = [:]
+        for f in template.fields { r[f] = values[f] ?? template.sample?[f] ?? "[\(f)]" }
+        return r
+    }
+
+    func rerender() {
+        do {
+            let r = try Renderer.render(template, record: previewRecord)
+            bitmap = r.bitmap
+            problems = r.warnings + LabelLayout(labelLengthMM: template.lengthMM, profile: profile).warnings(for: r.bitmap)
+                + editor.outOfBounds.map { "\(template.elements[$0].kindName) \($0 + 1) runs off the label" }
+        } catch {
+            problems = ["\(error)"]
+        }
+    }
+
+    func load(_ t: Template, url: URL? = nil) {
+        editor.load(t)
+        values = [:]
+        fileURL = url
+    }
+
+    func add(_ kind: String) {
+        let b = editor.selected?.bounds
+        let x = min(max(0, (b.map { $0.x + 8 } ?? 8)), max(0, template.widthDots - 40))
+        guard let e = Template.Element.new(kind, x: x, y: b.map { min($0.y + 8, 48) } ?? 8) else { return }
+        editor.add(e)
+    }
+
+    // MARK: Files
+
+    func open() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.json]
+        guard p.runModal() == .OK, let u = p.url else { return }
+        do { load(try Template.decode(try Data(contentsOf: u)), url: u) }
+        catch { problems = ["\(error)"] }
+    }
+
+    func save(asNew: Bool = false) {
+        var url = fileURL
+        if url == nil || asNew {
+            let p = NSSavePanel()
+            p.allowedContentTypes = [.json]
+            p.nameFieldStringValue = template.name.replacingOccurrences(of: "/", with: "-") + ".json"
+            guard p.runModal() == .OK else { return }
+            url = p.url
+        }
+        guard let url else { return }
+        do {
+            var t = template
+            if t.sample == nil, !values.isEmpty { t.sample = values }
+            try t.encoded().write(to: url)
+            fileURL = url
+        } catch { problems = ["\(error)"] }
+    }
+
+    /// Render with the typed values (no placeholders) and hand the label to the print queue.
+    func addToQueue(_ app: AppModel) {
+        var rec = template.sample ?? [:]
+        rec.merge(values) { _, typed in typed }
+        do {
+            let r = try Renderer.render(template, record: rec)
+            app.add(designed: [(name: template.name, bitmap: r.bitmap, warnings: r.warnings)])
+        } catch { problems = ["\(error)"] }
+    }
+
+    /// One label per row of a CSV or Excel sheet into the queue.
+    func addRowsToQueue(_ app: AppModel) {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, UTType(filenameExtension: "xlsx") ?? .data]
+        guard p.runModal() == .OK, let u = p.url else { return }
+        do {
+            let table = try CSVTable.load(path: u.path)
+            var out: [(name: String, bitmap: Bitmap, warnings: [String])] = []
+            for (n, rec) in table.records.enumerated() {
+                let r = try Renderer.render(template, record: rec.merging(values) { row, _ in row })
+                out.append((name: "\(template.name) row \(n + 1)", bitmap: r.bitmap, warnings: r.warnings))
+            }
+            app.add(designed: out)
+        } catch { problems = ["\(error)"] }
+    }
+}
+
+struct DesignerView: View {
+    @EnvironmentObject var app: AppModel
+    @StateObject private var m = DesignerModel()
+    @State private var showIcons = false
+
+    var body: some View {
+        HSplitView {
+            VStack(spacing: 0) {
+                DesignCanvas(m: m)
+                Divider()
+                ProblemBar(problems: m.problems)
+            }
+            .frame(minWidth: 520)
+            Inspector(m: m, showIcons: $showIcons)
+                .frame(minWidth: 280, idealWidth: 300, maxWidth: 380)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Menu {
+                    Button("New 50 mm label") { m.load(Template(name: "Untitled", lengthMM: 50, elements: [])) }
+                    Divider()
+                    ForEach(StarterTemplates.all, id: \.id) { s in
+                        Button(s.template.name) { m.load(s.template) }
+                    }
+                } label: { Label("Templates", systemImage: "square.grid.2x2") }
+                Button { m.open() } label: { Label("Open", systemImage: "folder") }
+                Button { m.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
+                    .keyboardShortcut("s")
+            }
+            ToolbarItemGroup {
+                Button { m.add("text") } label: { Label("Text", systemImage: "textformat") }
+                Button { m.add("box") } label: { Label("Box", systemImage: "rectangle") }
+                Button { m.add("line") } label: { Label("Line", systemImage: "line.diagonal") }
+                Button { m.add("barcode") } label: { Label("Barcode", systemImage: "barcode") }
+                Button { m.add("qr") } label: { Label("QR", systemImage: "qrcode") }
+                Button { showIcons = true } label: { Label("Icon", systemImage: "star.square") }
+                    .popover(isPresented: $showIcons) { IconPicker { name in
+                        if case .icon(var i) = m.editor.selected { i.name = name; m.editor.update(.icon(i)) }
+                        else { m.add("icon"); if case .icon(var i) = m.editor.selected { i.name = name; m.editor.update(.icon(i)) } }
+                        showIcons = false
+                    } }
+                Divider()
+                Button { m.editor.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                    .keyboardShortcut("z").disabled(!m.editor.canUndo)
+                Button { m.editor.redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward") }
+                    .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!m.editor.canRedo)
+                Divider()
+                Menu {
+                    Button("This label") { m.addToQueue(app) }
+                    Button("One per row of a CSV or Excel file…") { m.addRowsToQueue(app) }
+                } label: { Label("Add to queue", systemImage: "tray.and.arrow.down") }
+            }
+        }
+        .navigationTitle(m.fileURL?.lastPathComponent ?? m.template.name)
+    }
+}
+
+/// The label at true dots, zoomed with nearest-neighbour, with selection and margins.
+struct DesignCanvas: View {
+    @ObservedObject var m: DesignerModel
+    @State private var dragging = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let z = CGFloat(m.zoom)
+        let w = CGFloat(m.bitmap.width) * z, h = CGFloat(m.bitmap.height) * z
+        VStack(spacing: 0) {
+            ScrollView([.horizontal, .vertical]) {
+                ZStack(alignment: .topLeading) {
+                    Image(nsImage: nsImage(m.bitmap)).interpolation(.none).resizable().frame(width: w, height: h)
+                    UnprintableBands(widthDots: m.bitmap.width, profile: m.profile, zoom: z)
+                    if m.zoom >= 6 { DotGrid(widthDots: m.bitmap.width, heightDots: m.bitmap.height, zoom: z) }
+                    ForEach(m.editor.outOfBounds, id: \.self) { i in
+                        outline(m.template.elements[i].bounds, z: z).stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    }
+                    if let b = m.editor.selected?.bounds {
+                        outline(b, z: z).stroke(Color.accentColor, lineWidth: 2)
+                        Text("\(b.x), \(b.y)  \(b.w) x \(b.h)")
+                            .font(.caption2.monospacedDigit()).padding(.horizontal, 4).background(.thinMaterial, in: Capsule())
+                            .offset(x: CGFloat(b.x) * z, y: max(0, CGFloat(b.y) * z - 18))
+                    }
+                }
+                .frame(width: w, height: h)
+                .border(Color.secondary.opacity(0.4))
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        if !dragging {
+                            dragging = true
+                            focused = true
+                            m.editor.selection = m.editor.hit(x: Int(g.startLocation.x / z), y: Int(g.startLocation.y / z))
+                            m.editor.beginDrag()
+                        }
+                        m.editor.drag(dx: Int((g.translation.width / z).rounded()), dy: Int((g.translation.height / z).rounded()))
+                    }
+                    .onEnded { _ in m.editor.endDrag(); dragging = false })
+                .padding(24)
+            }
+            .background(Color(nsColor: .underPageBackgroundColor))
+            .focusable()
+            .focused($focused)
+            .focusEffectDisabled()
+            .onKeyPress(phases: [.down, .repeat]) { press in
+                let step = press.modifiers.contains(.shift) ? 8 : 1
+                switch press.key {
+                case .leftArrow: m.editor.nudge(dx: -step, dy: 0)
+                case .rightArrow: m.editor.nudge(dx: step, dy: 0)
+                case .upArrow: m.editor.nudge(dx: 0, dy: -step)
+                case .downArrow: m.editor.nudge(dx: 0, dy: step)
+                case .delete, .deleteForward: m.editor.deleteSelection()
+                case .escape: m.editor.selection = nil
+                default:
+                    if press.characters == "d" && press.modifiers.contains(.command) { m.editor.duplicateSelection() } else { return .ignored }
+                }
+                return .handled
+            }
+            HStack {
+                Picker("Snap", selection: $m.snap) {
+                    Text("1 dot").tag(1)
+                    Text("1 mm").tag(8)
+                }
+                .pickerStyle(.segmented).frame(width: 150)
+                Spacer()
+                Text("\(m.template.lengthMM) x 12 mm, \(m.bitmap.width) x \(m.bitmap.height) dots").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Stepper("Zoom \(m.zoom)x", value: $m.zoom, in: 1...12).fixedSize()
+            }
+            .padding(8)
+        }
+    }
+
+    func outline(_ b: DotRect, z: CGFloat) -> Path {
+        Path(CGRect(x: CGFloat(b.x) * z, y: CGFloat(b.y) * z, width: CGFloat(b.w) * z, height: CGFloat(b.h) * z))
+    }
+}
+
+/// Columns (and on g15, rows) the head never prints, tinted red.
+struct UnprintableBands: View {
+    let widthDots: Int
+    let profile: ProtocolProfile
+    let zoom: CGFloat
+
+    var body: some View {
+        SwiftUI.Canvas { ctx, size in
+            let ends = profile == .g15 ? profile.endTrimDots : ESeriesEncoder.marginDots
+            let rows = (headDots - profile.inkRows) / 2
+            let red = GraphicsContext.Shading.color(.red.opacity(0.25))
+            let e = CGFloat(ends) * zoom, r = CGFloat(rows) * zoom
+            ctx.fill(Path(CGRect(x: 0, y: 0, width: e, height: size.height)), with: red)
+            ctx.fill(Path(CGRect(x: size.width - e, y: 0, width: e, height: size.height)), with: red)
+            if rows > 0 {
+                ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: r)), with: red)
+                ctx.fill(Path(CGRect(x: 0, y: size.height - r, width: size.width, height: r)), with: red)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Faint lines between dots, with a stronger line every millimetre.
+struct DotGrid: View {
+    let widthDots: Int, heightDots: Int
+    let zoom: CGFloat
+
+    var body: some View {
+        SwiftUI.Canvas { ctx, size in
+            for x in 0...widthDots {
+                let p = Path { $0.move(to: CGPoint(x: CGFloat(x) * zoom, y: 0)); $0.addLine(to: CGPoint(x: CGFloat(x) * zoom, y: size.height)) }
+                ctx.stroke(p, with: .color(.gray.opacity(x % dotsPerMM == 0 ? 0.35 : 0.12)), lineWidth: 0.5)
+            }
+            for y in 0...heightDots {
+                let p = Path { $0.move(to: CGPoint(x: 0, y: CGFloat(y) * zoom)); $0.addLine(to: CGPoint(x: size.width, y: CGFloat(y) * zoom)) }
+                ctx.stroke(p, with: .color(.gray.opacity(y % dotsPerMM == 0 ? 0.35 : 0.12)), lineWidth: 0.5)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+struct ProblemBar: View {
+    let problems: [String]
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: problems.isEmpty ? "checkmark.circle" : "exclamationmark.triangle")
+                .foregroundStyle(problems.isEmpty ? Color.green : Color.orange)
+            Text(problems.isEmpty ? "Prints as shown." : problems.joined(separator: "\n"))
+                .font(.callout).foregroundStyle(problems.isEmpty ? .secondary : .primary)
+                .textSelection(.enabled)
+            Spacer()
+        }
+        .padding(8)
+    }
+}
+
+/// Searchable grid of icons and brand marks.
+struct IconPicker: View {
+    let pick: (String) -> Void
+    @State private var query = ""
+
+    var body: some View {
+        let hits = Icons.search(query.isEmpty ? "star" : query, limit: 120)
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Search icons and brands", text: $query).textFieldStyle(.roundedBorder)
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(56), spacing: 6), count: 6), spacing: 6) {
+                    ForEach(Array(hits.enumerated()), id: \.offset) { _, h in
+                        let id = h.set == "lucide" ? h.name : "\(h.set):\(h.name)"
+                        Button { pick(id) } label: {
+                            if let b = iconBitmap(id, size: 48) {
+                                Image(nsImage: nsImage(b)).interpolation(.none).resizable().frame(width: 48, height: 48)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .help(h.tags.first.map { "\(id) (\($0))" } ?? id)
+                    }
+                }
+            }
+            if hits.contains(where: { $0.set == "brands" }) {
+                Text(Icons.trademarkNote).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .frame(width: 400, height: 440)
+    }
+}
+
+func iconBitmap(_ name: String, size: Int) -> Bitmap? {
+    guard let (set, n) = Icons.find(name), let bm = set.bitmap(n, atMost: size) else { return nil }
+    return Bitmap(width: bm.size, height: bm.size) { x, y in bm.ink[y][x] }
+}
+#endif
