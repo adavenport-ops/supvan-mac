@@ -6,6 +6,9 @@ Versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Queue, Designer and History share one Mac window. Switch between them while keeping the current design, and open Describe a Label from any page.
+- Editable storage, cable and inventory QR examples help start a label description.
+- Batch results show how many labels finished and which label to inspect after an interruption.
 - The Designer offers to save layout and field edits before switching labels.
 - Search Print History for an individual label and choose how many copies to add to the queue. New history entries keep the printed page, length and tape type.
 - Fit the entire label to the Designer window or select a fixed zoom. Inspector coordinate fields identify each axis.

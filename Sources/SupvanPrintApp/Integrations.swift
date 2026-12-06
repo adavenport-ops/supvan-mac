@@ -8,6 +8,15 @@ import SupvanLabels
 // preview; nothing prints without Return or Print.
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    // Closing the workspace leaves the menu bar extra and global shortcut available.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows visible: Bool) -> Bool {
+        guard !visible, let app = QuickLabelController.shared.app else { return true }
+        app.showWorkspace(app.workspacePage)
+        return false
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.servicesProvider = ServiceProvider()
         NSUpdateDynamicServices()

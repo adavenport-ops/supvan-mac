@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import os
 import SupvanCore
 import SupvanLabels
 import SupvanMac
@@ -30,6 +31,53 @@ struct QueueItem: Identifiable {
     /// Queue jobs send one laid-out page per row. Keep that page for later repeats.
     func historyLabel(page: Bitmap, lengthMM: Int, tape: TapeKind) -> SavedLabel {
         SavedLabel(path: url.path, name: displayName, dots: page, lengthMM: lengthMM, requiredTape: tape)
+    }
+}
+
+struct BatchOutcome: Equatable {
+    enum Result: Equatable {
+        case completed
+        case stopped(before: String)
+        case blocked(label: String, reason: String)
+        case unconfirmed(label: String, reason: String)
+    }
+
+    let result: Result
+    let finished: Int
+    let total: Int
+    let checkedEachCopy: Bool
+    let simulated: Bool
+
+    var title: String {
+        switch result {
+        case .completed:
+            let count = "\(finished) \(finished == 1 ? "label" : "labels")"
+            if simulated { return "Simulated \(count)" }
+            return checkedEachCopy ? "Printed \(count)" : "Sent \(count) to the printer"
+        case .stopped(let label), .blocked(let label, _): return "Stopped before “\(label)”"
+        case .unconfirmed(let label, _): return "Print unconfirmed for “\(label)”"
+        }
+    }
+
+    var reason: String? {
+        switch result {
+        case .blocked(_, let reason), .unconfirmed(_, let reason): return reason
+        case .completed, .stopped: return nil
+        }
+    }
+
+    var detail: String? {
+        guard result != .completed else { return nil }
+        var parts = ["\(finished) of \(total) \(checkedEachCopy ? "confirmed" : "recorded complete")."]
+        if let reason, let last = reason.last {
+            parts.append(".!?".contains(last) ? reason : reason + ".")
+        }
+        if case .unconfirmed = result {
+            parts.append("Check the last label and tape before retrying.")
+        } else {
+            parts.append("Remaining copies are queued.")
+        }
+        return parts.joined(separator: " ")
     }
 }
 
@@ -134,6 +182,10 @@ final class AppModel: ObservableObject {
     @Published var model: String?
     @Published var busy = false
     @Published var progress: (done: Int, total: Int) = (0, 0)
+    @Published private(set) var batchOutcome: BatchOutcome?
+    // A failed write can still reach the printer. Count attempted starts at the
+    // channel boundary so preflight and encoding errors can be identified safely.
+    private let printStarts = OSAllocatedUnfairLock(initialState: 0)
     @Published var message: String?
     @Published var logLines: [String] = []
 
@@ -400,7 +452,13 @@ final class AppModel: ObservableObject {
             b.onDisconnect = { [weak self] _ in Task { @MainActor in self?.didDisconnect() } }
             channel = FrameChannel(transport: b)
         }
-        channel.logger = log.logger
+        let startFrame = Frames.command(Cmd.startPrint)
+        channel.logger = { [writeLog = log.logger, printStarts] direction, bytes, label in
+            if direction == .tx, bytes == startFrame {
+                printStarts.withLock { $0 += 1 }
+            }
+            writeLog(direction, bytes, label)
+        }
         let d = E11Driver(channel: channel, profile: profile)
         driver = d
         do {
@@ -488,10 +546,28 @@ final class AppModel: ObservableObject {
     /// What the Quick Label panel shows; set by the panel, a link or the Services menu.
     @Published var quickText = ""
     @Published var quickIcon: String?
-    /// A template id or path for the designer to open when it next appears.
+    // The document belongs to the application so switching pages or reopening
+    // the main window retains typed fields, selection and undo history.
+    lazy var designer = DesignerModel()
+    @Published var workspacePage: WorkspacePage = .queue
     @Published var pendingTemplate: String?
-    /// A window the app should open ("designer", "setup"); ContentView does it, since only views can.
-    @Published var windowRequest: String?
+    @Published private(set) var windowRequest: WindowRequest?
+
+    func showWorkspace(_ page: WorkspacePage) {
+        workspacePage = page
+        windowRequest = WindowRequest(scene: .workspace)
+    }
+
+    func describeLabel() {
+        showWorkspace(.designer)
+        designer.beginDescription()
+    }
+
+    func openPendingTemplate() {
+        guard let reference = pendingTemplate else { return }
+        pendingTemplate = nil
+        designer.openTemplate(reference)
+    }
 
     func handle(_ link: AppLink) {
         switch link {
@@ -501,9 +577,9 @@ final class AppModel: ObservableObject {
             QuickLabelController.shared.show()
         case .designer(let t):
             pendingTemplate = t
-            windowRequest = "designer"
+            showWorkspace(.designer)
         case .setup:
-            windowRequest = "setup"
+            windowRequest = WindowRequest(scene: .setup)
         }
     }
 
@@ -513,9 +589,10 @@ final class AppModel: ObservableObject {
         add(urls: urls.filter { $0.pathExtension.lowercased() != "json" })
         if let t = templates.first {
             pendingTemplate = t.path
-            windowRequest = "designer"
+            showWorkspace(.designer)
+        } else if !urls.isEmpty {
+            showWorkspace(.queue)
         }
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     // MARK: Quick Label
@@ -530,6 +607,7 @@ final class AppModel: ObservableObject {
     /// Print one label now, outside the queue: connects first if needed. Returns an error message or nil.
     func printNow(_ bitmap: Bitmap, lengthMM: Int, requiredTape: TapeKind? = nil) async -> String? {
         if busy || recheckingTape { return "The printer is busy." }
+        resetBatchFeedback()
         if driver == nil { await connect() }
         guard let d = driver else { return message ?? "Not connected." }
         if let problem = stock.problem(for: requiredTape) { return problem }
@@ -689,6 +767,7 @@ final class AppModel: ObservableObject {
 
     func printImageBatch(_ urls: [URL], cutMode: CutMode = .timed, cutIntervalSeconds: Int? = nil) {
         guard connected, !busy, !recheckingTape else { return }
+        resetBatchFeedback()
         do {
             var files: [URL] = []
             for url in urls {
@@ -719,15 +798,25 @@ final class AppModel: ObservableObject {
 
     private func startBatch(_ items: [QueueItem], cutMode: CutMode, cutIntervalSeconds: Int) {
         guard let d = driver, connected, !busy, !recheckingTape, !items.isEmpty else { return }
-        if let problem = stockProblem(for: items) { message = problem; return }
-        busy = true
-        pauseRequested = false
-        let waitsForCut = cutMode != .continuous
-        cutBatchActive = waitsForCut
-        let cutInterval = CutMode.validInterval(cutIntervalSeconds)
-        message = nil
+        resetBatchFeedback()
         let rows = items.map { (id: $0.id, estimatedCopies: copies(for: $0)) }
         progress = (0, rows.reduce(0) { $0 + $1.estimatedCopies })
+        let waitsForCut = cutMode != .continuous
+        func finish(_ result: BatchOutcome.Result) {
+            let outcome = BatchOutcome(result: result, finished: progress.done, total: progress.total,
+                                       checkedEachCopy: waitsForCut, simulated: simulate || forceSimulator)
+            batchOutcome = outcome
+            if let reason = outcome.reason { message = reason }
+        }
+        if let blocked = items.first(where: { stock.problem(for: $0.requiredTape) != nil }),
+           let problem = stock.problem(for: blocked.requiredTape) {
+            finish(.blocked(label: blocked.displayName, reason: problem))
+            return
+        }
+        busy = true
+        pauseRequested = false
+        cutBatchActive = waitsForCut
+        let cutInterval = CutMode.validInterval(cutIntervalSeconds)
         let density = self.density, tape = self.tapeKind
         let previousPoll = pollTask
         previousPoll?.cancel()
@@ -741,11 +830,13 @@ final class AppModel: ObservableObject {
                 if driver === d { startPolling() }
             }
             var batch = PrintBatch(labels: [])
+            var nextLabel = items[0].displayName
             batchLoop: for row in rows {
                 guard let item = queue.first(where: { $0.id == row.id && !$0.skip }) else {
                     progress.total -= row.estimatedCopies
                     continue
                 }
+                nextLabel = item.displayName
                 let totalCopies = copies(for: item)
                 progress.total += totalCopies - row.estimatedCopies
                 let layout = layout(for: item)
@@ -758,6 +849,7 @@ final class AppModel: ObservableObject {
                                                        seconds: cutMode == .timed ? cutInterval : nil)
                         guard confirmed, !Task.isCancelled, !pauseRequested, driver === d else { break batchLoop }
                     }
+                    let previousStarts = printStarts.withLock { $0 }
                     do {
                         try await checkBatchStock(using: d, required: item.requiredTape ?? tape)
                         guard driver === d, !Task.isCancelled, !pauseRequested else { break batchLoop }
@@ -769,9 +861,10 @@ final class AppModel: ObservableObject {
                         try await d.print(job)
                         if waitsForCut {
                             let status = try await d.status()
+                            guard driver === d else { throw E11Error.cancelled }
                             if let error = status.errors.first { throw E11Error.device(error) }
                             guard !status.printing, !status.busy, !status.bufferFull else {
-                                throw E11Error.device("Completion unconfirmed. Check the label before retrying.")
+                                throw E11Error.device("The printer still reports a job in progress.")
                             }
                         }
                         if !simulate && !forceSimulator, let speed = QueuePlan.updatedSpeed(
@@ -793,18 +886,40 @@ final class AppModel: ObservableObject {
                         batch.labels[i].done = true
                         if waitsForCut { record(batch) }
                     } catch {
-                        set(item.id, .failed("\(error)"))
-                        message = "\(item.displayName): \(error)"
+                        let reason = driver === d ? String(describing: error) : "Printer disconnected."
+                        set(item.id, .failed(reason))
+                        if printStarts.withLock({ $0 }) != previousStarts {
+                            finish(.unconfirmed(label: item.displayName, reason: reason))
+                        } else {
+                            finish(.blocked(label: item.displayName, reason: reason))
+                        }
                         break batchLoop
                     }
                 }
             }
             if !waitsForCut { record(batch) }
-            if pauseRequested {
-                message = "Stopped after \(progress.done) of \(progress.total) labels. Remaining copies are queued."
+            if batchOutcome == nil {
+                if progress.done == progress.total {
+                    finish(.completed)
+                } else if driver !== d {
+                    finish(.blocked(label: nextLabel, reason: "Printer disconnected."))
+                } else {
+                    finish(.stopped(before: nextLabel))
+                }
             }
             if driver === d, let s = try? await d.status(), driver === d { updateStatus(s) }
         }
+    }
+
+    func dismissBatchOutcome() {
+        if let reason = batchOutcome?.reason, reason == message { message = nil }
+        batchOutcome = nil
+    }
+
+    private func resetBatchFeedback() {
+        dismissBatchOutcome()
+        progress = (0, 0)
+        message = nil
     }
 
     private func checkBatchStock(using d: E11Driver, required: TapeKind) async throws {

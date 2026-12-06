@@ -94,7 +94,9 @@ From other apps: Services > Print as Label, `supvanprint://quick?text=...` links
 
 For high-resolution photos or illustrations, choose **File → Prepare Artwork…** to fit the source to the tape and compare the printer dots before queueing. [Artwork guide](docs/ARTWORK.md).
 
-The **Queue** tab shows waiting, skipped and failed labels. **Printed** shows completed rows. To repeat one label, open **Print History**, search for its name, select it, set the copies and choose **Add to Queue**. You can repeat a second label before starting the batch. New history entries keep the printed page and tape size even if the source image moves. Older entries saved only as file paths still need their source images.
+Switch between **Queue**, **Designer** and **History** at the top of the main window. Your in-progress design stays open as you move between them. Choose **Describe a Label…** on any page, try one of the examples or enter your own description, then review the printed-dot preview before applying the layers.
+
+In **Queue**, the **Pending** list includes waiting, skipped and failed labels. **Printed** shows completed rows. To repeat one label, choose **History**, search for its name, select it, set the copies and choose **Add to Queue**. You can repeat a second label before starting the batch. New history entries keep the printed page and tape size even if the source image moves. Older entries saved only as file paths still need their source images.
 
 Paste an image or text with Command-V. Imported images print 1:1; the preview offers opt-in crop, thicken, invert and whole-number scale (ADR 0003).
 
