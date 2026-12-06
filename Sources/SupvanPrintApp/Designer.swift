@@ -470,13 +470,14 @@ struct ProblemBar: View {
 
 /// Searchable grid of icons and brand marks.
 struct IconPicker: View {
+    var setID: String? = nil
     let pick: (String) -> Void
     @State private var query = ""
 
     var body: some View {
-        let hits = Icons.search(query.isEmpty ? "star" : query, limit: 120)
+        let hits = Icons.search(query.isEmpty ? "star" : query, limit: 120, setID: setID)
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Search icons and brands", text: $query).textFieldStyle(.roundedBorder)
+            TextField(setID == "lucide" ? "Search icons, e.g. cat or turtle" : "Search icons and brands", text: $query).textFieldStyle(.roundedBorder)
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(56), spacing: 6), count: 6), spacing: 6) {
                     ForEach(Array(hits.enumerated()), id: \.offset) { _, h in
@@ -492,6 +493,7 @@ struct IconPicker: View {
                     }
                 }
             }
+            if hits.isEmpty { Text("No matching icons").foregroundStyle(.secondary) }
             if hits.contains(where: { $0.set == "brands" }) {
                 Text(Icons.trademarkNote).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

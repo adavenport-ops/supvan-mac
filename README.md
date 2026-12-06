@@ -178,7 +178,7 @@ PNG ─ImageIO─▶ 1-bit Bitmap ─LabelLayout─▶ 96 x N page ─profile─
 Design once, print a batch: a template is a JSON layout in printer dots with `{{field}}` placeholders. Fill it from the command line, a CSV, or an Excel sheet.
 
 ```sh
-e11print templates                                   # 15 starters: asset tags, cable flags, Wi-Fi and contact QR...
+e11print templates                                   # Starters include small vials, asset tags, cable flags and QR labels
 e11print render --template wifi-qr --out previews    # preview with sample values; never prints
 e11print --template asset-tag-qr --data assets.xlsx --sheet Laptops
 e11print icons guitar                                # 2,506 icons and 3,263 brand marks, searchable

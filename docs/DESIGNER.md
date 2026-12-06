@@ -56,7 +56,7 @@ Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes
 
 ## Files and printing
 
-Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any of the 15 starters. Choose **Add to queue → This label** to send the current label to the main window. Printing starts from the queue.
+Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any bundled starter. Choose **Add to queue → This label** to send the current label to the main window. Printing starts from the queue.
 
 ### Tape preflight
 
@@ -86,3 +86,5 @@ Choose **Create Draft** to see the printer-dot preview at the current label dime
 **Use Draft** applies the design to a blank label. **Replace Layers** replaces an existing design in one undo step. The result is editable in the designer. Use **Add to Queue** when ready.
 
 All drafting happens on the Mac. On a compatible Mac, Apple’s on-device Foundation Models framework can identify verbatim text and QR data, and suggest a border and text alignment. The built-in layout interpreter also works on macOS 14 and when Apple Intelligence is unavailable.
+
+To illustrate a draft, ask for `a cat icon` or `an icon of a turtle`. For example, `Make a label for Spare keys with a cat icon` works offline. **Choose Icon** searches the bundled Lucide catalogue. Select a different icon or choose **Remove** to update the preview. The designer creates a separate, editable icon layer at its native dot size and reserves clear space for any QR code.

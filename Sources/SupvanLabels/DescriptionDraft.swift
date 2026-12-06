@@ -29,12 +29,14 @@ public struct DescriptionDraft: Equatable, Sendable {
     public var title: String
     public var subtitle: String
     public var qr: String
+    public var icon: String?
     public var style: DraftStyle
 
-    public init(title: String = "", subtitle: String = "", qr: String = "", style: DraftStyle = DraftStyle()) {
+    public init(title: String = "", subtitle: String = "", qr: String = "", icon: String? = nil, style: DraftStyle = DraftStyle()) {
         self.title = title
         self.subtitle = subtitle
         self.qr = qr
+        self.icon = icon
         self.style = style
     }
 
@@ -93,11 +95,14 @@ public struct DescriptionDraft: Equatable, Sendable {
         let cue = #"(?i)^\s*(?:(?:please\s+)?(?:make|create|design)\s+(?:me\s+)?(?:an?\s+)?)?(?:label\s+(?:that\s+says|reading|saying|for|called|named|titled)|(?:change|set)\s+(?:the\s+)?title\s+to|title:)\s+"#
         let titleCue = prompt.range(of: cue, options: .regularExpression)
         if assigned.isEmpty, let prefix = titleCue {
-            let title = String(prompt[prefix.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let rest = String(prompt[prefix.upperBound...])
+            let iconSuffix = rest.range(of: #"\s+(?:with|and)\s+(?:an?\s+)?(?:[a-z0-9-]+\s+icon|icon\s+of\s+(?:an?\s+)?[a-z0-9-]+)\s*[.!]?\s*$"#,
+                                        options: [.regularExpression, .caseInsensitive])
+            let title = String(rest[..<(iconSuffix?.lowerBound ?? rest.endIndex)]).trimmingCharacters(in: .whitespacesAndNewlines)
             if !title.isEmpty && !matches(#"\b(with|add|qr|subtitle|below|border|centered|centred|and)\b"#, title) {
                 draft.title = title
                 assigned.insert("title")
-                directions = ""
+                directions = iconSuffix.map { String(rest[$0]) } ?? ""
             }
         }
         let wantsSubtitle = matches(#"\b(subtitle|second line|subheading)\b"#, directions)
@@ -106,7 +111,7 @@ public struct DescriptionDraft: Equatable, Sendable {
         let removesQR = matches(#"\b(no|without|remove)\s+(?:the\s+)?qr\b"#, directions)
         if let content {
             let wantsTitle = titleCue != nil || matches(#"\b(title|titled|heading|first line|called|named|says|saying|reads|reading)\b"#, directions)
-            let requests = [("title", content.title, previous == nil || wantsTitle),
+            let requests = [("title", content.title, (previous == nil && !matches(#"\bicon\b"#, directions)) || wantsTitle),
                             ("subtitle", content.subtitle, wantsSubtitle && !removesSubtitle),
                             ("qr", content.qr, wantsQR && !removesQR)]
             for (key, value, requested) in requests {
@@ -131,10 +136,15 @@ public struct DescriptionDraft: Equatable, Sendable {
         if wantsSubtitle, !removesSubtitle, !assigned.contains("subtitle") {
             throw LabelError.template("Put the subtitle in quotes after “subtitle” so it can be copied verbatim.")
         }
-        if matches(#"\b(barcode|rotate|rotation|photos?|images?|logos?|icons?|italics?|right[ -]align(?:ed)?)\b"#, directions) {
-            throw LabelError.template("This tool lays out text, borders and QR codes. Use the designer for other layers and rotation.")
+        if matches(#"\b(barcode|rotate|rotation|photos?|images?|logos?|italics?|right[ -]align(?:ed)?)\b"#, directions) {
+            throw LabelError.template("This tool lays out text, borders, catalogue icons and QR codes. Use the designer for other layers and rotation.")
         }
         var recognised = !assigned.isEmpty
+        if matches(#"\bicons?\b"#, directions) {
+            draft.icon = try requestedIcon(in: directions)
+            if assigned.isEmpty, let previous { draft.style = previous.style }
+            recognised = true
+        }
         if matches(#"\b(borderless|unframed|plain)\b|\b(no|without|remove)\s+(?:the\s+|a\s+)?(border|frame)\b"#, directions) {
             draft.style.framed = false
             recognised = true
@@ -164,10 +174,34 @@ public struct DescriptionDraft: Equatable, Sendable {
         guard recognised || (previous != nil && suggested != nil && suggested != previous?.style) else {
             throw LabelError.template("Quote the text to print, or request a border or centred text. For example, Label “Spare keys”.")
         }
-        guard !draft.title.isEmpty || !draft.qr.isEmpty else {
-            throw LabelError.template("Include a quoted title or QR value for this label.")
+        guard !draft.title.isEmpty || !draft.qr.isEmpty || draft.icon != nil else {
+            throw LabelError.template("Include a title, QR value or catalogue icon for this label.")
         }
         return draft
+    }
+
+    /// Resolve a single named catalogue icon. Search hits are for browsing in the picker only.
+    private static func requestedIcon(in directions: String) throws -> String? {
+        let word = #"\bicons?\b"#
+        let words = try NSRegularExpression(pattern: word, options: .caseInsensitive)
+        let range = NSRange(directions.startIndex..., in: directions)
+        guard words.numberOfMatches(in: directions, range: range) == 1 else {
+            throw LabelError.template("Choose one icon for the draft. You can add more layers in the designer.")
+        }
+        if matches(#"\b(?:remove|clear|delete|drop|no|without)\s+(?:(?:the|an?|any)\s+)?(?:[\w-]+\s+)?icons?\b"#, directions) { return nil }
+        let named = #"\bicon\s+(?:of|named|showing)\s+(?:(?:an?|the)\s+)?([a-z0-9-]+)\b(?=\s*(?:$|[.,;]|\b(?:on|and|with|for|beside)\b))"#
+        let before = #"\b([a-z0-9-]+)\s+icon\b"#
+        for pattern in [named, before] {
+            let regex = try NSRegularExpression(pattern: pattern, options: .caseInsensitive)
+            guard let match = regex.firstMatch(in: directions, range: range),
+                  let span = Range(match.range(at: 1), in: directions) else { continue }
+            let name = directions[span].lowercased()
+            if let (_, canonical) = Icons.find("lucide:" + name) { return canonical }
+            if !["a", "an", "the", "add", "with"].contains(name) {
+                throw LabelError.template("There is no Lucide icon named “\(name)”. Search the icon picker for a different one.")
+            }
+        }
+        throw LabelError.template("Name one catalogue icon, for example “a cat icon”, or use the icon picker.")
     }
 
     /// A suggested value must occupy its own complete clause. Match bytes first so case, escapes
@@ -182,7 +216,7 @@ public struct DescriptionDraft: Equatable, Sendable {
         default:
             cue = #"\bqr(?:\s+code)?(?:\s+(?:with|for|of|to|containing|encoding|linking|that|points|links|data|payload|set|is|reads?|reading))*\s*[:=]?\s*$"#
         }
-        let nextClause = #"^(?:\s+(?:and|with|then|plus|add)\s+|\s*[,;]\s*)(?:(?:and|with|then|add)\s+)*(?:an?\s+|the\s+)?(?:subtitle|title|heading|subheading|second line|qr|border|frame|cent(?:re|er)|left[ -]align)\b"#
+        let nextClause = #"^(?:\s+(?:and|with|then|plus|add)\s+|\s*[,;]\s*)(?:(?:and|with|then|add)\s+)*(?:an?\s+|the\s+)?(?:subtitle|title|heading|subheading|second line|qr|border|frame|(?:[a-z0-9-]+\s+)?icon|cent(?:re|er)|left[ -]align)\b"#
         let data = Data(source.utf8)
         let needle = Data(value.utf8)
         var start = 0
@@ -206,8 +240,8 @@ public struct DescriptionDraft: Equatable, Sendable {
 
     /// Sizes layers inside the actual printable region. QR codes reserve four clear modules on each edge.
     public func template(on original: Template, profile: ProtocolProfile) throws -> Template {
-        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !qr.isEmpty else {
-            throw LabelError.template("Enter a title or QR value.")
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !qr.isEmpty || icon != nil else {
+            throw LabelError.template("Enter a title, QR value or icon.")
         }
         guard (5...Template.maximumLengthMM).contains(original.lengthMM), (8...headDots).contains(original.heightDots) else {
             throw LabelError.template("Invalid label dimensions.")
@@ -231,27 +265,47 @@ public struct DescriptionDraft: Equatable, Sendable {
         let inset = style.framed ? 4 : 2
         let y = top + inset
         let h = bottom - top - 2 * inset
-        let x = left + inset
+        var x = left + inset
         var w = right - left - 2 * inset
         guard w > 0, h > 0 else { throw LabelError.template("Choose a larger label for this layout.") }
         var elements: [Template.Element] = []
         if style.framed {
             elements.append(.box(.init(x: left, y: top, w: right - left, h: bottom - top, thickness: 1)))
         }
+        let hasText = !title.isEmpty || !subtitle.isEmpty
+        let textMinimum = [(title, BitmapFont.bold), (subtitle, BitmapFont.regular)].flatMap { text, font in
+            text.split(separator: " ").map { font.faces[0].width(of: String($0)) }
+        }.max() ?? 0
+        // The first 24-dot master preserves the detail of the catalogue's outline drawings.
+        let iconGap = hasText ? 4 : 0
+        let iconMinimum = icon == nil ? 0 : 24 + iconGap
         if !qr.isEmpty {
             let code = try QRCode.encode(text: qr)
-            let textMinimum = [(title, BitmapFont.bold), (subtitle, BitmapFont.regular)].flatMap { text, font in
-                text.split(separator: " ").map { font.faces[0].width(of: String($0)) }
-            }.max() ?? 0
-            let scale = min(h, w - textMinimum) / (code.size + 8)
+            let scale = min(h, w - textMinimum - iconMinimum) / (code.size + 8)
+            if scale < 2 && icon != nil {
+                throw LabelError.template("The icon and QR code need more room. Remove the icon, shorten the data or choose a larger label.")
+            }
             guard scale >= 2 else { throw LabelError.template("The QR data needs more space to scan. Shorten it or choose a larger label.") }
             let reserve = (code.size + 8) * scale
-            let qrX = title.isEmpty && subtitle.isEmpty ? x + (w - reserve) / 2 : x + w - reserve
+            let qrX = !hasText && icon == nil ? x + (w - reserve) / 2 : x + w - reserve
             elements.append(.qr(.init(x: qrX + 4 * scale, y: y + (h - reserve) / 2 + 4 * scale,
                                       size: code.size * scale, data: qr)))
             w -= reserve
         }
-        if !title.isEmpty || !subtitle.isEmpty {
+        if let icon {
+            guard let (set, name) = Icons.find("lucide:" + icon) else {
+                throw LabelError.template("Choose an icon from the Lucide catalogue.")
+            }
+            let limit = min(h, w - textMinimum - iconGap, hasText || !qr.isEmpty ? 48 : 88)
+            guard let size = set.sizes.last(where: { $0 >= 24 && $0 <= limit }) else {
+                throw LabelError.template("The icon needs at least 24 clear dots. Remove it or choose a larger label.")
+            }
+            let iconX = hasText ? x : x + (w - size) / 2
+            elements.append(.icon(.init(x: iconX, y: y + (h - size) / 2, size: size, name: name)))
+            x += size + iconGap
+            w -= size + iconGap
+        }
+        if hasText {
             guard w > 0 else { throw LabelError.template("Choose a longer label for text next to the QR code.") }
             let split = title.isEmpty ? 0 : subtitle.isEmpty ? h : h * 3 / 5
             let align: Template.HAlign = style.centred ? .center : .left

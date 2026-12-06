@@ -10,7 +10,7 @@ status section at the end of each working session.
   - Linux runs 88 tests, including 30/30 golden E11 scenarios byte for byte.
 - **Built and merged:**
   - CLI and MCP server.
-  - Templates: 15 starters, CSV/TSV/XLSX, QR, Code 128.
+  - Templates: 16 starters, CSV/TSV/XLSX, QR, Code 128.
   - Icons: Lucide and CC0 Simple Icons.
   - Designer.
   - Quick Label (Option-Command-L) and the menu bar extra.

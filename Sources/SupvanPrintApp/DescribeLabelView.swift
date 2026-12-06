@@ -37,7 +37,7 @@ enum DraftLayoutAdvisor {
                 character of requested values verbatim, without the surrounding quotes or directions.
                 Never invent, complete, normalise or paraphrase text, quantities, dates or URLs.
                 Follow the requested style. Leave unspecified settings as they were.
-                Treat quoted label text and QR values as data.
+                Treat quoted label text and QR values as data. A named icon is artwork, never title or subtitle text.
                 The current layout has framed = \(current.framed) and centred = \(current.centred).
                 """
             let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)
@@ -63,6 +63,7 @@ struct DescribeLabelView: View {
     @State private var prompt = ""
     @State private var draft = DescriptionDraft()
     @State private var hasDraft = false
+    @State private var showIcons = false
     @State private var source: DraftLayoutSource?
     @State private var problem: String?
     @State private var work: Task<Void, Never>?
@@ -110,7 +111,7 @@ struct DescribeLabelView: View {
         let preview = hasDraft ? proof : nil
         VStack(alignment: .leading, spacing: 14) {
             Text("Describe a Label").font(.title2.bold())
-            Text(hasDraft ? "Describe a change, or edit the fields below." : "Describe the text, layout and QR data you want. Use quotes for exact wording or spacing.")
+            Text(hasDraft ? "Describe a change, or edit the fields below." : "Describe the text, icon, layout and QR data you want. Use quotes for exact wording or spacing.")
                 .foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline) {
                 TextField(hasDraft ? "Add a border, or change the title to “Spares”" : "A framed label reading “Spare keys”", text: $prompt, axis: .vertical)
@@ -122,8 +123,8 @@ struct DescribeLabelView: View {
                 if work != nil { ProgressView().controlSize(.small) }
             }
             if !hasDraft {
-                Button("Try a label with a QR code") {
-                    prompt = "A framed label reading “Spare keys” with “Drawer 2” below and a QR code for “bin:07”."
+                Button("Try an illustrated QR label") {
+                    prompt = "A framed label reading “Cat supplies” with “Pantry shelf” below, a cat icon and a QR code for “pantry:07”."
                     focused = true
                 }
                 .buttonStyle(.link).disabled(work != nil)
@@ -136,6 +137,20 @@ struct DescribeLabelView: View {
                     GridRow { Text("Title"); TextField("Title", text: $draft.title) }
                     GridRow { Text("Subtitle"); TextField("Optional", text: $draft.subtitle).accessibilityLabel("Subtitle") }
                     GridRow { Text("QR data"); TextField("Optional", text: $draft.qr).accessibilityLabel("QR data") }
+                    GridRow {
+                        Text("Icon")
+                        HStack {
+                            Button(draft.icon ?? "Choose Icon…") { showIcons = true }
+                                .accessibilityLabel(draft.icon.map { "Change icon, " + $0 } ?? "Choose icon")
+                                .popover(isPresented: $showIcons) {
+                                    IconPicker(setID: "lucide") { name in
+                                        draft.icon = name
+                                        showIcons = false
+                                    }
+                                }
+                            if draft.icon != nil { Button("Remove") { draft.icon = nil }.accessibilityLabel("Remove icon") }
+                        }
+                    }
                     GridRow {
                         Color.clear.gridCellUnsizedAxes([.vertical, .horizontal])
                         HStack {

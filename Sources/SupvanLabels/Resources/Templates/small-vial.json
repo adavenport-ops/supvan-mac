@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Small vial with icon",
+  "summary": "44 mm wrap with a centred name, detail and space to write on the side",
+  "lengthMM": 44,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "name": "Ocean blue", "detail": "Ink sample", "icon": "turtle", "write_in": "Lot" },
+  "elements": [
+    { "type": "icon", "x": 24, "y": 24, "size": 48, "name": "{{icon}}" },
+    { "type": "text", "x": 94, "y": 14, "w": 164, "h": 37, "text": "{{name}}", "size": 32, "align": "center", "fit": true },
+    { "type": "text", "x": 94, "y": 53, "w": 164, "h": 27, "text": "{{detail}}", "size": 22, "weight": "regular", "align": "center", "fit": true },
+    { "type": "text", "x": 270, "y": 12, "w": 64, "h": 24, "text": "{{write_in}}", "size": 16, "fit": true },
+    { "type": "line", "x1": 270, "y1": 76, "x2": 333, "y2": 76, "thickness": 2 }
+  ]
+}
