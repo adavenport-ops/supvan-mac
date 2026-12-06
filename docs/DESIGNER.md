@@ -27,7 +27,7 @@ Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes
 
 ## Files and printing
 
-Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any of the 14 starters. "Add to queue" sends this label, or one label per row of a CSV or Excel file, to the main window's print queue. Printing still happens from the queue, with its usual preview.
+Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any of the 15 starters. "Add to queue" sends this label, or one label per row of a CSV or Excel file, to the main window's print queue. Printing still happens from the queue, with its usual preview.
 
 ## Where the logic lives
 

@@ -14,6 +14,8 @@ struct QueueItem: Identifiable {
     var state: State = .ready
     /// Made in the designer, not loaded from a file: kept when the threshold changes.
     var designed = false
+    /// Label length the item was designed for; nil uses the app's length setting.
+    var lengthMM: Int?
 }
 
 @MainActor
@@ -76,7 +78,7 @@ final class AppModel: ObservableObject {
     }
 
     func layout(for item: QueueItem) -> LabelLayout {
-        LabelLayout(labelLengthMM: length(for: item.image), profile: profile)
+        LabelLayout(labelLengthMM: item.lengthMM ?? length(for: item.image), profile: profile)
     }
 
     // MARK: Files
@@ -115,7 +117,8 @@ final class AppModel: ObservableObject {
     /// Labels rendered by the designer go straight into the print queue.
     func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String])]) {
         for b in bitmaps {
-            queue.append(QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings, designed: true))
+            queue.append(QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings,
+                                   designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width)))
         }
         selection = queue.last?.id
     }
@@ -208,6 +211,51 @@ final class AppModel: ObservableObject {
                 if let s = try? await d.status() { self.status = s }
             }
         }
+    }
+
+    // MARK: Quick Label
+
+    /// The last ten Quick Label texts, newest first.
+    @Published var recentQuick: [String] = UserDefaults.standard.stringArray(forKey: "recentQuick") ?? [] {
+        didSet { UserDefaults.standard.set(recentQuick, forKey: "recentQuick") }
+    }
+    /// What "Reprint last" prints.
+    @Published var lastPrinted: (bitmap: Bitmap, lengthMM: Int)?
+
+    /// Print one label now, outside the queue: connects first if needed. Returns an error message or nil.
+    func printNow(_ bitmap: Bitmap, lengthMM: Int) async -> String? {
+        if busy { return "The printer is busy." }
+        if driver == nil { await connect() }
+        guard let d = driver else { return message ?? "Not connected." }
+        busy = true
+        defer { busy = false }
+        let layout = LabelLayout(labelLengthMM: lengthMM, profile: profile)
+        let job = PrintJob(pages: [layout.page(for: bitmap)], copies: 1, density: density, tape: tapeKind, labelLengthMM: lengthMM)
+        do {
+            if let e = try await d.handshake().errors.first { return e }
+            try await d.print(job)
+            lastPrinted = (bitmap, lengthMM)
+            if let s = try? await d.status() { status = s }
+            return nil
+        } catch { return "\(error)" }
+    }
+
+    func quickPrint(_ text: String) async -> String? {
+        let t = QuickLabel.template(text)
+        let r: RenderResult
+        do { r = try Renderer.render(t) } catch { return "\(error)" }
+        let err = await printNow(r.bitmap, lengthMM: t.lengthMM)
+        if err == nil {
+            recentQuick.removeAll { $0 == text }
+            recentQuick.insert(text, at: 0)
+            if recentQuick.count > 10 { recentQuick.removeLast(recentQuick.count - 10) }
+        }
+        return err
+    }
+
+    func reprintLast() {
+        guard let l = lastPrinted else { return }
+        Task { if let e = await printNow(l.bitmap, lengthMM: l.lengthMM) { message = e } }
     }
 
     // MARK: Printing

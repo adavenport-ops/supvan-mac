@@ -88,6 +88,8 @@ make app && open "dist/Supvan Print.app"
 
 macOS asks for Bluetooth permission the first time (for the CLI, it asks on behalf of your terminal).
 
+Press Option-Command-L anywhere for Quick Label: type, see the true dots, press Return to print. The menu bar extra shows the printer, battery and tape, with Quick Label, Reprint Last and Feed. [docs/QUICK-LABEL.md](docs/QUICK-LABEL.md).
+
 ## CLI reference
 
 ```
@@ -95,6 +97,7 @@ e11print scan
 e11print status
 e11print test-pattern [--length 50] [--tape continuous|die-cut]
 e11print [print] <file.png | folder/> [options]
+e11print quick "line one" ["line two"] [--icon name] [--length mm] [options]
 
   --tape continuous|die-cut   default continuous
   --length <mm>               default: image width rounded up to whole mm
@@ -129,6 +132,7 @@ None yet. Yours could be the first: [open a bring-up report](https://github.com/
 | [AGENTS.md](AGENTS.md) | Rules for contributors and coding agents: protocol parity, hardware safety, merge gate |
 | [HANDOFF.md](HANDOFF.md) | Current state and next steps |
 | [docs/adr/0001](docs/adr/0001-two-protocol-profiles.md) | Why there are two E11 wire profiles |
+| [docs/QUICK-LABEL.md](docs/QUICK-LABEL.md) | Quick Label hotkey, menu bar, `e11print quick` |
 | [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) | First-print procedure and how to read the test pattern |
 | [docs/ADDING-A-PRINTER.md](docs/ADDING-A-PRINTER.md) | Bringing up another family |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow, style, how to report hardware results |
@@ -163,7 +167,7 @@ PNG ─ImageIO─▶ 1-bit Bitmap ─LabelLayout─▶ 96 x N page ─profile─
 Design once, print a batch: a template is a JSON layout in printer dots with `{{field}}` placeholders. Fill it from the command line, a CSV, or an Excel sheet.
 
 ```sh
-e11print templates                                   # 14 starters: asset tags, cable flags, Wi-Fi QR...
+e11print templates                                   # 15 starters: asset tags, cable flags, Wi-Fi and contact QR...
 e11print render --template wifi-qr --out previews    # preview with sample values; never prints
 e11print --template asset-tag-qr --data assets.xlsx --sheet Laptops
 e11print icons guitar                                # 2,506 icons and 3,263 brand marks, searchable

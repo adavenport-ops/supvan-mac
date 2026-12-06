@@ -20,6 +20,8 @@ Versioning: [SemVer](https://semver.org/).
 - Icons: 2,506 Lucide icons (ISC) as 1-bit bitmaps at 16 to 88 dots, a template `icon` element (name can be a `{{field}}`), search by name and tag (`e11print icons <words>`, MCP `search_icons` with a preview sheet), and an `icon-label` starter. docs/ICONS.md.
 - Brand marks: 3,263 Simple Icons logos (CC0 entries only) as `brands:<slug>`, searchable with the icons by brand name and alias, with a trademark note wherever they are offered. TRADEMARKS.md.
 - Label designer in the app: true-dot canvas with the unprintable dots tinted, drag with 1-dot or 1 mm snap, arrow-key nudge, undo/redo, layers, inspector, searchable icon picker, open/save template JSON, starters, and add one label or a CSV/Excel batch to the print queue. Editing logic is `TemplateEditor` in SupvanLabels, tested on Linux. docs/DESIGNER.md.
+- Quick Label: Option-Command-L opens a floating panel from any app; type a line, the label sizes itself (largest face that fits, length in whole mm), Return prints, Up/Down recall the last ten. Menu bar extra with printer, battery, tape, Quick Label, Reprint Last and Feed. `e11print quick "text" [--icon name]` uses the same layout (`QuickLabel` in SupvanLabels). docs/QUICK-LABEL.md.
+- `contact-qr` starter: a MECARD QR with name, phone and email (15 starters).
 - ROADMAP.md: milestones M0 to M6, with hardware validation as the gate.
 - `Family.Support.experimental` for drivers checked only against reference vectors.
 - `SupvanPrintApp`: SwiftUI app with queue, true-dot preview, remembered settings, debug panel.

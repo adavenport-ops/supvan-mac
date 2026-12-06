@@ -29,7 +29,7 @@ A template is a JSON layout in printer dots, with `{{field}}` placeholders. `Sup
 
 ## Starter templates
 
-Fourteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
+Fifteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
 
 Each carries `sample` values. `e11print render --template <id>` and `preview_label` with no values show the sample; printing never falls back to it, so a missing field is an error. A starter marked `"tape": "die-cut"` selects die-cut tape unless you pass `--tape`.
 
@@ -118,6 +118,12 @@ QR for a web address, with a title and the address in text. Fields: `url`, `titl
 Scan to join: phones read the QR as a Wi-Fi network (WPA). Fields: `ssid`, `password`.
 
 ![Wi-Fi QR](templates/wifi-qr.png)
+
+### `contact-qr`, 70 mm
+
+Scan to save a contact: phones read the QR as a MECARD (iOS Camera and Android both add it to Contacts). Fields: `name`, `phone`, `email`.
+
+![Contact QR](templates/contact-qr.png)
 
 ## Elements
 
