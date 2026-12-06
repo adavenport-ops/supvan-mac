@@ -46,8 +46,13 @@ final class DesignerModel: ObservableObject {
         do {
             let r = try Renderer.render(template, record: previewRecord)
             bitmap = r.bitmap
+            let otherBoundsWarnings = editor.outOfBounds.compactMap { index -> String? in
+                let element = template.elements[index]
+                if case .image = element { return nil }
+                return "\(element.kindName) \(index + 1) runs off the label"
+            }
             problems = r.warnings + LabelLayout(labelLengthMM: template.lengthMM, profile: profile).warnings(for: r.bitmap)
-                + editor.outOfBounds.map { "\(template.elements[$0].kindName) \($0 + 1) runs off the label" }
+                + otherBoundsWarnings
         } catch {
             problems = ["\(error)"]
         }

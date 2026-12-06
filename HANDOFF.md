@@ -3,8 +3,6 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
-Designer image layers embed editable monochrome artwork in templates. The file picker imports at the current print threshold, and the renderer preserves one pixel per dot. Coverage is in `ImageLayerTests` and `QueueStoreTests`.
-
 ## 0. Latest status (2026-12-06, through PR #43)
 
 - **CI:** green on macOS 15 (Xcode 16.4) and Linux on every merge.
@@ -23,6 +21,10 @@ Designer image layers embed editable monochrome artwork in templates. The file p
   - Preview polish.
 - **Not yet clicked through by a person on a Mac:** the UI from #37 onwards (designer, Quick Label, setup, edits, queue v2, Services). A screenshot pass against the HIG is part of #30.
 - **No print on real hardware yet.** Next: Printer Setup (or `docs/HARDWARE-TEST.md`) on an E11 with both profiles, then settle ADR 0001's default.
+
+### Designer image layers
+
+Templates embed editable monochrome artwork. The file picker imports at the current print threshold, and the renderer preserves one pixel per dot and warns about clipped ink. Coverage is in `ImageLayerTests` and `QueueStoreTests`.
 
 ## 1. Open questions
 

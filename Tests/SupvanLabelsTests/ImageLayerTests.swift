@@ -33,8 +33,20 @@ final class ImageLayerTests: XCTestCase {
             .box(.init(x: 0, y: 2, w: 1, h: 1, fill: true)),
             .image(.init(x: -1, y: 2, bitmap: artwork)),
         ])
-        let bitmap = try Renderer.render(template).bitmap
+        let rendered = try Renderer.render(template)
+        let bitmap = rendered.bitmap
         XCTAssertEqual(bitmap.data.indices.filter { bitmap.data[$0] != 0 }, [2 * bitmap.width, 3 * bitmap.width + 1])
+        XCTAssertEqual(rendered.warnings, ["Image 2 has ink outside the label that will be clipped"])
+    }
+
+    func testImageWithOnlyPaperOutsideLabelDoesNotWarn() throws {
+        let padded = PackedBitmap(Bitmap(width: 8, height: 1) { x, _ in x == 7 })
+        let template = Template(name: "Paper overhang", lengthMM: 5, elements: [
+            .image(.init(x: -1, y: 8, bitmap: padded)),
+        ])
+        let rendered = try Renderer.render(template)
+        XCTAssertTrue(rendered.bitmap[6, 8])
+        XCTAssertEqual(rendered.warnings, [])
     }
 
     func testImageCanBePositionedMovedDuplicatedAndDeleted() throws {
