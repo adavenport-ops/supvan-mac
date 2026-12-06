@@ -142,8 +142,8 @@ final class RotationTests: XCTestCase {
         XCTAssertNotEqual(try Renderer.render(editor.template).bitmap, try Renderer.render(turned, record: fields).bitmap)
 
         editor.snap = 8
-        editor.beginDrag()
-        editor.drag(dx: 11, dy: 9, record: fields)
+        editor.beginDrag(record: fields)
+        editor.drag(dx: 11, dy: 9)
         editor.endDrag()
         editor.nudge(dx: 1, dy: 2)
         XCTAssertEqual(editor.selected?.bounds, DotRect(x: 17, y: 18, w: 18, h: 64))
@@ -151,6 +151,58 @@ final class RotationTests: XCTestCase {
         editor.undo()
         editor.undo()
         XCTAssertEqual(editor.template, turned)
+    }
+
+    func testMultiSelectionTurnsRigidlyAndUndoRestoresTheGroup() throws {
+        let image = Template.Element.image(.init(x: 10, y: 18, bitmap: artwork, rotation: .counterclockwise))
+        let text = Template.Element.text(.init(x: 11, y: 12, w: 31, h: 25, text: "{{text}}", size: 12, invert: true))
+        let aside = Template.Element.box(.init(x: 80, y: 10, w: 6, h: 6, fill: true))
+        let original = template([text, aside, image])
+        let group = template([text, image])
+        let groupDots = try Renderer.render(group, record: fields).bitmap
+        let groupFrame = DotRect(x: 10, y: 12, w: 32, h: 25)
+        var editor = TemplateEditor(original)
+        editor.select(0)
+        editor.select(2, toggling: true)
+        let selection = editor.selectedIndices
+
+        editor.rotateSelection(clockwise: true, record: fields)
+        let turned = editor.template
+        XCTAssertEqual(editor.bounds(at: 0, record: fields), DotRect(x: 10, y: 13, w: 25, h: 31))
+        XCTAssertEqual(editor.bounds(at: 2, record: fields), DotRect(x: 26, y: 12, w: 3, h: 2))
+        XCTAssertEqual(editor.selectedIndices, selection)
+        XCTAssertEqual(turned.elements[1], aside)
+        let rotated = rotate(groupDots, frame: groupFrame, clockwise: true)
+        let expected = Bitmap(width: rotated.width, height: rotated.height) { rotated[$0, $1] || aside.bounds.contains($0, $1) }
+        XCTAssertEqual(try Renderer.render(Template.decode(turned.encoded()), record: fields).bitmap, expected)
+        editor.undo()
+        XCTAssertEqual(editor.template, original)
+        XCTAssertEqual(editor.selectedIndices, selection)
+        XCTAssertFalse(editor.canUndo)
+        editor.redo()
+        XCTAssertEqual(editor.template, turned)
+        editor.rotateSelection(clockwise: false, record: fields)
+        XCTAssertEqual(editor.template, original)
+        for _ in 0..<4 { editor.rotateSelection(clockwise: true, record: fields) }
+        XCTAssertEqual(editor.template, original)
+    }
+
+    func testGroupRotationAndDragUseResolvedCentredBarcodeBounds() {
+        let barcode = Template.Element.barcode(.init(x: 15, y: 8, h: 12, data: "{{code}}", moduleDots: 1, w: 60))
+        let image = Template.Element.image(.init(x: 10, y: 22, bitmap: artwork))
+        let record = ["code": "AB"]
+        var editor = TemplateEditor(template([barcode, image]))
+        editor.selectAll()
+        editor.rotateSelection(clockwise: true, record: record)
+        XCTAssertEqual(editor.bounds(at: 0, record: record), DotRect(x: 11, y: 8, w: 12, h: 77))
+        XCTAssertEqual(editor.bounds(at: 1, record: record), DotRect(x: 7, y: 11, w: 2, h: 3))
+
+        editor.snap = 8
+        editor.beginDrag(record: record)
+        editor.drag(dx: 4, dy: 5)
+        editor.endDrag()
+        XCTAssertEqual(editor.bounds(at: 0, record: record), DotRect(x: 12, y: 16, w: 12, h: 77))
+        XCTAssertEqual(editor.bounds(at: 1, record: record), DotRect(x: 8, y: 19, w: 2, h: 3))
     }
 
     func testLegacyAndInvalidRotationFiles() throws {

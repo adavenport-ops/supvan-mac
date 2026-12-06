@@ -28,7 +28,7 @@ Templates embed editable monochrome artwork. The file picker imports at the curr
 
 ### Designer rotation
 
-The inspector turns any editable element in 90° steps. The renderer handles whole-dot rotation before clipping and compositing, and templates retain the rotation on save and reopen. Exact-dot, bounds and editor coverage is in `RotationTests`.
+The inspector turns editable elements in 90° steps, individually or as a group. The renderer handles whole-dot rotation before clipping and compositing, and templates retain the rotation on save and reopen. Exact-dot, bounds and editor coverage is in `RotationTests`.
 
 ## 1. Open questions
 
@@ -49,3 +49,7 @@ The inspector turns any editable element in 90° steps. The renderer handles who
 ## Artwork preparation (2026-12-06)
 
 The app and CLI can prepare a folder of high-resolution masters as native E11 bitmaps. A 41-image batch passed simulation. One 55 mm calibration job completed on a physical E11 using 15 mm continuous stock at density 5. See [the artwork guide](docs/ARTWORK.md) and [ADR 0005](docs/adr/0005-artwork-preparation.md). The owner’s photograph confirms orientation and legible small type. The ruler spacing still needs a physical measurement.
+
+## Designer multi-selection (2026-12-06)
+
+The canvas and Layers list support Command-click and Shift-click to toggle layers. Group edits preserve relative placement and drawing order, with selection restored on undo and redo. See [the designer guide](docs/DESIGNER.md#editing) and `EditorTests`.

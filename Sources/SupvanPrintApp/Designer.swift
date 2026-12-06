@@ -29,6 +29,10 @@ final class DesignerModel: ObservableObject {
     }
     @AppStorage("profile") var profileRaw = ProtocolProfile.eSeries.rawValue
 
+    static var togglesLayerSelection: Bool {
+        !NSEvent.modifierFlags.intersection([.command, .shift]).isEmpty
+    }
+
     var profile: ProtocolProfile { ProtocolProfile(rawValue: profileRaw) ?? .eSeries }
     var template: Template {
         var t = editor.template
@@ -167,18 +171,24 @@ struct DesignerView: View {
     @StateObject private var m = DesignerModel()
     @State private var showIcons = false
     @State private var spreadsheetReview: SpreadsheetReview?
+    @FocusState private var canvasFocused: Bool
 
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                DesignCanvas(m: m)
+                DesignCanvas(m: m, focused: $canvasFocused)
                 Divider()
                 ProblemBar(problems: m.problems)
             }
             .frame(minWidth: 520)
-            Inspector(m: m, showIcons: $showIcons)
+            Inspector(m: m, showIcons: $showIcons, focusCanvas: { canvasFocused = true })
                 .frame(minWidth: 280, idealWidth: 300, maxWidth: 380)
         }
+        .defaultFocus($canvasFocused, true)
+        .background(DesignerSelectAllShortcut {
+            m.editor.selectAll()
+            canvasFocused = true
+        })
         .onAppear(perform: openPending)
         .onChange(of: app.pendingTemplate) { openPending() }
         .toolbar {
@@ -234,8 +244,14 @@ struct DesignerView: View {
 /// The label at true dots, zoomed with nearest-neighbour, with selection and margins.
 struct DesignCanvas: View {
     @ObservedObject var m: DesignerModel
-    @State private var dragging = false
-    @FocusState private var focused: Bool
+    @FocusState.Binding var focused: Bool
+    @State private var pointer: PointerInteraction?
+
+    private struct PointerInteraction {
+        let layer: Int?
+        let togglesSelection: Bool
+        var didDrag = false
+    }
 
     var body: some View {
         let z = CGFloat(m.zoom)
@@ -249,9 +265,11 @@ struct DesignCanvas: View {
                     ForEach(m.outOfBounds, id: \.self) { i in
                         outline(m.bounds(at: i), z: z).stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     }
+                    ForEach(Array(m.editor.selectedIndices), id: \.self) { index in
+                        outline(m.bounds(at: index), z: z).stroke(Color.accentColor, lineWidth: 2)
+                    }
                     if let index = m.editor.selection {
                         let b = m.bounds(at: index)
-                        outline(b, z: z).stroke(Color.accentColor, lineWidth: 2)
                         Text("\(b.x), \(b.y)  \(b.w) x \(b.h)")
                             .font(.caption2.monospacedDigit()).padding(.horizontal, 4).background(.thinMaterial, in: Capsule())
                             .offset(x: CGFloat(b.x) * z, y: max(0, CGFloat(b.y) * z - 18))
@@ -261,19 +279,24 @@ struct DesignCanvas: View {
                 .border(Color.secondary.opacity(0.4))
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { g in
-                        if !dragging {
-                            dragging = true
-                            focused = true
-                            m.editor.selection = m.editor.hit(x: Int(g.startLocation.x / z), y: Int(g.startLocation.y / z), record: m.previewRecord)
-                            m.editor.beginDrag()
+                    .onChanged { updatePointer($0, zoom: z) }
+                    .onEnded { gesture in
+                        updatePointer(gesture, zoom: z)
+                        if pointer?.didDrag == true {
+                            m.editor.endDrag()
+                        } else if let pointer {
+                            m.editor.select(pointer.layer, toggling: pointer.togglesSelection)
                         }
-                        m.editor.drag(dx: Int((g.translation.width / z).rounded()), dy: Int((g.translation.height / z).rounded()), record: m.previewRecord)
-                    }
-                    .onEnded { _ in m.editor.endDrag(); dragging = false })
+                        pointer = nil
+                    })
                 .padding(24)
             }
-            .background(Color(nsColor: .underPageBackgroundColor))
+            .background {
+                Color(nsColor: .underPageBackgroundColor).onTapGesture {
+                    m.editor.select(nil)
+                    focused = true
+                }
+            }
             .focusable()
             .focused($focused)
             .focusEffectDisabled()
@@ -285,7 +308,7 @@ struct DesignCanvas: View {
                 case .upArrow: m.editor.nudge(dx: 0, dy: -step)
                 case .downArrow: m.editor.nudge(dx: 0, dy: step)
                 case .delete, .deleteForward: m.editor.deleteSelection()
-                case .escape: m.editor.selection = nil
+                case .escape: m.editor.select(nil)
                 default:
                     if press.characters == "d" && press.modifiers.contains(.command) { m.editor.duplicateSelection() } else { return .ignored }
                 }
@@ -304,6 +327,27 @@ struct DesignCanvas: View {
             }
             .padding(8)
         }
+    }
+
+    private func updatePointer(_ gesture: DragGesture.Value, zoom: CGFloat) {
+        if pointer == nil {
+            let start = gesture.startLocation
+            let layer = m.editor.hit(x: Int(start.x / zoom), y: Int(start.y / zoom), record: m.previewRecord)
+            let togglesSelection = DesignerModel.togglesLayerSelection
+            pointer = PointerInteraction(layer: layer, togglesSelection: togglesSelection)
+            focused = true
+        }
+
+        guard let pointer, let layer = pointer.layer, !pointer.togglesSelection else { return }
+        let dx = Int((gesture.translation.width / zoom).rounded())
+        let dy = Int((gesture.translation.height / zoom).rounded())
+        if !pointer.didDrag {
+            guard dx != 0 || dy != 0 else { return }
+            if !m.editor.selectedIndices.contains(layer) { m.editor.select(layer) }
+            self.pointer?.didDrag = true
+            m.editor.beginDrag(record: m.previewRecord)
+        }
+        m.editor.drag(dx: dx, dy: dy)
     }
 
     func outline(_ b: DotRect, z: CGFloat) -> Path {

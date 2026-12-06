@@ -2,6 +2,8 @@
 // snapping, add/delete/duplicate/reorder, and undo/redo. No UI, so it runs and
 // is tested on Linux; the macOS designer is a thin view over it.
 
+import Foundation
+
 public struct DotRect: Equatable, Sendable {
     public var x: Int, y: Int, w: Int, h: Int
     public init(x: Int, y: Int, w: Int, h: Int) { self.x = x; self.y = y; self.w = w; self.h = h }
@@ -54,43 +56,97 @@ extension Template.Element {
 }
 
 public struct TemplateEditor: Sendable {
+    private struct Snapshot: Equatable, Sendable {
+        var template: Template
+        var selection: IndexSet
+    }
+
+    private struct Edit: Sendable {
+        let before: Snapshot
+        let after: Snapshot
+    }
+
     public private(set) var template: Template
-    public var selection: Int?
+    public private(set) var selectedIndices = IndexSet()
+    /// The selected index when exactly one element is selected.
+    public var selection: Int? {
+        get { selectedIndices.count == 1 ? selectedIndices.first : nil }
+        set { select(newValue) }
+    }
     /// Moves round to multiples of this many dots (1 = every dot, 8 = 1 mm on the E11).
     public var snap = 1
-    private var undoStack: [(Template, Int?)] = []
-    private var redoStack: [(Template, Int?)] = []
-    private var dragOrigin: Template?
+    private var undoStack: [Edit] = []
+    private var redoStack: [Edit] = []
+    private var dragOrigin: (snapshot: Snapshot, x: Int, y: Int)?
     public static let undoLimit = 200
 
     public init(_ t: Template) { template = t }
 
     public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
-    public var selected: Template.Element? { selection.flatMap { template.elements.indices.contains($0) ? template.elements[$0] : nil } }
+    public var selected: Template.Element? { selection.map { template.elements[$0] } }
+
+    private var snapshot: Snapshot { Snapshot(template: template, selection: selectedIndices) }
+
+    /// Replace the selection, toggle one element, or clear the selection on a background click.
+    public mutating func select(_ index: Int?, toggling: Bool = false) {
+        endDrag()
+        guard let index, template.elements.indices.contains(index) else {
+            selectedIndices.removeAll()
+            return
+        }
+        if !toggling {
+            selectedIndices = IndexSet(integer: index)
+        } else if selectedIndices.contains(index) {
+            selectedIndices.remove(index)
+        } else {
+            selectedIndices.insert(index)
+        }
+    }
+
+    public mutating func selectAll() {
+        endDrag()
+        selectedIndices = IndexSet(integersIn: template.elements.indices)
+    }
+
+    private mutating func restore(_ state: Snapshot) {
+        template = state.template
+        selectedIndices = state.selection
+    }
+
+    private mutating func recordEdit(from before: Snapshot, to after: Snapshot) {
+        guard before != after else { return }
+        undoStack.append(Edit(before: before, after: after))
+        if undoStack.count > Self.undoLimit { undoStack.removeFirst() }
+        redoStack.removeAll()
+    }
+
+    private mutating func commit(_ after: Snapshot) {
+        endDrag()
+        recordEdit(from: snapshot, to: after)
+        restore(after)
+    }
 
     /// Any change that should be one undo step.
     public mutating func edit(_ change: (inout Template) -> Void) {
-        var t = template
-        change(&t)
-        guard t != template else { return }
-        undoStack.append((template, selection))
-        if undoStack.count > Self.undoLimit { undoStack.removeFirst() }
-        redoStack.removeAll()
-        template = t
-        if let s = selection, !template.elements.indices.contains(s) { selection = nil }
+        var next = snapshot
+        change(&next.template)
+        next.selection.formIntersection(IndexSet(integersIn: next.template.elements.indices))
+        commit(next)
     }
 
     public mutating func undo() {
-        guard let (t, s) = undoStack.popLast() else { return }
-        redoStack.append((template, selection))
-        template = t; selection = s
+        endDrag()
+        guard let edit = undoStack.popLast() else { return }
+        redoStack.append(edit)
+        restore(edit.before)
     }
 
     public mutating func redo() {
-        guard let (t, s) = redoStack.popLast() else { return }
-        undoStack.append((template, selection))
-        template = t; selection = s
+        endDrag()
+        guard let edit = redoStack.popLast() else { return }
+        undoStack.append(edit)
+        restore(edit.after)
     }
 
     /// Topmost element under the dot, or nil. Thin elements get a few dots of slop.
@@ -103,55 +159,77 @@ public struct TemplateEditor: Sendable {
 
     func snapped(_ v: Int) -> Int { snap <= 1 ? v : Int((Double(v) / Double(snap)).rounded()) * snap }
 
-    /// Arrow-key nudge of the selection: one undo step per press.
+    /// Arrow-key nudge of the selection, one undo step per press.
     public mutating func nudge(dx: Int, dy: Int) {
-        guard let s = selection else { return }
-        edit { $0.elements[s] = $0.elements[s].offset(dx: dx, dy: dy) }
+        let indices = selectedIndices
+        edit { template in
+            for i in indices {
+                template.elements[i] = template.elements[i].offset(dx: dx, dy: dy)
+            }
+        }
     }
 
-    // Dragging: call begin, then drag with the total offset so far, then end.
-    // The whole drag is a single undo step; the top-left corner snaps.
-    public mutating func beginDrag() { dragOrigin = template }
+    // Drag with the total offset since beginDrag. Snap the group's top-left
+    // corner and apply the same offset to each layer to preserve its position in the group.
+    public mutating func beginDrag(record: [String: String] = [:]) {
+        guard dragOrigin == nil, let frame = enclosingFrame(selectedIndices.map({ bounds(at: $0, record: record) })) else { return }
+        dragOrigin = (snapshot, frame.x, frame.y)
+    }
 
-    public mutating func drag(dx: Int, dy: Int, record: [String: String] = [:]) {
-        guard let origin = dragOrigin, let s = selection, origin.elements.indices.contains(s) else { return }
-        let e = origin.elements[s], b = e.bounds(record: record)
-        let nx = snapped(b.x + dx), ny = snapped(b.y + dy)
-        template.elements[s] = e.offset(dx: nx - b.x, dy: ny - b.y)
+    public mutating func drag(dx: Int, dy: Int) {
+        guard let origin = dragOrigin else { return }
+        let x = snapped(origin.x + dx) - origin.x
+        let y = snapped(origin.y + dy) - origin.y
+        for i in origin.snapshot.selection {
+            template.elements[i] = origin.snapshot.template.elements[i].offset(dx: x, dy: y)
+        }
     }
 
     public mutating func endDrag() {
         guard let origin = dragOrigin else { return }
         dragOrigin = nil
-        guard origin != template else { return }
-        undoStack.append((origin, selection))
-        if undoStack.count > Self.undoLimit { undoStack.removeFirst() }
-        redoStack.removeAll()
+        recordEdit(from: origin.snapshot, to: snapshot)
     }
 
-    public mutating func add(_ e: Template.Element) {
-        edit { $0.elements.append(e) }
-        selection = template.elements.count - 1
+    public mutating func add(_ e: Template.Element) { add([e]) }
+
+    /// Append layers in drawing order and select them as one undoable edit.
+    public mutating func add(_ elements: [Template.Element], updatingTemplate: (inout Template) -> Void = { _ in }) {
+        guard !elements.isEmpty else { return }
+        var next = snapshot
+        updatingTemplate(&next.template)
+        let start = next.template.elements.count
+        next.template.elements.append(contentsOf: elements)
+        next.selection = IndexSet(integersIn: start..<next.template.elements.count)
+        commit(next)
     }
 
     public mutating func deleteSelection() {
-        guard let s = selection else { return }
-        edit { $0.elements.remove(at: s) }
-        selection = nil
+        guard !selectedIndices.isEmpty else { return }
+        var next = snapshot
+        next.template.elements = template.elements.enumerated().compactMap { index, element in
+            selectedIndices.contains(index) ? nil : element
+        }
+        next.selection.removeAll()
+        commit(next)
     }
 
     public mutating func duplicateSelection(offset: Int = 8) {
-        guard let e = selected else { return }
-        add(e.offset(dx: offset, dy: offset))
+        add(selectedIndices.map { template.elements[$0].offset(dx: offset, dy: offset) })
     }
 
-    /// Move the selection one step up (toward the top of the drawing order) or down.
+    /// Move each selected layer one step toward the front or back, keeping selected layers in order.
     public mutating func reorder(up: Bool) {
-        guard let s = selection else { return }
-        let t = up ? s + 1 : s - 1
-        guard template.elements.indices.contains(t) else { return }
-        edit { $0.elements.swapAt(s, t) }
-        selection = t
+        var next = snapshot
+        let indices = up ? Array(selectedIndices.reversed()) : Array(selectedIndices)
+        for index in indices {
+            let neighbour = up ? index + 1 : index - 1
+            guard template.elements.indices.contains(neighbour), !next.selection.contains(neighbour) else { continue }
+            next.template.elements.swapAt(index, neighbour)
+            next.selection.remove(index)
+            next.selection.insert(neighbour)
+        }
+        commit(next)
     }
 
     /// Replace the selected element (inspector edits).
@@ -162,16 +240,34 @@ public struct TemplateEditor: Sendable {
 
     /// Replace the whole template, e.g. on open; clears history.
     public mutating func load(_ t: Template) {
-        template = t; selection = nil; undoStack = []; redoStack = []; dragOrigin = nil
+        restore(Snapshot(template: t, selection: IndexSet()))
+        undoStack = []
+        redoStack = []
+        dragOrigin = nil
     }
 
     /// Metadata edits (name, length, samples) as one undo step.
     public mutating func setTemplate(_ change: (inout Template) -> Void) { edit(change) }
 
-    /// Rotate the selected element by one quarter turn as one undo step.
-    public mutating func rotateSelection(clockwise: Bool) {
-        guard let e = selected else { return }
-        update(e.withRotation(e.rotation.turned(clockwise: clockwise)))
+    /// Turn the selected layers together around their top-left bounds as one undo step.
+    public mutating func rotateSelection(clockwise: Bool, record: [String: String] = [:]) {
+        let indices = Array(selectedIndices)
+        let frames = indices.map { bounds(at: $0, record: record) }
+        guard let pivot = enclosingFrame(frames) else { return }
+        let transform = ElementTransform(frame: pivot, rotation: clockwise ? .clockwise : .counterclockwise)
+        edit { template in
+            for (index, frame) in zip(indices, frames) {
+                let position = transform.apply(to: frame)
+                let element = template.elements[index]
+                template.elements[index] = element.withRotation(element.rotation.turned(clockwise: clockwise))
+                    .offset(dx: position.x - frame.x, dy: position.y - frame.y)
+            }
+        }
+    }
+
+    private func enclosingFrame(_ frames: [DotRect]) -> DotRect? {
+        guard let first = frames.first else { return nil }
+        return frames.dropFirst().reduce(first) { $0.union($1) }
     }
 
     public func bounds(at index: Int, record: [String: String] = [:]) -> DotRect {
