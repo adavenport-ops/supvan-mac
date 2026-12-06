@@ -55,6 +55,20 @@ enum DraftLayoutAdvisor {
     }
 }
 
+enum LabelDescriptionExample: String, CaseIterable {
+    case storage = "Storage"
+    case cable = "Cable"
+    case inventory = "Inventory QR"
+
+    var prompt: String {
+        switch self {
+        case .storage: return "A framed label reading “Batteries” with “Hall cupboard” below."
+        case .cable: return "A label reading “USB-C” with “Desk monitor” below and a cable icon."
+        case .inventory: return "A framed label reading “Cat supplies” with “Pantry shelf” below, a cat icon and a QR code for “pantry:07”."
+        }
+    }
+}
+
 struct DescribeLabelView: View {
     let original: Template
     let profile: ProtocolProfile
@@ -110,24 +124,37 @@ struct DescribeLabelView: View {
     var body: some View {
         let preview = hasDraft ? proof : nil
         VStack(alignment: .leading, spacing: 14) {
-            Text("Describe a Label").font(.title2.bold())
-            Text(hasDraft ? "Describe a change, or edit the fields below." : "Describe the text, icon, layout and QR data you want. Use quotes for exact wording or spacing.")
+            HStack(alignment: .firstTextBaseline) {
+                Text("Describe a Label").font(.title2.bold())
+                Spacer()
+                Text("\(original.lengthMM) mm").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Text(hasDraft ? "Describe a change, or edit the fields below." : "Choose an example or describe your label. Put exact wording and QR data in quotes.")
                 .foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline) {
-                TextField(hasDraft ? "Add a border, or change the title to “Spares”" : "A framed label reading “Spare keys”", text: $prompt, axis: .vertical)
+                TextField(hasDraft ? "Add a border, or change the title to “Spares”" : "What should the label say?", text: $prompt, axis: .vertical)
                     .lineLimit(1...3).textFieldStyle(.roundedBorder).focused($focused)
                     .accessibilityLabel(hasDraft ? "Change to the draft" : "Label description")
                     .disabled(work != nil)
-                Button(hasDraft ? "Revise" : "Create Draft", action: generate)
-                    .disabled(work != nil || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if work != nil { ProgressView().controlSize(.small) }
+                if hasDraft {
+                    Button("Revise", action: generate).disabled(!canGenerate)
+                    if work != nil { ProgressView().controlSize(.small).accessibilityLabel("Revising draft") }
+                }
             }
             if !hasDraft {
-                Button("Try an illustrated QR label") {
-                    prompt = "A framed label reading “Cat supplies” with “Pantry shelf” below, a cat icon and a QR code for “pantry:07”."
-                    focused = true
+                HStack(spacing: 8) {
+                    Text("Examples").font(.callout).foregroundStyle(.secondary)
+                    ForEach(LabelDescriptionExample.allCases, id: \.self) { example in
+                        Button(example.rawValue) {
+                            prompt = example.prompt
+                            problem = nil
+                            focused = true
+                        }
+                        .accessibilityLabel("Use \(example.rawValue) example")
+                        .help(example.prompt)
+                    }
                 }
-                .buttonStyle(.link).disabled(work != nil)
+                .controlSize(.small).disabled(work != nil)
             }
             if !hasDraft, problem != nil, let source { Text(source.rawValue).font(.caption).foregroundStyle(.secondary) }
             if let problem { Text(problem).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
@@ -179,7 +206,7 @@ struct DescribeLabelView: View {
                         Text(String(describing: error)).font(.callout).foregroundStyle(.red)
                     }
                 }
-                if let source { Text("\(original.lengthMM) mm · \(source.rawValue)").font(.caption).foregroundStyle(.secondary) }
+                if let source { Text(source.rawValue).font(.caption).foregroundStyle(.secondary) }
             }
             Divider()
             HStack {
@@ -188,17 +215,29 @@ struct DescribeLabelView: View {
                 }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(original.elements.isEmpty ? "Use Draft" : "Replace Layers") {
-                    guard case .success(let proof) = preview, proof.warnings.isEmpty else { return }
-                    do { try apply(proof.template); dismiss() }
-                    catch { problem = String(describing: error) }
+                if hasDraft {
+                    Button(original.elements.isEmpty ? "Use Draft" : "Replace Layers") {
+                        guard case .success(let proof) = preview, proof.warnings.isEmpty else { return }
+                        do { try apply(proof.template); dismiss() }
+                        catch { problem = String(describing: error) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canApply(preview))
+                } else {
+                    if work != nil { ProgressView().controlSize(.small).accessibilityLabel("Creating draft") }
+                    Button("Create Draft", action: generate)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!canGenerate)
                 }
-                .disabled(!canApply(preview))
             }
         }
-        .padding(22).frame(width: 590)
+        .padding(22).frame(minWidth: 480, idealWidth: 590, maxWidth: 640)
         .onAppear { focused = true }
         .onDisappear { work?.cancel() }
+    }
+
+    private var canGenerate: Bool {
+        work == nil && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func canApply(_ preview: Result<Proof, Error>?) -> Bool {
