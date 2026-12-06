@@ -206,7 +206,8 @@ struct DesignerView: View {
                     ForEach(StarterTemplates.all, id: \.id) { s in
                         Button(s.template.name) { m.load(s.template) }
                     }
-                } label: { Label("Templates", systemImage: "square.grid.2x2") }
+                } label: { Label("Templates", systemImage: "square.grid.2x2").labelStyle(.titleAndIcon) }
+                .accessibilityLabel("Templates")
                 Button { m.open() } label: { Label("Open", systemImage: "folder") }
                 Button { m.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
                     .keyboardShortcut("s")
@@ -245,7 +246,8 @@ struct DesignerView: View {
                         guard let file = m.chooseSpreadsheet() else { return }
                         spreadsheetReview = SpreadsheetReview(file: file, template: m.template, values: m.values, profile: m.profile)
                     }
-                } label: { Label("Add to queue", systemImage: "tray.and.arrow.down") }
+                } label: { Label("Add to Queue", systemImage: "tray.and.arrow.down").labelStyle(.titleAndIcon) }
+                .accessibilityLabel("Add to Queue")
             }
         }
         .sheet(item: $spreadsheetReview) { request in
