@@ -37,6 +37,12 @@ public struct LabelBatch: Sendable {
         public let name: String
         public let bitmap: Bitmap
         public let warnings: [String]
+
+        /// The same centred head layout used when the bitmap is queued.
+        public func preview(for profile: ProtocolProfile) -> (page: Bitmap, printed: Bitmap?, warnings: [String]) {
+            let layout = LabelLayout(labelLengthMM: LabelLayout.lengthMM(forWidth: bitmap.width), profile: profile)
+            return (layout.page(for: bitmap), try? layout.printedDots(for: bitmap), warnings + layout.warnings(for: bitmap))
+        }
     }
 
     private let template: Template
@@ -46,7 +52,7 @@ public struct LabelBatch: Sendable {
     public init(template: Template, table: CSVTable, values: [String: String]) {
         self.template = template
         self.records = table.records
-        self.values = values
+        self.values = (template.savedValues ?? [:]).merging(values) { _, typed in typed }
     }
 
     public var rowCount: Int { records.count }

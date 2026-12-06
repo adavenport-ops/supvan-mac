@@ -17,6 +17,8 @@ final class DesignerModel: ObservableObject {
     @Published private(set) var bitmap = Bitmap(width: 400, height: 96, data: [UInt8](repeating: 0, count: 400 * 96))
     @Published private(set) var problems: [String] = []
     @Published var fileURL: URL?
+    // Saving field values should not change the layout undo stack.
+    private var savedValues: [String: String]?
     // Persisted by hand: @AppStorage inside an ObservableObject does not publish changes.
     @Published var zoom = UserDefaults.standard.object(forKey: "designerZoom") as? Int ?? 4 {
         didSet { UserDefaults.standard.set(zoom, forKey: "designerZoom") }
@@ -27,17 +29,22 @@ final class DesignerModel: ObservableObject {
     @AppStorage("profile") var profileRaw = ProtocolProfile.eSeries.rawValue
 
     var profile: ProtocolProfile { ProtocolProfile(rawValue: profileRaw) ?? .eSeries }
-    var template: Template { editor.template }
+    var template: Template {
+        var t = editor.template
+        t.savedValues = savedValues
+        return t
+    }
 
     init() {
         editor.snap = snap
         if let t = StarterTemplates.named("asset-tag-qr") { load(t) } else { rerender() }
     }
 
-    /// Fields the preview shows: typed values, else samples, else ‹name›.
+    /// Preview fields use typed values, then saved values, then examples.
     var previewRecord: [String: String] {
+        let t = template
         var r: [String: String] = [:]
-        for f in template.fields { r[f] = values[f] ?? template.sample?[f] ?? "[\(f)]" }
+        for f in t.fields { r[f] = values[f] ?? t.savedValues?[f] ?? t.sample?[f] ?? "[\(f)]" }
         return r
     }
 
@@ -53,6 +60,7 @@ final class DesignerModel: ObservableObject {
     }
 
     func load(_ t: Template, url: URL? = nil) {
+        savedValues = t.savedValues
         editor.load(t)
         values = [:]
         fileURL = url
@@ -86,15 +94,17 @@ final class DesignerModel: ObservableObject {
         }
         guard let url else { return }
         do {
-            let saved = template.updatingSamples(with: values)
+            let saved = template.updatingSavedValues(with: values)
             try saved.encoded().write(to: url, options: .atomic)
+            savedValues = saved.savedValues
             fileURL = url
         } catch { problems = ["\(error)"] }
     }
 
     /// Render with the typed values (no placeholders) and hand the label to the print queue.
     func addToQueue(_ app: AppModel) {
-        var rec = template.sample ?? [:]
+        let template = template
+        var rec = (template.sample ?? [:]).merging(template.savedValues ?? [:]) { _, saved in saved }
         rec.merge(values) { _, typed in typed }
         do {
             let r = try Renderer.render(template, record: rec)

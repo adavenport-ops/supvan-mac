@@ -168,21 +168,16 @@ private struct BatchRowsView: View {
     }
 
     private func labelPreview(_ label: LabelBatch.Label, row: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let preview = label.preview(for: profile)
+        return VStack(alignment: .leading, spacing: 6) {
             Text("Preview of data row \(row)").font(.subheadline)
             ScrollView(.horizontal) {
-                ZStack(alignment: .topLeading) {
-                    DotsImage(bitmap: label.bitmap, pointsPerDot: 1)
-                    UnprintableBands(widthDots: label.bitmap.width, profile: profile, zoom: 1)
-                }
-                .frame(width: CGFloat(label.bitmap.width), height: CGFloat(label.bitmap.height))
-                .border(Color.secondary.opacity(0.4))
-                .padding(8)
+                DotsImage(bitmap: preview.page, printed: preview.printed, pointsPerDot: 1)
+                    .border(Color.secondary.opacity(0.4))
+                    .padding(8)
             }
             .background(Color(nsColor: .underPageBackgroundColor))
-            let layout = LabelLayout(labelLengthMM: template.lengthMM, profile: profile)
-            let warnings = label.warnings + layout.warnings(for: label.bitmap)
-            if !warnings.isEmpty { ProblemBar(problems: warnings) }
+            if !preview.warnings.isEmpty { ProblemBar(problems: preview.warnings) }
         }
     }
 

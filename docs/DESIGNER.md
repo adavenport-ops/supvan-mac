@@ -23,7 +23,7 @@ Anything that runs off the label gets a dashed orange outline, and the bar under
 
 ## Fields
 
-Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes a field. The inspector's Fields section takes values for the preview. Empty fields show the template's sample or `[name]`. Saving writes the entered values into the template's samples so custom text and QR values reappear when the file is reopened.
+Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes a field. The inspector's Fields section takes values for the preview. Empty fields show a saved value, a sample or `[name]`. Saving stores the entered values with the template so custom text and QR values reappear when the file is reopened.
 
 ## Files and printing
 
@@ -39,7 +39,7 @@ If an included queue row needs different tape, the app blocks the run before sen
 
 ### Spreadsheet batches
 
-1. Choose **Add to queue → One per row of a CSV or Excel file…** and open a CSV, TSV or XLSX file. The header names match the template's fields. Row values take precedence over typed Fields values.
+1. Choose **Add to queue → One per row of a CSV or Excel file…** and open a CSV, TSV or XLSX file. The header names match the template's fields. The batch uses row values first, then typed Fields values, then values previously saved in the designer. A field backed solely by a gallery example needs a value from one of those sources.
 2. Choose the worksheet by name for XLSX. The review shows the number of data rows and a rendered label for the first row in the selected range.
 3. Adjust the first and last data rows to import a subset. Row 1 is the first data record after the header. The preview follows the first row in your range.
 4. Choose **Add _n_ labels to queue**. The app renders the selected rows before adding the batch. A rendering error identifies the row and leaves the queue unchanged.
