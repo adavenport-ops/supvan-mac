@@ -70,7 +70,7 @@ struct SupvanPrintApp: App {
                     model.showWorkspace(.queue)
                     model.openImageBatch()
                 }
-                    .disabled(!model.connected || model.busy || model.recheckingTape)
+                    .disabled(!model.connected || model.busy || model.servicingPrinter)
                 Button("Prepare Artwork…") {
                     model.showWorkspace(.queue)
                     model.openArtworkPanel()

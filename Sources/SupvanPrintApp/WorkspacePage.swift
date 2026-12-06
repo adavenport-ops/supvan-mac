@@ -5,6 +5,7 @@ enum WorkspacePage: String, CaseIterable, Identifiable {
     case queue = "Queue"
     case designer = "Designer"
     case history = "History"
+    case printer = "Printer"
 
     var id: Self { self }
 }

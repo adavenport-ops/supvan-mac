@@ -229,7 +229,7 @@ func makeChannel(_ o: Options) async throws -> (FrameChannel, String) {
     #if os(macOS)
     let ble = BLETransport()
     print("Connecting\(o.printer.map { " to \($0)" } ?? "")… (close the Katasymbol phone app first)")
-    try await ble.connect(to: o.printer)
+    try await ble.connect(to: o.printer, requiringFamily: .e11)
     print("Connected to \(ble.connectedName ?? "printer") \(ble.connectedID?.uuidString ?? "")")
     let ch = FrameChannel(transport: ble)
     ch.logger = logger

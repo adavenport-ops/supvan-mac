@@ -26,6 +26,7 @@ struct QueueItem: Identifiable {
     /// Left in the queue but not printed.
     var skip = false
     var batchName: String?
+    var printedPage: PrintedPage?
     var displayName: String { batchName ?? url.lastPathComponent }
 
     /// Queue jobs send one laid-out page per row. Keep that page for later repeats.
@@ -163,6 +164,66 @@ final class AppModel: ObservableObject {
     @Published var history: [PrintBatch] = []
     private var restored = false
     let store: QueueStore
+    @Published private(set) var printUsage = PrintUsage()
+    @Published private(set) var usageError: String?
+    private var unsavedUsage: [(inout PrintUsage) -> Void] = []
+    private var usageStore: PrintUsageStore { PrintUsageStore(directory: store.directory) }
+
+    /// Bind to the live transport. The remembered printer and Simulator setting may change.
+    var usagePrinter: UUID? {
+        guard connected, !simulatedConnection else { return nil }
+        return bluetoothDetails?.identifier
+    }
+
+    private var alignments: PrinterAlignmentStore
+
+    var alignmentTarget: AlignmentTarget? {
+        guard connected, profile == .g15 else { return nil }
+        return simulatedConnection ? .simulator : usagePrinter.map(AlignmentTarget.printer)
+    }
+
+    var alignment: PrinterAlignment {
+        get { alignmentTarget.map { alignments[$0] } ?? PrinterAlignment() }
+        set {
+            guard let target = alignmentTarget, !busy, !servicingPrinter else { return }
+            objectWillChange.send()
+            alignments[target] = newValue
+        }
+    }
+
+    private func printJob(for bitmap: Bitmap, layout: LabelLayout, copies: Int, density: Int, tape: TapeKind) -> PrintJob {
+        let adjustment = alignment
+        return PrintJob(pages: [layout.page(for: bitmap)], copies: copies, density: density,
+                        tape: tape, labelLengthMM: layout.labelLengthMM,
+                        offsetX: adjustment.enabled ? adjustment.horizontal : 0,
+                        offsetY: adjustment.enabled ? adjustment.vertical : 0)
+    }
+
+    var usageRoll: UsageRoll? {
+        guard usagePrinter != nil, !tapeNeedsRecheck else { return nil }
+        return UsageRoll(kind: tape?.kind ?? tapeKind, tag: tape?.uuid)
+    }
+
+    func setRollRemaining(_ amount: Int) {
+        guard persist, !busy, !servicingPrinter, let printer = usagePrinter, let roll = usageRoll else { return }
+        saveUsage { $0.setRemaining(amount, for: roll, printer: printer) }
+    }
+
+    private func saveUsage(_ change: @escaping (inout PrintUsage) -> Void) {
+        unsavedUsage.append(change)
+        do {
+            printUsage = try usageStore.update { usage in
+                for update in unsavedUsage { update(&usage) }
+            }
+            unsavedUsage.removeAll()
+            usageError = nil
+        } catch { usageError = "Could not save print usage. \(error.localizedDescription)" }
+    }
+
+    private func recordUsage(printer: UUID?, roll: UsageRoll, run: UUID, completed: Int, lengthMM: Int) {
+        guard persist, let printer else { return }
+        saveUsage { $0.record(printer: printer, roll: roll, run: run, completed: completed, lengthMM: lengthMM) }
+    }
     @Published var selection: QueueItem.ID? {
         didSet {
             guard let item = queue.first(where: { $0.id == selection }) else { return }
@@ -179,7 +240,17 @@ final class AppModel: ObservableObject {
     @Published private(set) var tape: TapeInfo?
     @Published private(set) var tapeNeedsRecheck = false
     @Published private(set) var recheckingTape = false
+    @Published private(set) var feedingTape = false
+    var servicingPrinter: Bool { recheckingTape || feedingTape }
     @Published var model: String?
+    @Published private(set) var firmware: Int?
+    @Published private(set) var bluetoothDetails: BluetoothDetails?
+    @Published private(set) var protocolReplies: [UInt8: [UInt8]] = [:]
+    @Published private(set) var statusReadAt: Date?
+    @Published private(set) var simulatedConnection = false
+    @Published private(set) var inspectedBluetooth = false
+    private var sessionReplies: OSAllocatedUnfairLock<[UInt8: [UInt8]]>?
+    private var connectionToken = UUID()
     @Published var busy = false
     @Published var progress: (done: Int, total: Int) = (0, 0)
     @Published private(set) var batchOutcome: BatchOutcome?
@@ -222,7 +293,13 @@ final class AppModel: ObservableObject {
 
     var profile: ProtocolProfile {
         get { ProtocolProfile(rawValue: profileRaw) ?? .eSeries }
-        set { profileRaw = newValue.rawValue; driver?.profile = newValue; density = min(density, newValue.densityRange.upperBound) }
+        set {
+            guard !busy, !servicingPrinter, profile != newValue else { return }
+            objectWillChange.send()
+            profileRaw = newValue.rawValue
+            driver?.profile = newValue
+            density = min(density, newValue.densityRange.upperBound)
+        }
     }
 
     /// `persist: false` (snapshots) neither reads nor writes the saved queue and history.
@@ -232,12 +309,18 @@ final class AppModel: ObservableObject {
 
     init(persist: Bool = true, log: FrameLogFile = FrameLogFile(),
          store: QueueStore = QueueStore(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SupvanMac", isDirectory: true))) {
+            .appendingPathComponent("SupvanMac", isDirectory: true)),
+         printDefaults: UserDefaults = .standard) {
+        _profileRaw = AppStorage(wrappedValue: ProtocolProfile.eSeries.rawValue, "profile", store: printDefaults)
+        _density = AppStorage(wrappedValue: 5, "density", store: printDefaults)
+        self.alignments = PrinterAlignmentStore(defaults: persist ? printDefaults : nil)
         self.store = store
         self.log = log
         self.persist = persist
         defer { restored = persist }
         if persist {
+            do { printUsage = try usageStore.load() }
+            catch { usageError = "Could not read print usage. \(error.localizedDescription)" }
             history = store.loadHistory()
             restore(store.loadQueue(), asDone: true)
         }
@@ -432,28 +515,44 @@ final class AppModel: ObservableObject {
     }
 
     func connect(_ id: UUID? = nil, simulator: SimulatedPrinter? = nil) async {
+        guard !connected, !connecting else { return }
+        let token = UUID()
+        connectionToken = token
         connecting = true
-        defer { connecting = false }
+        defer { if connectionToken == token { connecting = false } }
         let channel: FrameChannel
         if simulate || forceSimulator {
             channel = FrameChannel(transport: simulator ?? SimulatedPrinter())
             printerName = "Simulated printer"
+            simulatedConnection = true
         } else {
             let b = ble ?? BLETransport()
             ble = b
             do {
-                try await b.connect(to: id ?? UUID(uuidString: lastPrinterID))
+                try await b.connect(to: id ?? UUID(uuidString: lastPrinterID), requiringFamily: .e11)
             } catch {
+                guard connectionToken == token else { return }
+                disconnect()
                 message = "\(error)"
                 return
             }
+            guard connectionToken == token else { b.disconnect(); return }
             if let i = b.connectedID { lastPrinterID = i.uuidString }
             printerName = b.connectedName
-            b.onDisconnect = { [weak self] _ in Task { @MainActor in self?.didDisconnect() } }
+            bluetoothDetails = b.connectionDetails
+            b.onDisconnect = { [weak self] _ in Task { @MainActor in
+                guard let self, self.connectionToken == token else { return }
+                self.didDisconnect()
+            } }
             channel = FrameChannel(transport: b)
         }
         let startFrame = Frames.command(Cmd.startPrint)
+        let replies = OSAllocatedUnfairLock(initialState: [UInt8: [UInt8]]())
+        sessionReplies = replies
         channel.logger = { [writeLog = log.logger, printStarts] direction, bytes, label in
+            if direction == .rx, bytes.count > 7 {
+                replies.withLock { $0[bytes[7]] = bytes }
+            }
             if direction == .tx, bytes == startFrame {
                 printStarts.withLock { $0 += 1 }
             }
@@ -464,13 +563,17 @@ final class AppModel: ObservableObject {
         do {
             _ = try await d.handshake()
             let info = try await d.info()
+            guard driver === d else { return }
             model = info.deviceName
+            firmware = info.firmware
             updateStock(tape: info.tape, status: info.status)
             if let tape { tapeKind = tape.kind }
             connected = true
             message = nil
             startPolling()
         } catch {
+            guard driver === d else { return }
+            disconnect()
             message = "\(error)"
         }
     }
@@ -483,7 +586,21 @@ final class AppModel: ObservableObject {
 
     private func didDisconnect() {
         if cutBatchActive { pause() }
+        connectionToken = UUID()
+        connecting = false
         connected = false
+        ble = nil
+        recheckingTape = false
+        feedingTape = false
+        printerName = nil
+        model = nil
+        firmware = nil
+        bluetoothDetails = nil
+        protocolReplies = [:]
+        statusReadAt = nil
+        sessionReplies = nil
+        simulatedConnection = false
+        inspectedBluetooth = false
         driver = nil
         status = nil
         tape = nil
@@ -493,6 +610,8 @@ final class AppModel: ObservableObject {
 
     private func updateStatus(_ status: PrinterStatus?) {
         self.status = status
+        statusReadAt = status == nil ? nil : Date()
+        protocolReplies = sessionReplies?.withLock { $0 } ?? [:]
         if let status, status.coverOpen || status.noTape || status.tapeReadError {
             tape = nil
             tapeNeedsRecheck = true
@@ -505,14 +624,16 @@ final class AppModel: ObservableObject {
         updateStatus(status)
     }
 
-    func recheckTape() async {
-        guard connected, let d = driver, !busy, !recheckingTape else { return }
+    func recheckTape(bluetooth scope: BluetoothReadScope? = nil) async {
+        guard connected, let d = driver, !busy, !servicingPrinter else { return }
         recheckingTape = true
         let previousPoll = pollTask
         previousPoll?.cancel()
         defer {
-            recheckingTape = false
-            if driver === d { startPolling() }
+            if driver === d {
+                recheckingTape = false
+                startPolling()
+            }
         }
         // The request/reply channel serves one command at a time.
         await previousPoll?.value
@@ -527,6 +648,17 @@ final class AppModel: ObservableObject {
             tape = nil
             tapeNeedsRecheck = true
             message = "Could not recheck tape. Check the roll and connection, then try again."
+        }
+        guard let scope, driver === d else { return }
+        // G15Print.doPrint, khromov@fd7b53e: READ_DPI before printing. Only query on explicit refresh.
+        _ = try? await d.channel.tryCommand(Cmd.readDPI, timeoutMs: 1000)
+        guard driver === d else { return }
+        protocolReplies = sessionReplies?.withLock { $0 } ?? [:]
+        if !simulatedConnection, let ble {
+            let inventory = await ble.inspectBluetooth(scope)
+            guard driver === d else { return }
+            bluetoothDetails = inventory
+            inspectedBluetooth = true
         }
     }
 
@@ -601,25 +733,42 @@ final class AppModel: ObservableObject {
     @Published var recentQuick: [String] = UserDefaults.standard.stringArray(forKey: "recentQuick") ?? [] {
         didSet { UserDefaults.standard.set(recentQuick, forKey: "recentQuick") }
     }
-    /// What "Reprint last" prints.
-    @Published var lastPrinted: (bitmap: Bitmap, lengthMM: Int, requiredTape: TapeKind?)?
+    /// Session prints include simulator jobs. Only physical jobs enter durable history.
+    @Published private var sessionLastPrint: SavedLabel?
+    @Published private var connectingToReprint = false
+    @Published var croppedReprint: QueueItem?
+    var lastPrinted: SavedLabel? { sessionLastPrint ?? history.first?.labels.last }
 
     /// Print one label now, outside the queue: connects first if needed. Returns an error message or nil.
-    func printNow(_ bitmap: Bitmap, lengthMM: Int, requiredTape: TapeKind? = nil) async -> String? {
-        if busy || recheckingTape { return "The printer is busy." }
-        resetBatchFeedback()
-        if driver == nil { await connect() }
-        guard let d = driver else { return message ?? "Not connected." }
-        if let problem = stock.problem(for: requiredTape) { return problem }
+    func printNow(_ bitmap: Bitmap, lengthMM: Int, requiredTape: TapeKind? = nil,
+                  name: String = "Quick Label") async -> String? {
+        guard !busy, !connecting, !servicingPrinter else { return "The printer is busy." }
         busy = true
         defer { busy = false }
+        resetBatchFeedback()
+        if !connected { await connect() }
+        guard connected, let d = driver else { return message ?? "Not connected." }
+        let previousPoll = pollTask
+        previousPoll?.cancel()
+        defer { if driver === d { startPolling() } }
+        await previousPoll?.value
+        guard driver === d else { return "Printer disconnected." }
         let layout = LabelLayout(labelLengthMM: lengthMM, profile: profile)
-        let job = PrintJob(pages: [layout.page(for: bitmap)], copies: 1, density: density, tape: requiredTape ?? tapeKind, labelLengthMM: lengthMM)
+        let job = printJob(for: bitmap, layout: layout, copies: 1, density: density, tape: requiredTape ?? tapeKind)
         do {
             if let e = try await d.handshake().errors.first { return e }
+            try await checkBatchStock(using: d, required: job.tape)
+            let printer = usagePrinter
+            let roll = UsageRoll(kind: job.tape, tag: tape?.uuid)
+            let needsStatus = d.profile == .g15
             try await d.print(job)
-            lastPrinted = (bitmap, lengthMM, requiredTape)
-            if let s = try? await d.status(), driver === d { updateStatus(s) }
+            if needsStatus { try await confirmIdle(using: d) }
+            recordUsage(printer: printer, roll: roll, run: UUID(), completed: 1, lengthMM: lengthMM)
+            let label = SavedLabel(path: "/quick-label", name: name, dots: job.pages[0], lengthMM: lengthMM,
+                                   requiredTape: job.tape, copies: 1, done: true)
+            sessionLastPrint = label
+            record(PrintBatch(labels: [label]), printer: printer)
+            if !needsStatus, let s = try? await d.status(), driver === d { updateStatus(s) }
             return nil
         } catch { return "\(error)" }
     }
@@ -628,7 +777,7 @@ final class AppModel: ObservableObject {
         let t = QuickLabel.template(text, icon: quickIcon)
         let r: RenderResult
         do { r = try Renderer.render(t) } catch { return "\(error)" }
-        let err = await printNow(r.bitmap, lengthMM: t.lengthMM)
+        let err = await printNow(r.bitmap, lengthMM: t.lengthMM, name: text)
         if err == nil {
             recentQuick.removeAll { $0 == text }
             recentQuick.insert(text, at: 0)
@@ -637,9 +786,70 @@ final class AppModel: ObservableObject {
         return err
     }
 
+    /// The menu bar action can connect first. History and printed-row actions use the connected printer.
+    var reprintLastProblem: String? {
+        if connectingToReprint { return "Connecting to the printer." }
+        guard let lastPrinted else { return "Print a label first." }
+        return reprintProblem(for: lastPrinted.requiredTape, canConnect: true)
+    }
+
     func reprintLast() {
-        guard let l = lastPrinted else { return }
-        Task { if let e = await printNow(l.bitmap, lengthMM: l.lengthMM, requiredTape: l.requiredTape) { message = e } }
+        guard let label = lastPrinted, reprintLastProblem == nil else { return }
+        if connected {
+            reprintLabel(label)
+        } else {
+            connectingToReprint = true
+            Task {
+                defer { connectingToReprint = false }
+                await connect()
+                if connected { reprintLabel(label) }
+            }
+        }
+    }
+
+    func reprintProblem(for tape: TapeKind?, canConnect: Bool = false) -> String? {
+        if busy { return "Wait for the current print to finish." }
+        if connecting { return "Connecting to the printer." }
+        if feedingTape { return "Feeding tape." }
+        if recheckingTape { return "Checking the loaded tape." }
+        if !connected { return canConnect ? nil : "Connect a printer to reprint." }
+        return stock.problem(for: tape)
+    }
+
+    /// Legacy queue rows predate the saved print page. Reconstruct those with their original source and edits.
+    func reprintPrintedItem(_ item: QueueItem) {
+        guard item.state == .done else { return }
+        if let page = item.printedPage {
+            var label = SavedLabel(path: item.url.path, name: item.displayName, lengthMM: page.lengthMM, requiredTape: page.tape)
+            label.dots = page.dots
+            reprintLabel(label)
+        } else {
+            reprintLabel(saved(item))
+        }
+    }
+
+    /// Add an isolated row and send only that row through normal tape checks and cut handling.
+    @discardableResult
+    func reprintLabel(_ label: SavedLabel, copies: Int = 1) -> Bool {
+        if let problem = reprintProblem(for: label.requiredTape) {
+            message = problem
+            return false
+        }
+        guard let item = stageHistoryLabel(label, copies: copies, select: false) else { return false }
+        if cropsImportedImage(item) {
+            selection = item.id
+            croppedReprint = item
+            showWorkspace(.queue)
+            return true
+        }
+        startBatch([item], cutMode: cutMode, cutIntervalSeconds: cutIntervalSeconds)
+        return true
+    }
+
+    func confirmCroppedReprint(_ id: QueueItem.ID) {
+        guard let item = queue.first(where: { $0.id == id && $0.state == .ready && !$0.skip }) else { return }
+        if let reason = reprintProblem(for: item.requiredTape) { message = reason; return }
+        startBatch([item], cutMode: cutMode, cutIntervalSeconds: cutIntervalSeconds)
     }
 
     // MARK: Printing
@@ -647,8 +857,10 @@ final class AppModel: ObservableObject {
     // MARK: Saved queue and history
 
     func saved(_ i: QueueItem) -> SavedLabel {
-        SavedLabel(path: i.url.path, name: i.displayName, dots: i.designed ? i.image : nil, lengthMM: i.lengthMM,
-                   requiredTape: i.requiredTape, edits: i.edits, copies: i.copies, skip: i.skip, done: i.state == .done)
+        var label = SavedLabel(path: i.url.path, name: i.displayName, dots: i.designed ? i.image : nil, lengthMM: i.lengthMM,
+                               requiredTape: i.requiredTape, edits: i.edits, copies: i.copies, skip: i.skip, done: i.state == .done)
+        if label.done { label.printedPage = i.printedPage }
+        return label
     }
 
     private func saveQueue() {
@@ -658,19 +870,24 @@ final class AppModel: ObservableObject {
     /// Saved artwork keeps its approved dots. Older file-backed labels reload the
     /// original at the current threshold, then apply the saved edits.
     @discardableResult
-    func restore(_ labels: [SavedLabel], asDone: Bool) -> [QueueItem] {
+    func restore(_ labels: [SavedLabel], asDone: Bool, selectIfEmpty: Bool = true) -> [QueueItem] {
         let items: [QueueItem] = labels.compactMap { label in
             let url = URL(fileURLWithPath: label.path)
             let state: QueueItem.State = asDone && label.done ? .done : .ready
             if let bitmap = label.dots?.bitmap {
                 return QueueItem(url: url, image: bitmap, warnings: [], state: state, designed: true,
                                  lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name)
+                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage)
             }
-            guard let loaded = try? ImageLoader.load(url, threshold: UInt8(clamping: threshold)) else { return nil }
+            guard let loaded = try? ImageLoader.load(url, threshold: UInt8(clamping: threshold)) else {
+                guard state == .done, let page = label.printedPage, let bitmap = page.dots.bitmap else { return nil }
+                return QueueItem(url: url, image: bitmap, warnings: [], state: state, designed: true,
+                                 lengthMM: page.lengthMM, requiredTape: page.tape, copies: label.copies,
+                                 skip: label.skip, batchName: label.name, printedPage: page)
+            }
             var item = QueueItem(url: url, image: loaded.bitmap, warnings: loaded.warnings, state: state,
                                  lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name)
+                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage)
             if !label.edits.isIdentity {
                 item.original = loaded.bitmap
                 item.edits = label.edits
@@ -685,7 +902,7 @@ final class AppModel: ObservableObject {
         }
         guard !items.isEmpty else { return [] }
         queue.append(contentsOf: items)
-        if selection == nil {
+        if selectIfEmpty && selection == nil {
             selection = queue.first { $0.state != .done && !$0.skip }?.id ?? queue.first { $0.state != .done }?.id
         }
         return items
@@ -705,13 +922,17 @@ final class AppModel: ObservableObject {
     /// Stage one individual label with an explicit copy count, independent of
     /// the default quantity and how many were printed in the original batch.
     func queueHistoryLabel(_ saved: SavedLabel, copies: Int) -> Bool {
-        guard !busy, (1...99).contains(copies) else { return false }
+        stageHistoryLabel(saved, copies: copies, select: true) != nil
+    }
+
+    private func stageHistoryLabel(_ saved: SavedLabel, copies: Int, select: Bool) -> QueueItem? {
+        guard !busy, (1...99).contains(copies) else { return nil }
         var label = saved
         label.copies = copies
         label.skip = false
-        guard let item = restore([label], asDone: false).first else { return false }
-        selection = item.id
-        return true
+        guard let item = restore([label], asDone: false, selectIfEmpty: select).first else { return nil }
+        if select { selection = item.id }
+        return item
     }
 
     func clearHistory() {
@@ -766,7 +987,7 @@ final class AppModel: ObservableObject {
     }
 
     func printImageBatch(_ urls: [URL], cutMode: CutMode = .timed, cutIntervalSeconds: Int? = nil) {
-        guard connected, !busy, !recheckingTape else { return }
+        guard connected, !busy, !servicingPrinter else { return }
         resetBatchFeedback()
         do {
             var files: [URL] = []
@@ -797,14 +1018,16 @@ final class AppModel: ObservableObject {
     }
 
     private func startBatch(_ items: [QueueItem], cutMode: CutMode, cutIntervalSeconds: Int) {
-        guard let d = driver, connected, !busy, !recheckingTape, !items.isEmpty else { return }
+        guard let d = driver, connected, !busy, !servicingPrinter, !items.isEmpty else { return }
         resetBatchFeedback()
         let rows = items.map { (id: $0.id, estimatedCopies: copies(for: $0)) }
         progress = (0, rows.reduce(0) { $0 + $1.estimatedCopies })
         let waitsForCut = cutMode != .continuous
+        let printer = usagePrinter
+        let checksEachCopy = waitsForCut || d.profile == .eSeries
         func finish(_ result: BatchOutcome.Result) {
             let outcome = BatchOutcome(result: result, finished: progress.done, total: progress.total,
-                                       checkedEachCopy: waitsForCut, simulated: simulate || forceSimulator)
+                                       checkedEachCopy: checksEachCopy, simulated: d.channel.transport is SimulatedPrinter)
             batchOutcome = outcome
             if let reason = outcome.reason { message = reason }
         }
@@ -840,7 +1063,10 @@ final class AppModel: ObservableObject {
                 let totalCopies = copies(for: item)
                 progress.total += totalCopies - row.estimatedCopies
                 let layout = layout(for: item)
-                let perJob = waitsForCut ? 1 : totalCopies
+                // E-series already starts and finishes a separate job per copy. Checkpoint
+                // each one so an interruption cannot erase the earlier completions.
+                let perJob = checksEachCopy ? 1 : totalCopies
+                let run = UUID()
                 var printed = 0
                 while printed < totalCopies {
                     guard !Task.isCancelled, !pauseRequested, driver === d else { break batchLoop }
@@ -851,40 +1077,42 @@ final class AppModel: ObservableObject {
                     }
                     let previousStarts = printStarts.withLock { $0 }
                     do {
-                        try await checkBatchStock(using: d, required: item.requiredTape ?? tape)
+                        if waitsForCut || printed == 0 {
+                            try await checkBatchStock(using: d, required: item.requiredTape ?? tape)
+                        }
                         guard driver === d, !Task.isCancelled, !pauseRequested else { break batchLoop }
                         set(item.id, .printing)
                         let length = layout.labelLengthMM
-                        let job = PrintJob(pages: [layout.page(for: item.image)], copies: perJob, density: density,
-                                           tape: item.requiredTape ?? tape, labelLengthMM: length)
+                        let job = printJob(for: item.image, layout: layout, copies: perJob, density: density,
+                                           tape: item.requiredTape ?? tape)
                         let start = Date()
+                        let roll = UsageRoll(kind: job.tape, tag: self.tape?.uuid)
+                        let needsStatus = waitsForCut || d.profile == .g15
                         try await d.print(job)
-                        if waitsForCut {
-                            let status = try await d.status()
-                            guard driver === d else { throw E11Error.cancelled }
-                            if let error = status.errors.first { throw E11Error.device(error) }
-                            guard !status.printing, !status.busy, !status.bufferFull else {
-                                throw E11Error.device("The printer still reports a job in progress.")
-                            }
-                        }
-                        if !simulate && !forceSimulator, let speed = QueuePlan.updatedSpeed(
+                        if needsStatus { try await confirmIdle(using: d) }
+                        recordUsage(printer: printer, roll: roll, run: run, completed: printed + perJob, lengthMM: length)
+                        if printer != nil, let speed = QueuePlan.updatedSpeed(
                             old: mmPerSecond > 0 ? mmPerSecond : nil, mm: length * perJob, seconds: Date().timeIntervalSince(start)) {
                             mmPerSecond = speed
                         }
                         printed += perJob
                         progress = (progress.done + perJob, progress.total)
-                        lastPrinted = (item.image, length, item.requiredTape)
+                        if printed == perJob {
+                            batch.labels.append(item.historyLabel(page: job.pages[0], lengthMM: length, tape: job.tape))
+                        }
+                        let printedLabel = batch.labels[batch.labels.count - 1]
+                        sessionLastPrint = printedLabel
                         update(item.id) {
                             $0.state = printed == totalCopies ? .done : .ready
                             $0.copies = printed == totalCopies ? item.copies : totalCopies - printed
-                        }
-                        if printed == perJob {
-                            batch.labels.append(item.historyLabel(page: job.pages[0], lengthMM: length, tape: job.tape))
+                            if printed == totalCopies, let dots = printedLabel.dots {
+                                $0.printedPage = PrintedPage(dots: dots, lengthMM: length, tape: job.tape)
+                            }
                         }
                         let i = batch.labels.count - 1
                         batch.labels[i].copies = printed
                         batch.labels[i].done = true
-                        if waitsForCut { record(batch) }
+                        if checksEachCopy { record(batch, printer: printer) }
                     } catch {
                         let reason = driver === d ? String(describing: error) : "Printer disconnected."
                         set(item.id, .failed(reason))
@@ -897,7 +1125,7 @@ final class AppModel: ObservableObject {
                     }
                 }
             }
-            if !waitsForCut { record(batch) }
+            if !checksEachCopy { record(batch, printer: printer) }
             if batchOutcome == nil {
                 if progress.done == progress.total {
                     finish(.completed)
@@ -931,8 +1159,18 @@ final class AppModel: ObservableObject {
         if let problem = stock.problem(for: required) { throw E11Error.device(problem) }
     }
 
-    private func record(_ batch: PrintBatch) {
-        guard persist, !simulate, !forceSimulator, !batch.labels.isEmpty else { return }
+    private func confirmIdle(using d: E11Driver) async throws {
+        let status = try await d.status()
+        guard driver === d else { throw E11Error.cancelled }
+        updateStatus(status)
+        if let error = status.errors.first { throw E11Error.device(error) }
+        guard !status.printing, !status.busy, !status.bufferFull else {
+            throw E11Error.device("The printer still reports a job in progress.")
+        }
+    }
+
+    private func record(_ batch: PrintBatch, printer: UUID?) {
+        guard persist, printer != nil, !batch.labels.isEmpty else { return }
         do { history = try store.record(batch) }
         catch { message = "Could not save print history. \(error)" }
     }
@@ -1021,8 +1259,22 @@ final class AppModel: ObservableObject {
     }
 
     func feed() {
-        guard !busy, !recheckingTape else { return }
-        Task { do { try await driver?.feed() } catch { message = "\(error)" } }
+        guard let d = driver, connected, !busy, !servicingPrinter else { return }
+        feedingTape = true
+        let previousPoll = pollTask
+        previousPoll?.cancel()
+        Task {
+            defer {
+                if driver === d {
+                    feedingTape = false
+                    startPolling()
+                }
+            }
+            await previousPoll?.value
+            guard driver === d else { return }
+            do { try await d.feed() }
+            catch { if driver === d { message = "\(error)" } }
+        }
     }
 
     private func set(_ id: QueueItem.ID, _ s: QueueItem.State) {

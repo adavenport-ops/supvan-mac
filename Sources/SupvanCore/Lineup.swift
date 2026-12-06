@@ -60,8 +60,9 @@ public enum Family: String, CaseIterable, Codable, Sendable {
 
     public var transports: [String] {
         switch self {
-        case .e11, .e12, .t15, .e16: return ["BLE"]
-        case .t5080: return ["USB HID", "BLE"]
+        case .e11, .e12, .e16: return ["BLE"]
+        case .t15: return ["BLE", "Bluetooth Classic (SPP)"]
+        case .t5080: return ["USB HID", "BLE", "Bluetooth Classic (SPP)"]
         default: return ["USB HID"]
         }
     }

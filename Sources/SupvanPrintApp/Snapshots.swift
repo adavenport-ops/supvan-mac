@@ -23,7 +23,14 @@ enum Snapshots {
         }
         if m.queue.count > 2 {
             m.queue[1].copies = 3
+            let item = m.queue[2]
+            let layout = m.layout(for: item)
+            let printed = item.historyLabel(page: layout.page(for: item.image), lengthMM: layout.labelLengthMM, tape: m.tapeKind)
             m.queue[2].state = .done
+            if let dots = printed.dots {
+                m.queue[2].printedPage = PrintedPage(dots: dots, lengthMM: layout.labelLengthMM, tape: m.tapeKind)
+            }
+            m.history = [PrintBatch(labels: [printed])]
             m.selection = m.queue[1].id
         }
         m.quickText = "Spare cables"
@@ -38,7 +45,8 @@ enum Snapshots {
         }
         await shot("main", CGSize(width: 1200, height: 720)) { ContentView() }
         await shot("main-compact", CGSize(width: 900, height: 560)) { ContentView() }
-        m.history = [PrintBatch(labels: m.queue.map(m.saved))]
+        m.workspacePage = .printer
+        await shot("printer", CGSize(width: 900, height: 650)) { ContentView() }
         m.workspacePage = .history
         await shot("history", CGSize(width: 900, height: 560)) { ContentView() }
         m.designer.openTemplate("wifi-qr")

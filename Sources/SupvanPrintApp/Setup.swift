@@ -107,7 +107,7 @@ struct SetupView: View {
         printing = true
         printError = nil
         Task {
-            printError = await m.printNow(TestPattern.borderAndGrid(lengthMM: 50), lengthMM: 50)
+            printError = await m.printNow(TestPattern.borderAndGrid(lengthMM: 50), lengthMM: 50, name: "Calibration strip")
             printing = false
             if printError == nil { printedOnce = true }
         }

@@ -6,6 +6,9 @@ Versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+
+- Reprint the last label or an individual saved print directly from Queue or History.
+- Inspect printer and Bluetooth values, set a starting roll balance and track confirmed prints in the Printer workspace.
 - Queue, Designer and History share one Mac window. Switch between them while keeping the current design, and open Describe a Label from any page.
 - Editable storage, cable and inventory QR examples help start a label description.
 - Batch results show how many labels finished and which label to inspect after an interruption.

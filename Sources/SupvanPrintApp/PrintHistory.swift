@@ -146,7 +146,15 @@ struct PrintHistoryView: View {
     }
 
     private func repeatControls(_ label: SavedLabel) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let reason = model.reprintProblem(for: label.requiredTape)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                if let dots = label.dots?.bitmap {
+                    DotsImage(bitmap: dots, pointsPerDot: min(1, 128 / CGFloat(dots.width), 36 / CGFloat(dots.height)))
+                        .accessibilityHidden(true)
+                }
+                Text(label.name).font(.headline).lineLimit(1).truncationMode(.middle)
+            }
             if let feedback {
                 Text(feedback).font(.callout)
             }
@@ -165,10 +173,22 @@ struct PrintHistoryView: View {
                     feedback = result
                     AccessibilityNotification.Announcement(result).post()
                 }
-                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
+                Button(browser.copies == 1 ? "Reprint 1 Copy" : "Reprint \(browser.copies) Copies") {
+                    if model.reprintLabel(label, copies: browser.copies) {
+                        feedback = nil
+                    } else {
+                        feedback = model.message
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Reprint \(browser.copies) of \(label.name)")
+                .disabled(reason != nil)
             }
             .disabled(model.busy)
+            if let reason {
+                Text(reason).font(.caption).foregroundStyle(.secondary)
+            }
         }
         .padding(12)
     }

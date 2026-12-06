@@ -30,6 +30,8 @@ The vendor phone app resizes and dithers every image, so clean black-and-white
 artwork prints grainy, and it prints one label at a time. The vendor Mac app
 does not connect to the E11 at all. That is why this exists.
 
+The **Printer** workspace shows Bluetooth values, print totals and an estimate for the loaded roll. Use **Reprint Last** in Queue for another copy of the last label. [Printer and stock guide](docs/PRINTER-CAPABILITIES.md)
+
 ## Printer support matrix
 
 | Models | Link | Status | Reference | Offline tests |

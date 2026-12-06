@@ -106,6 +106,7 @@ struct ContentView: View {
             case .queue: QueueWorkspace()
             case .designer: DesignerView(m: m.designer)
             case .history: PrintHistoryView(browser: $historyBrowser)
+            case .printer: PrinterWorkspace()
             }
             if m.workspacePage != .queue {
                 if m.busy {
@@ -120,6 +121,15 @@ struct ContentView: View {
         .background { WorkspaceEditedIndicator(designer: m.designer) }
         .onAppear { if !setupDone { openWindow(id: "setup") } }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
+        .alert(item: $m.croppedReprint) { item in
+            let copies = m.copies(for: item)
+            return Alert(title: Text("Reprint cropped artwork?"),
+                         message: Text("“\(item.displayName)” extends beyond the printable area at \(m.layout(for: item).labelLengthMM) mm."),
+                         primaryButton: .default(Text(copies == 1 ? "Reprint 1 Copy" : "Reprint \(copies) Copies")) {
+                             m.confirmCroppedReprint(item.id)
+                         },
+                         secondaryButton: .cancel(Text("Review in Queue")))
+        }
     }
 }
 
@@ -246,12 +256,42 @@ struct QueueList: View {
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
                 }
             }
+            Divider()
+            HStack {
+                Button { m.reprintLast() } label: {
+                    Label("Reprint Last", systemImage: "printer")
+                }
+                .disabled(m.reprintLastProblem != nil)
+                .help(m.reprintLastProblem ?? "Print one more copy of the last label")
+                if let last = m.lastPrinted {
+                    Text(last.name)
+                        .lineLimit(1).truncationMode(.middle)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .help(last.name)
+                }
+            }
+            .padding(12)
             if !m.showingPrinted && !m.pending.isEmpty {
                 Divider()
                 let e = m.estimate
-                Text("\(e.labels) label\(e.labels == 1 ? "" : "s") · \(e.tapeMM) mm\(e.seconds.map { " · about \(QueuePlan.duration($0))" } ?? "")")
-                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                    .padding(12)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(e.labels) label\(e.labels == 1 ? "" : "s") · \(e.tapeMM) mm\(e.seconds.map { " · about \(QueuePlan.duration($0))" } ?? "")")
+                        .foregroundStyle(.secondary)
+                    if !m.busy, m.queueStockProblem == nil, m.usageError == nil,
+                       let printer = m.usagePrinter, let roll = m.usageRoll,
+                       let remaining = m.printUsage.remaining(for: roll, printer: printer) {
+                        let needed = roll.kind == .continuous ? e.tapeMM : e.labels
+                        if needed > remaining {
+                            Button { m.workspacePage = .printer } label: {
+                                Label("Estimated roll shortage · \(needed - remaining) \(roll.kind == .continuous ? "mm" : "labels")", systemImage: "exclamationmark.triangle")
+                            }
+                            .buttonStyle(.link)
+                            .help("Open Printer to check the remaining stock")
+                        }
+                    }
+                }
+                .font(.caption).monospacedDigit()
+                .padding(12)
             }
         }
         .alert("Clear the print queue?", isPresented: $confirmClear) {
@@ -271,12 +311,15 @@ struct QueueRow: View {
     let item: QueueItem
 
     var body: some View {
+        let receipt = item.state == .done ? item.printedPage : nil
+        let length = receipt?.lengthMM ?? m.layout(for: item).labelLengthMM
+        let tape = receipt?.tape ?? item.requiredTape
         HStack {
             VStack(alignment: .leading) {
                 Text(item.displayName).lineLimit(1).strikethrough(item.skip)
-                Text("\(m.layout(for: item).labelLengthMM) mm · \(item.image.width) × \(item.image.height) dots")
+                Text("\(length) mm · \(receipt?.dots.width ?? item.image.width) × \(receipt?.dots.height ?? item.image.height) dots")
                     .font(.caption).foregroundStyle(.secondary)
-                if let required = item.requiredTape {
+                if let required = tape {
                     let blocked = m.connected && !item.skip && item.state != .done && m.stock.problem(for: required) != nil
                     Text("Requires \(TapePreflight.name(of: required)) tape")
                         .font(.caption)
@@ -298,13 +341,21 @@ struct QueueRow: View {
             switch item.state {
             case .ready: if !(item.warnings + m.layout(for: item).warnings(for: item.image)).isEmpty { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
             case .printing: ProgressView().controlSize(.small)
-            case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            case .done:
+                let reason = m.reprintProblem(for: tape)
+                Button { m.reprintPrintedItem(item) } label: {
+                    Label("Reprint", systemImage: "printer")
+                }
+                .controlSize(.small).buttonStyle(.borderless)
+                .accessibilityLabel("Reprint one copy of \(item.displayName)")
+                .help(reason ?? "Reprint one copy of \(item.displayName)")
+                .disabled(reason != nil)
             case .failed(let e): Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).help(e)
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(item.displayName), \(m.layout(for: item).labelLengthMM) millimetres, \(m.copies(for: item)) \(m.copies(for: item) == 1 ? "copy" : "copies")\(item.skip ? ", skipped" : "")")
-        .accessibilityValue([stateText, item.requiredTape.map { "Requires \(TapePreflight.name(of: $0)) tape" }]
+        .accessibilityLabel("\(item.displayName), \(length) millimetres, \(m.copies(for: item)) \(m.copies(for: item) == 1 ? "copy" : "copies")\(item.skip ? ", skipped" : "")")
+        .accessibilityValue([stateText, tape.map { "Requires \(TapePreflight.name(of: $0)) tape" }]
             .compactMap { $0 }.joined(separator: ", "))
     }
 
@@ -326,10 +377,8 @@ struct PrinterBar: View {
                 Circle().fill(m.connected ? .green : .secondary).frame(width: 10, height: 10)
                 if m.connected {
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(m.printerName ?? "E11").fontWeight(.semibold)
-                            if let model = m.model { Text(model).foregroundStyle(.secondary) }
-                        }.lineLimit(1)
+                        Text(printerTitle).fontWeight(.semibold).lineLimit(1)
+                            .help(m.printerName ?? printerTitle)
                         tapeDescription.font(.caption)
                     }
                     Spacer(minLength: 4)
@@ -340,10 +389,10 @@ struct PrinterBar: View {
                     }
                     Menu("Printer Actions") {
                         Button("Recheck Tape") { Task { await m.recheckTape() } }
-                            .disabled(m.busy || m.recheckingTape)
-                        Button("Feed Tape") { m.feed() }.disabled(m.busy || m.recheckingTape)
+                            .disabled(m.busy || m.servicingPrinter)
+                        Button("Feed Tape") { m.feed() }.disabled(m.busy || m.servicingPrinter)
                         Divider()
-                        Button("Disconnect") { m.disconnect() }.disabled(m.recheckingTape)
+                        Button("Disconnect") { m.disconnect() }.disabled(m.servicingPrinter)
                     }.fixedSize()
                 } else {
                     Text("Printer disconnected").fontWeight(.semibold)
@@ -365,7 +414,7 @@ struct PrinterBar: View {
                 if let msg = m.message, msg != m.batchOutcome?.reason { Text(msg).foregroundStyle(.secondary) }
             }
             .font(.caption)
-            if m.connected, !m.busy, !m.recheckingTape, let problem = m.queueStockProblem {
+            if m.connected, !m.busy, !m.servicingPrinter, let problem = m.queueStockProblem {
                 Label {
                     Text(problem).fixedSize(horizontal: false, vertical: true)
                 } icon: {
@@ -377,13 +426,25 @@ struct PrinterBar: View {
         .padding(10)
     }
 
+    private var printerTitle: String {
+        if m.simulatedConnection { return "Simulated printer" }
+        if let identified = Lineup.identify(bluetoothName: m.printerName) { return "Supvan \(identified.model)" }
+        return m.printerName ?? m.model ?? "Printer"
+    }
+
     @ViewBuilder private var tapeDescription: some View {
-        if m.recheckingTape {
+        if m.feedingTape {
+            Text("Feeding tape…").foregroundStyle(.secondary)
+        } else if m.recheckingTape {
             Text("Rechecking tape…").foregroundStyle(.secondary)
         } else if m.tapeNeedsRecheck {
             Label("Tape recheck needed", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
         } else if let t = m.tape {
-            Text("Detected \(TapePreflight.name(of: t.kind)) · \(t.widthMM) × \(t.lengthMM) mm").foregroundStyle(.secondary)
+            if t.kind == .continuous {
+                Text("\(t.widthMM) mm continuous tape").foregroundStyle(.secondary)
+            } else {
+                Text("\(t.widthMM) × \(t.lengthMM) mm die-cut labels").foregroundStyle(.secondary)
+            }
         } else {
             Text("Selected \(TapePreflight.name(of: m.tapeKind)) (unverified)").foregroundStyle(.secondary)
                 .help("The printer did not identify the roll.")
@@ -399,9 +460,11 @@ struct PreviewPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let item = m.queue.first(where: { $0.id == m.selection }) {
-                let layout = m.layout(for: item)
-                let page = layout.page(for: item.image)
-                let printed = try? layout.printedDots(for: item.image)
+                let receipt = item.state == .done ? item.printedPage : nil
+                let image = receipt?.dots.bitmap ?? item.image
+                let layout = LabelLayout(labelLengthMM: receipt?.lengthMM ?? m.layout(for: item).labelLengthMM, profile: m.profile)
+                let page = layout.page(for: image)
+                let printed = try? layout.printedDots(for: image)
                 HStack(spacing: 12) {
                     Text(item.displayName)
                         .font(.title3.weight(.semibold))
@@ -420,7 +483,7 @@ struct PreviewPane: View {
                 GeometryReader { viewport in
                     ScrollView([.horizontal, .vertical]) {
                         LabelPaper(page: page, printed: printed, zoom: m.zoom,
-                                   dieCut: (item.requiredTape ?? m.tapeKind) == .dieCut, hover: $hover)
+                                   dieCut: (receipt?.tape ?? item.requiredTape ?? m.tapeKind) == .dieCut, hover: $hover)
                             .accessibilityElement()
                             .accessibilityLabel("Label preview, \(layout.labelLengthMM) millimetres")
                             .accessibilityValue(item.displayName)
@@ -452,7 +515,7 @@ struct PreviewPane: View {
                         }.disabled(m.busy)
                     }
                 }
-                ForEach(item.warnings + layout.warnings(for: item.image), id: \.self) { warning in
+                ForEach((receipt == nil ? item.warnings : []) + layout.warnings(for: image), id: \.self) { warning in
                     Label {
                         Text(warning)
                     } icon: {
@@ -619,7 +682,9 @@ struct SettingsBar: View {
                     Button { showSettings.toggle() } label: {
                         Label("Print Settings", systemImage: "slider.horizontal.3")
                     }
-                    .popover(isPresented: $showSettings) { settings }
+                    .popover(isPresented: $showSettings) {
+                        PrintSettingsForm().padding(16).frame(width: 310)
+                    }
                     Divider().frame(height: 16)
                     CutModeControls(mode: Binding(get: { m.cutMode }, set: { m.cutMode = $0 }),
                                     interval: Binding(get: { m.cutIntervalSeconds }, set: { m.cutIntervalSeconds = $0 }))
@@ -665,7 +730,7 @@ struct SettingsBar: View {
                     }
                         .keyboardShortcut("p")
                         .buttonStyle(.borderedProminent)
-                        .disabled(!m.connected || m.recheckingTape || m.pending.isEmpty || m.queueStockProblem != nil)
+                        .disabled(!m.connected || m.servicingPrinter || m.pending.isEmpty || m.queueStockProblem != nil)
                 }
             }
         }
@@ -680,7 +745,12 @@ struct SettingsBar: View {
         }
     }
 
-    private var settings: some View {
+}
+
+struct PrintSettingsForm: View {
+    @EnvironmentObject var m: AppModel
+
+    var body: some View {
         Form {
             Picker("Selected tape", selection: Binding(get: { m.tapeKind }, set: { m.tapeKind = $0 })) {
                 Text("15 mm continuous").tag(TapeKind.continuous)
@@ -694,8 +764,7 @@ struct SettingsBar: View {
             Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }
         }
         .monospacedDigit()
-        .padding(16).frame(width: 310)
-        .disabled(m.busy)
+        .disabled(m.busy || m.servicingPrinter)
     }
 }
 
