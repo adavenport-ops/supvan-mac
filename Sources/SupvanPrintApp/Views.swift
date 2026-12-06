@@ -30,6 +30,7 @@ struct ContentView: View {
     @EnvironmentObject var m: AppModel
     @State private var showDebug = false
     @State private var dropping = false
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         NavigationSplitView {
@@ -58,6 +59,7 @@ struct ContentView: View {
             ToolbarItemGroup {
                 Button { m.openPanel() } label: { Label("Add images", systemImage: "plus") }
                 Button { m.addTestPattern() } label: { Label("Test pattern", systemImage: "squareshape.split.3x3") }
+                Button { openWindow(id: "designer") } label: { Label("Designer", systemImage: "pencil.and.ruler") }
                 Toggle(isOn: $showDebug) { Label("Debug", systemImage: "ladybug") }
             }
         }

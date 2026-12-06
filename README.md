@@ -169,7 +169,7 @@ e11print --template asset-tag-qr --data assets.xlsx --sheet Laptops
 e11print icons guitar                                # 2,506 icons and 3,263 brand marks, searchable
 ```
 
-See [docs/TEMPLATES.md](docs/TEMPLATES.md) (with a gallery) and [docs/ICONS.md](docs/ICONS.md).
+See [docs/TEMPLATES.md](docs/TEMPLATES.md) (with a gallery) and [docs/ICONS.md](docs/ICONS.md). The app has a drag-and-drop designer for the same templates: [docs/DESIGNER.md](docs/DESIGNER.md).
 
 ## MCP server (experimental)
 

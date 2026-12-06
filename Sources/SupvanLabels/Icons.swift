@@ -74,7 +74,7 @@ public enum Icons {
     /// Every bundled set, in lookup order: a bare name resolves to the first set that has it.
     public static let sets: [IconSet] = {
         ["lucide", "brands"].compactMap { id in
-            guard let url = Bundle.module.url(forResource: id, withExtension: "sif.z", subdirectory: "Resources/Icons"),
+            guard let url = LabelResources.url(id, "sif.z", in: "Resources/Icons"),
                   let data = try? Data(contentsOf: url) else { return nil }
             return try? IconSet(id: id, deflated: Array(data))
         }

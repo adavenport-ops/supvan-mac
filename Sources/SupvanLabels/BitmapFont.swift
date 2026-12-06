@@ -82,7 +82,7 @@ public final class BitmapFont: Sendable {
     public static func named(_ w: FontWeight) -> BitmapFont { w == .bold ? bold : regular }
 
     private static func load(_ w: FontWeight) -> BitmapFont {
-        guard let url = Bundle.module.url(forResource: "label-sans-\(w.rawValue)", withExtension: "svf", subdirectory: "Resources"),
+        guard let url = LabelResources.url("label-sans-\(w.rawValue)", "svf", in: "Resources"),
               let data = try? Data(contentsOf: url), let f = try? BitmapFont(data: data, weight: w) else {
             fatalError("SupvanLabels: font table label-sans-\(w.rawValue).svf missing from the bundle")
         }

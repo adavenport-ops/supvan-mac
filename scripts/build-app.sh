@@ -11,6 +11,10 @@ BIN="$(swift build -c release --show-bin-path)/SupvanPrintApp"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/SupvanPrint"
+# SwiftPM resource bundles (fonts, templates, icons). They go in
+# Contents/Resources, not the bundle root: codesign rejects files at the root,
+# and SupvanLabels looks in Contents/Resources first (LabelResources.swift).
+for b in "$(dirname "$BIN")"/*.bundle; do [ -e "$b" ] && cp -R "$b" "$APP/Contents/Resources/"; done
 cp Resources/App-Info.plist "$APP/Contents/Info.plist"
 # Marketing version comes from the latest v* tag (0.1.0 until the first tag);
 # CFBundleVersion must be numeric (notarisation, LaunchServices), so it is the

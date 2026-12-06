@@ -26,7 +26,7 @@ let package = Package(
                               "-Xlinker", "Resources/CLI-Info.plist"], .when(platforms: [.macOS])),
             ]
         ),
-        .executableTarget(name: "SupvanPrintApp", dependencies: ["SupvanCore", "SupvanMac"]),
+        .executableTarget(name: "SupvanPrintApp", dependencies: ["SupvanCore", "SupvanLabels", "SupvanMac"]),
         // Templates, text, barcodes, CSV: everything above the encoder. Linux-testable.
         .target(name: "SupvanLabels", dependencies: ["SupvanCore"], resources: [.copy("Resources")]),
         // MCP protocol and printer tools, zero dependencies. Builds and tests on Linux (ADR 0002).

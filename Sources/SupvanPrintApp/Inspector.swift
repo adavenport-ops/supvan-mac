@@ -1,0 +1,166 @@
+#if os(macOS)
+import SupvanCore
+import SupvanLabels
+import SwiftUI
+
+/// Right-hand panel: the label, its field values, then the selected element.
+struct Inspector: View {
+    @ObservedObject var m: DesignerModel
+    @Binding var showIcons: Bool
+
+    var body: some View {
+        Form {
+            Section("Label") {
+                TextField("Name", text: Binding(get: { m.template.name }, set: { v in m.editor.setTemplate { $0.name = v } }))
+                Stepper(value: Binding(get: { m.template.lengthMM }, set: { v in m.editor.setTemplate { $0.lengthMM = v } }), in: 5...300) {
+                    Text("Length \(m.template.lengthMM) mm (\(m.template.widthDots) dots)")
+                }
+                Picker("Tape", selection: Binding(get: { m.template.tape ?? "continuous" }, set: { v in m.editor.setTemplate { $0.tape = v } })) {
+                    Text("Continuous").tag("continuous")
+                    Text("Die-cut").tag("die-cut")
+                }
+            }
+            if !m.template.fields.isEmpty {
+                Section("Fields") {
+                    ForEach(m.template.fields, id: \.self) { f in
+                        TextField(f, text: Binding(get: { m.values[f] ?? "" }, set: { m.values[f] = $0.isEmpty ? nil : $0 }),
+                                  prompt: Text(m.template.sample?[f] ?? f))
+                    }
+                    Text("Use {{name}} in any text, barcode, QR or icon name to add a field.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let e = m.editor.selected {
+                Section(e.kindName) { ElementInspector(element: e, apply: { m.editor.update($0) }, showIcons: $showIcons) }
+                Section {
+                    HStack {
+                        Button { m.editor.reorder(up: false) } label: { Image(systemName: "square.2.layers.3d.bottom.filled") }.help("Send backward")
+                        Button { m.editor.reorder(up: true) } label: { Image(systemName: "square.2.layers.3d.top.filled") }.help("Bring forward")
+                        Button { m.editor.duplicateSelection() } label: { Image(systemName: "plus.square.on.square") }.help("Duplicate (Command-D)")
+                        Spacer()
+                        Button(role: .destructive) { m.editor.deleteSelection() } label: { Image(systemName: "trash") }.help("Delete")
+                    }
+                }
+            } else {
+                Section {
+                    Text("Click an element to edit it. Drag to move; arrow keys nudge by a dot, Shift-arrow by a millimetre.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            Section("Layers") {
+                ForEach(Array(m.template.elements.enumerated().reversed()), id: \.offset) { i, e in
+                    Button { m.editor.selection = i } label: {
+                        HStack {
+                            Text(e.kindName)
+                            Text(summary(e)).foregroundStyle(.secondary).lineLimit(1)
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, 1)
+                    .background(m.editor.selection == i ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 4))
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    func summary(_ e: Template.Element) -> String {
+        switch e {
+        case .text(let t): return t.text
+        case .barcode(let b): return b.data
+        case .qr(let q): return q.data
+        case .icon(let i): return i.name
+        case .box(let b): return "\(b.w) x \(b.h)"
+        case .line(let l): return "\(l.x1),\(l.y1) to \(l.x2),\(l.y2)"
+        }
+    }
+}
+
+/// Fields for one element. Each edit is applied (and undoable) immediately.
+struct ElementInspector: View {
+    let element: Template.Element
+    let apply: (Template.Element) -> Void
+    @Binding var showIcons: Bool
+
+    var body: some View {
+        switch element {
+        case .text(let t):
+            let b = Bind(t) { apply(.text($0)) }
+            TextField("Text", text: b[\.text], axis: .vertical).lineLimit(1...4)
+            Grid4(x: b[\.x], y: b[\.y], w: b[\.w], h: b[\.h])
+            Picker("Size", selection: b[\.size]) { ForEach(BitmapFont.bold.sizes, id: \.self) { Text("\($0) px").tag($0) } }
+            Picker("Weight", selection: b[\.weight, default: .bold]) { Text("Bold").tag(FontWeight.bold); Text("Regular").tag(FontWeight.regular) }
+            Picker("Align", selection: b[\.align, default: .left]) {
+                Text("Left").tag(Template.HAlign.left); Text("Centre").tag(Template.HAlign.center); Text("Right").tag(Template.HAlign.right)
+            }.pickerStyle(.segmented)
+            Toggle("Shrink to fit", isOn: b[\.fit, default: false])
+            Toggle("White on black", isOn: b[\.invert, default: false])
+        case .box(let v):
+            let b = Bind(v) { apply(.box($0)) }
+            Grid4(x: b[\.x], y: b[\.y], w: b[\.w], h: b[\.h])
+            Stepper("Line \(v.thickness ?? 2) dots", value: b[\.thickness, default: 2], in: 1...20)
+            Toggle("Filled", isOn: b[\.fill, default: false])
+        case .line(let v):
+            let b = Bind(v) { apply(.line($0)) }
+            LabeledContent("From") { HStack { IntField(b[\.x1]); IntField(b[\.y1]) } }
+            LabeledContent("To") { HStack { IntField(b[\.x2]); IntField(b[\.y2]) } }
+            Stepper("Thickness \(v.thickness ?? 2) dots", value: b[\.thickness, default: 2], in: 1...20)
+        case .barcode(let v):
+            let b = Bind(v) { apply(.barcode($0)) }
+            TextField("Data", text: b[\.data])
+            LabeledContent("Position") { HStack { IntField(b[\.x]); IntField(b[\.y]) } }
+            Stepper("Height \(v.h) dots", value: b[\.h], in: 8...96)
+            Stepper("Module \(v.moduleDots ?? 2) dots", value: b[\.moduleDots, default: 2], in: 1...6)
+            Text("Code 128. Modules under 2 dots may not scan.").font(.caption).foregroundStyle(.secondary)
+        case .qr(let v):
+            let b = Bind(v) { apply(.qr($0)) }
+            TextField("Data", text: b[\.data], axis: .vertical).lineLimit(1...4)
+            LabeledContent("Position") { HStack { IntField(b[\.x]); IntField(b[\.y]) } }
+            Stepper("Size \(v.size) dots", value: b[\.size], in: 21...96)
+            Picker("Error correction", selection: b[\.ecc, default: "M"]) { ForEach(["L", "M", "Q", "H"], id: \.self) { Text($0).tag($0) } }
+                .pickerStyle(.segmented)
+        case .icon(let v):
+            let b = Bind(v) { apply(.icon($0)) }
+            HStack {
+                TextField("Icon", text: b[\.name])
+                Button("Choose…") { showIcons = true }
+            }
+            LabeledContent("Position") { HStack { IntField(b[\.x]); IntField(b[\.y]) } }
+            Picker("Size", selection: b[\.size]) { ForEach([16, 24, 32, 48, 64, 88], id: \.self) { Text("\($0) dots").tag($0) } }
+            Toggle("White on black", isOn: b[\.invert, default: false])
+        }
+    }
+}
+
+/// Bindings into a value-type element that write back through `apply`.
+struct Bind<V> {
+    let value: V
+    let apply: (V) -> Void
+    init(_ value: V, _ apply: @escaping (V) -> Void) { self.value = value; self.apply = apply }
+
+    subscript<T>(_ k: WritableKeyPath<V, T>) -> Binding<T> {
+        Binding(get: { value[keyPath: k] }, set: { var v = value; v[keyPath: k] = $0; apply(v) })
+    }
+
+    subscript<T>(_ k: WritableKeyPath<V, T?>, default d: T) -> Binding<T> {
+        Binding(get: { value[keyPath: k] ?? d }, set: { var v = value; v[keyPath: k] = $0; apply(v) })
+    }
+}
+
+struct IntField: View {
+    let value: Binding<Int>
+    init(_ value: Binding<Int>) { self.value = value }
+    var body: some View {
+        TextField("", value: value, format: .number).frame(width: 56).multilineTextAlignment(.trailing)
+    }
+}
+
+struct Grid4: View {
+    let x: Binding<Int>, y: Binding<Int>, w: Binding<Int>, h: Binding<Int>
+    var body: some View {
+        LabeledContent("Position") { HStack { IntField(x); IntField(y) } }
+        LabeledContent("Size") { HStack { IntField(w); IntField(h) } }
+    }
+}
+#endif

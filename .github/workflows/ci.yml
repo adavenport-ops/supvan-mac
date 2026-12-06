@@ -35,7 +35,14 @@ jobs:
             | .build/release/supvan-mcp --simulate | tee "$RUNNER_TEMP/mcp.out"
           grep -q '"confirm_print"' "$RUNNER_TEMP/mcp.out"
       - name: App bundle
-        run: scripts/build-app.sh
+        run: |
+          scripts/build-app.sh
+          test -d "dist/Supvan Print.app/Contents/Resources/SupvanMac_SupvanLabels.bundle"
+          codesign --verify --strict --verbose=2 "dist/Supvan Print.app"
+          # The packaged app must find its own fonts, templates and icons, not the build directory's.
+          mv .build .build-hidden
+          "dist/Supvan Print.app/Contents/MacOS/SupvanPrint" --self-test
+          mv .build-hidden .build
       - uses: actions/upload-artifact@v7
         with:
           name: supvan-print-app

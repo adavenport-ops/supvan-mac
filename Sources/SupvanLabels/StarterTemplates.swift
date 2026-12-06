@@ -12,7 +12,7 @@ public struct StarterTemplate: Sendable, Equatable {
 public enum StarterTemplates {
     /// Every bundled template, sorted by id.
     public static let all: [StarterTemplate] = {
-        guard let dir = Bundle.module.url(forResource: "Templates", withExtension: nil, subdirectory: "Resources"),
+        guard let dir = LabelResources.url("Templates", nil, in: "Resources"),
               let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return [] }
         return files.filter { $0.pathExtension == "json" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
