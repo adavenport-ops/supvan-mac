@@ -53,7 +53,8 @@ final class QueueStoreTests: XCTestCase {
 
     func testRecordingCompletedCopiesUpdatesTheSameHistoryBatch() throws {
         let store = QueueStore(directory: dir)
-        var batch = PrintBatch(labels: [SavedLabel(path: "/label", name: "label", copies: 1, done: true)])
+        var batch = PrintBatch(date: Date(timeIntervalSince1970: 100),
+                               labels: [SavedLabel(path: "/label", name: "label", copies: 1, done: true)])
         try store.record(batch)
         batch.labels[0].copies = 2
         try store.record(batch)
