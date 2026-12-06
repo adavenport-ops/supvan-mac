@@ -33,6 +33,7 @@ A template is a JSON layout in printer dots, with `{{field}}` placeholders. `Sup
 | `text` | `x y w h text size` plus optional `weight` (`bold` or `regular`, default bold), `align` (`left`, `center` or `right`), `valign` (`top`, `middle` or `bottom`), `fit` (shrink and wrap until the text fits) and `invert` (white text on black) |
 | `box` | `x y w h` plus optional `thickness` (default 2) and `fill` |
 | `line` | `x1 y1 x2 y2` plus optional `thickness` (default 2) |
+| `qr` | `x y size data` plus optional `ecc` (`L`, `M`, `Q` or `H`, default `M`). Modules are whole dots, as large as fit in `size` |
 | `barcode` | `x y h data` plus optional `symbology` (`code128`), `moduleDots` (default 2) and `w` (centre the barcode in this width) |
 
 ## Fonts
