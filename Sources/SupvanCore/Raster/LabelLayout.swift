@@ -29,12 +29,11 @@ public struct LabelLayout: Sendable, Equatable {
         }
         // Warn only when ink actually lands where the head doesn't print, so a
         // full-width template with clean ends prints without noise.
-        let trim = profile == .g15 ? profile.endTrimDots : ESeriesEncoder.marginDots
+        let e = profile.edgeLoss
         let left = (canvasWidth - image.width) / 2
         let top = (headDots - image.height) / 2
-        let lostCol = { (x: Int) in left + x < trim || left + x >= canvasWidth - trim }
-        let rowMargin = (headDots - profile.inkRows) / 2
-        let lostRow = { (y: Int) in top + y < rowMargin || top + y >= headDots - rowMargin }
+        let lostCol = { (x: Int) in left + x < e.left || left + x >= canvasWidth - e.right }
+        let lostRow = { (y: Int) in top + y < e.top || top + y >= headDots - e.bottom }
         var inkInEnds = false, inkInRows = false
         for y in 0..<image.height {
             for x in 0..<image.width where image[x, y] {
@@ -44,10 +43,21 @@ public struct LabelLayout: Sendable, Equatable {
             if inkInEnds && inkInRows { break }
         }
         if inkInEnds {
-            w.append("The first and last \(trim) dot\(trim == 1 ? "" : "s") of the label are not printed (\(profile.rawValue) profile); ink there is lost")
+            if e.left == e.right {
+                w.append("The first and last \(e.left) dot\(e.left == 1 ? "" : "s") of the label are not printed (\(profile.rawValue) profile); ink there is lost")
+            } else {
+                w.append("The first \(e.left) and last \(e.right) dot columns of the label do not print on the E11 (\(profile.rawValue) profile, ADR 0004); ink there is lost")
+            }
         }
         if inkInRows {
-            w.append("\(profile.rawValue) profile prints only the middle \(profile.inkRows) of \(headDots) rows; ink outside them is lost")
+            if e.top == e.bottom {
+                w.append("\(profile.rawValue) profile prints only the middle \(profile.inkRows) of \(headDots) rows; ink outside them is lost")
+            } else {
+                var parts: [String] = []
+                if e.top > 0 { parts.append("top \(e.top)") }
+                if e.bottom > 0 { parts.append("bottom \(e.bottom)") }
+                w.append("The \(parts.joined(separator: " and ")) rows do not print on the E11 (\(profile.rawValue) profile, ADR 0004); ink there is lost")
+            }
         }
         return w
     }

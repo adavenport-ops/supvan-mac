@@ -7,7 +7,7 @@
   "tape": "continuous",
   "sample": { "name": "Dell U2723QE", "asset": "A-0107" },
   "elements": [
-    { "type": "box", "x": 1, "y": 0, "w": 398, "h": 96, "thickness": 2 },
+    { "type": "box", "x": 2, "y": 2, "w": 397, "h": 94, "thickness": 2 },
     { "type": "text", "x": 8, "y": 6, "w": 384, "h": 30, "text": "{{name}}", "size": 24, "align": "center", "fit": true },
     { "type": "line", "x1": 8, "y1": 38, "x2": 391, "y2": 38, "thickness": 2 },
     { "type": "barcode", "x": 8, "y": 44, "w": 384, "h": 32, "data": "{{asset}}", "moduleDots": 2 },
