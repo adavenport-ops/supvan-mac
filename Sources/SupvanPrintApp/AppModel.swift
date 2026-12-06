@@ -45,12 +45,19 @@ final class AppModel: ObservableObject {
     /// Measured print speed, mm of tape per second; 0 until a print has been timed.
     @AppStorage("mmPerSecond") var mmPerSecond = 0.0
     @Published var pauseRequested = false
+    @AppStorage("cutBetweenLabels") var cutBetweenLabels = false
+    struct CutPrompt: Identifiable {
+        let id = UUID()
+        let nextName: String
+    }
+    @Published private(set) var cutPrompt: CutPrompt?
+    @Published private(set) var manualBatchActive = false
+    private var cutConfirmation: CheckedContinuation<Bool, Never>?
 
     @Published var queue: [QueueItem] = [] { didSet { if restored { saveQueue() } } }
     @Published var history: [PrintBatch] = []
     private var restored = false
-    let store = QueueStore(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("SupvanMac", isDirectory: true))
+    let store: QueueStore
     @Published var selection: QueueItem.ID?
     @Published var artworkRequest: ArtworkRequest?
     @Published var found: [DiscoveredPrinter] = []
@@ -67,7 +74,7 @@ final class AppModel: ObservableObject {
     @Published var message: String?
     @Published var logLines: [String] = []
 
-    let log = FrameLogFile()
+    let log: FrameLogFile
     private var ble: BLETransport?
     private var driver: E11Driver?
     private var printTask: Task<Void, Never>?
@@ -108,12 +115,16 @@ final class AppModel: ObservableObject {
     /// Use the simulated printer without touching the remembered Simulator setting.
     var forceSimulator = false
 
-    init(persist: Bool = true) {
+    init(persist: Bool = true, log: FrameLogFile = FrameLogFile(),
+         store: QueueStore = QueueStore(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SupvanMac", isDirectory: true))) {
+        self.store = store
+        self.log = log
         self.persist = persist
         defer { restored = persist }
         if persist {
             history = store.loadHistory()
-            restore(store.loadQueue(), asDone: false)
+            restore(store.loadQueue(), asDone: true)
         }
         log.onLine = { [weak self] line in
             Task { @MainActor in
@@ -337,6 +348,7 @@ final class AppModel: ObservableObject {
     }
 
     private func didDisconnect() {
+        if manualBatchActive { pause() }
         connected = false
         driver = nil
         status = nil
@@ -539,54 +551,173 @@ final class AppModel: ObservableObject {
     }
 
     func printAll() {
-        guard let d = driver, !busy, !recheckingTape else { return }
-        let items = pending
-        guard !items.isEmpty, stockProblem(for: items) == nil else { return }
-        busy = true
-        pauseRequested = false
-        progress = (0, items.reduce(0) { $0 + copies(for: $1) })
-        let density = self.density, tape = self.tapeKind
-        printTask = Task { [weak self] in
-            guard let self else { return }
-            var done = 0
-            for item in items {
-                if Task.isCancelled || self.pauseRequested { break }
-                guard let cur = self.queue.first(where: { $0.id == item.id }), !cur.skip else { continue }
-                self.set(item.id, .printing)
-                let layout = self.layout(for: cur)
-                let n = self.copies(for: cur)
-                let job = PrintJob(pages: [layout.page(for: cur.image)], copies: n, density: density,
-                                   tape: cur.requiredTape ?? tape, labelLengthMM: layout.labelLengthMM)
-                let start = Date()
-                do {
-                    try await d.print(job)
-                    let speed = QueuePlan.updatedSpeed(old: self.mmPerSecond > 0 ? self.mmPerSecond : nil,
-                                                       mm: layout.labelLengthMM * n, seconds: Date().timeIntervalSince(start))
-                    if let speed, !self.simulate { self.mmPerSecond = speed }
-                    done += n
-                    self.progress = (done, self.progress.total)
-                    self.set(item.id, .done)
-                    self.lastPrinted = (cur.image, layout.labelLengthMM, cur.requiredTape)
-                } catch {
-                    self.set(item.id, .failed("\(error)"))
-                    self.message = "\(cur.displayName): \(error)"
-                    break
+        startBatch(pending, manualCuts: cutBetweenLabels)
+    }
+
+    /// Start with just these native-size images, leaving other pending rows out.
+    func openManualCutBatch() {
+        let panel = NSOpenPanel()
+        panel.title = "Print Images with Manual Cuts"
+        panel.message = "Choose printer-ready images. Each file prints once at its native size."
+        panel.prompt = "Print First Label"
+        panel.allowedContentTypes = [.png, .bmp, .gif, .tiff]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        if !lastFolder.isEmpty { panel.directoryURL = URL(fileURLWithPath: lastFolder) }
+        if panel.runModal() == .OK { printImageBatch(panel.urls) }
+    }
+
+    func printImageBatch(_ urls: [URL]) {
+        guard connected, !busy, !recheckingTape else { return }
+        do {
+            var files: [URL] = []
+            for url in urls {
+                if try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+                    files += try ImageLoader.files(in: url)
+                } else { files.append(url) }
+            }
+            var seen = Set<URL>()
+            let items = try files.filter { seen.insert($0.standardizedFileURL).inserted }.map { file in
+                let loaded = try ImageLoader.load(file, threshold: UInt8(clamping: threshold),
+                                                  maximumSize: (Template.maximumLengthMM * dotsPerMM, headDots))
+                let length = LabelLayout.lengthMM(forWidth: loaded.bitmap.width)
+                let layout = LabelLayout(labelLengthMM: length, profile: profile)
+                if let warning = layout.warnings(for: loaded.bitmap).first {
+                    throw LabelError.template("\(file.lastPathComponent): \(warning). Adjust the artwork in Prepare Artwork.")
                 }
+                return QueueItem(url: file, image: loaded.bitmap, warnings: loaded.warnings, designed: true,
+                                 lengthMM: length, copies: 1)
             }
-            let printed = items.filter { i in self.queue.first { $0.id == i.id }?.state == .done }
-            if !printed.isEmpty, !self.simulate {
-                let batch = PrintBatch(labels: printed.compactMap { i in self.queue.first { $0.id == i.id } }.map(self.saved))
-                if let h = try? self.store.record(batch) { self.history = h }
-            }
-            if self.pauseRequested { self.message = "Paused. Print continues with what is left." }
-            self.pauseRequested = false
-            if let s = try? await d.status(), self.driver === d { self.updateStatus(s) }
-            self.busy = false
+            guard !items.isEmpty else { message = "No label images in the selected folder."; return }
+            queue.append(contentsOf: items)
+            selection = items.first?.id
+            startBatch(items, manualCuts: true)
+        } catch {
+            message = "Could not start the image batch. \(error)"
         }
     }
 
-    /// Stop after the label that is printing now; the rest stay queued.
-    func pause() { pauseRequested = true }
+    private func startBatch(_ items: [QueueItem], manualCuts: Bool) {
+        guard let d = driver, connected, !busy, !recheckingTape, !items.isEmpty else { return }
+        if let problem = stockProblem(for: items) { message = problem; return }
+        busy = true
+        pauseRequested = false
+        manualBatchActive = manualCuts
+        message = nil
+        let rows = items.map { (id: $0.id, estimatedCopies: copies(for: $0)) }
+        progress = (0, rows.reduce(0) { $0 + $1.estimatedCopies })
+        let density = self.density, tape = self.tapeKind
+        let previousPoll = pollTask
+        previousPoll?.cancel()
+        printTask = Task {
+            await previousPoll?.value
+            defer {
+                manualBatchActive = false
+                pauseRequested = false
+                busy = false
+                printTask = nil
+                if driver === d { startPolling() }
+            }
+            var batch = PrintBatch(labels: [])
+            batchLoop: for row in rows {
+                guard let item = queue.first(where: { $0.id == row.id && !$0.skip }) else {
+                    progress.total -= row.estimatedCopies
+                    continue
+                }
+                let totalCopies = copies(for: item)
+                progress.total += totalCopies - row.estimatedCopies
+                let layout = layout(for: item)
+                let perJob = manualCuts ? 1 : totalCopies
+                var printed = 0
+                while printed < totalCopies {
+                    guard !Task.isCancelled, !pauseRequested, driver === d else { break batchLoop }
+                    if manualCuts, progress.done > 0 {
+                        let confirmed = await withCheckedContinuation { continuation in
+                            cutConfirmation = continuation
+                            cutPrompt = CutPrompt(nextName: item.displayName)
+                        }
+                        guard confirmed, !pauseRequested, driver === d else { break batchLoop }
+                    }
+                    do {
+                        if manualCuts {
+                            try await checkCutStock(using: d, required: item.requiredTape ?? tape)
+                            guard driver === d, !pauseRequested else { break batchLoop }
+                        }
+                        set(item.id, .printing)
+                        let length = layout.labelLengthMM
+                        let job = PrintJob(pages: [layout.page(for: item.image)], copies: perJob, density: density,
+                                           tape: item.requiredTape ?? tape, labelLengthMM: length)
+                        let start = Date()
+                        try await d.print(job)
+                        if manualCuts {
+                            let status = try await d.status()
+                            if let error = status.errors.first { throw E11Error.device(error) }
+                            guard !status.printing, !status.busy, !status.bufferFull else {
+                                throw E11Error.device("Completion unconfirmed. Check the label before retrying.")
+                            }
+                        }
+                        if !simulate && !forceSimulator, let speed = QueuePlan.updatedSpeed(
+                            old: mmPerSecond > 0 ? mmPerSecond : nil, mm: length * perJob, seconds: Date().timeIntervalSince(start)) {
+                            mmPerSecond = speed
+                        }
+                        printed += perJob
+                        progress = (progress.done + perJob, progress.total)
+                        lastPrinted = (item.image, length, item.requiredTape)
+                        update(item.id) {
+                            $0.state = printed == totalCopies ? .done : .ready
+                            $0.copies = printed == totalCopies ? item.copies : totalCopies - printed
+                        }
+                        if printed == perJob { batch.labels.append(saved(item)) }
+                        let i = batch.labels.count - 1
+                        batch.labels[i].copies = printed
+                        batch.labels[i].done = true
+                        if manualCuts { record(batch) }
+                    } catch {
+                        set(item.id, .failed("\(error)"))
+                        message = "\(item.displayName): \(error)"
+                        break batchLoop
+                    }
+                }
+            }
+            if !manualCuts { record(batch) }
+            if pauseRequested {
+                message = "Stopped after \(progress.done) of \(progress.total) labels. Remaining copies are queued."
+            }
+            if driver === d, let s = try? await d.status() { updateStatus(s) }
+        }
+    }
+
+    private func checkCutStock(using d: E11Driver, required: TapeKind) async throws {
+        let info = try await TapePreflight.read(using: d)
+        guard driver === d else { throw E11Error.cancelled }
+        updateStock(tape: info.tape, status: info.status)
+        if let error = info.status.errors.first { throw E11Error.device(error) }
+        if info.status.busy || info.status.printing { throw E11Error.busy }
+        if let problem = stock.problem(for: required) { throw E11Error.device(problem) }
+    }
+
+    private func record(_ batch: PrintBatch) {
+        guard persist, !simulate, !forceSimulator, !batch.labels.isEmpty else { return }
+        do { history = try store.record(batch) }
+        catch { message = "Could not save print history. \(error)" }
+    }
+
+    func printNextLabel(after promptID: UUID) {
+        guard cutPrompt?.id == promptID else { return }
+        finishCutConfirmation(true)
+    }
+
+    private func finishCutConfirmation(_ confirmed: Bool) {
+        let continuation = cutConfirmation
+        cutConfirmation = nil
+        cutPrompt = nil
+        continuation?.resume(returning: confirmed)
+    }
+
+    func pause() {
+        pauseRequested = true
+        finishCutConfirmation(false)
+    }
 
     func retry(_ id: QueueItem.ID) { set(id, .ready) }
 
@@ -595,6 +726,7 @@ final class AppModel: ObservableObject {
     }
 
     func cancel() {
+        if manualBatchActive { pause(); return }
         printTask?.cancel()
         Task { try? await driver?.stop() }
     }

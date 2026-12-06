@@ -22,6 +22,10 @@ status section at the end of each working session.
 - **Not yet clicked through by a person on a Mac:** the UI from #37 onwards (designer, Quick Label, setup, edits, queue v2, Services). A screenshot pass against the HIG is part of #30.
 - **E11 CLI bring-up complete on one unit with 15 mm continuous tape.** Both profiles printed over BLE. E-series remains the default. PR #46 records the observed top-row and end-column loss and adds warnings. [ADR 0004](docs/adr/0004-e11-bring-up-results.md)
 
+### Manual cut batches
+
+The print queue can wait for **Print Next Label** after each physical copy. A dedicated File command prints just the selected printer-ready images. The app reads stock and status before each copy, checks completion, and saves remaining copies and incremental history. `ManualCutBatchTests` exercises the workflow with the E11 simulator.
+
 ### Designer image layers
 
 Templates embed editable monochrome artwork. The file picker imports at the current print threshold, and the renderer preserves one pixel per dot and warns about clipped ink. Coverage is in `ImageLayerTests` and `QueueStoreTests`.

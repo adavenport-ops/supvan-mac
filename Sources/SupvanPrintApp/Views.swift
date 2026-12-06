@@ -87,6 +87,7 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             QueueList()
+                .disabled(m.manualBatchActive)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260)
         } detail: {
             VStack(spacing: 0) {
@@ -95,7 +96,7 @@ struct ContentView: View {
                 PreviewPane()
                 Divider()
                 SettingsBar()
-                if showDebug { Divider(); DebugPanel().frame(height: 240) }
+                if showDebug { Divider(); DebugPanel().frame(height: 240).disabled(m.busy) }
             }
         }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
@@ -323,7 +324,7 @@ struct PreviewPane: View {
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 if !item.designed {
-                    EditsBar(item: item)
+                    EditsBar(item: item).disabled(m.manualBatchActive)
                     if m.cropsImportedImage(item) {
                         Button("Fit Artwork to Tape…") {
                             m.artworkRequest = ArtworkRequest(urls: [item.url], replacing: item.id)
@@ -416,34 +417,55 @@ struct SettingsBar: View {
     @EnvironmentObject var m: AppModel
     @State private var confirmCropping = false
     var body: some View {
-        HStack(spacing: 16) {
-            Picker("Selected tape", selection: Binding(get: { m.tapeKind }, set: { m.tapeKind = $0 })) {
-                Text("15 mm continuous").tag(TapeKind.continuous)
-                Text("Die-cut").tag(TapeKind.dieCut)
-            }.fixedSize()
-            Toggle("Length from image", isOn: $m.autoLength).toggleStyle(.checkbox)
-            Stepper("Length \(m.labelLengthMM) mm", value: $m.labelLengthMM, in: 10...200).disabled(m.autoLength).fixedSize()
-            Stepper("Density \(m.density)", value: $m.density, in: m.profile.densityRange).fixedSize()
-            Stepper("Default copies \(m.copies)", value: $m.copies, in: 1...99).fixedSize()
-            Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }.fixedSize()
-            Spacer()
-            if m.busy {
-                ProgressView(value: Double(m.progress.done), total: Double(max(1, m.progress.total))).frame(width: 120)
-                Text("\(m.progress.done)/\(m.progress.total)")
-                Button(m.pauseRequested ? "Pausing…" : "Pause") { m.pause() }.disabled(m.pauseRequested)
-                    .help("Stop after the label printing now")
-                Button("Cancel") { m.cancel() }
-            } else {
-                Button("Print \(m.estimate.labels)") {
-                    if m.pending.contains(where: m.cropsImportedImage) {
-                        confirmCropping = true
-                    } else {
-                        m.printAll()
-                    }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Picker("Selected tape", selection: Binding(get: { m.tapeKind }, set: { m.tapeKind = $0 })) {
+                    Text("15 mm continuous").tag(TapeKind.continuous)
+                    Text("Die-cut").tag(TapeKind.dieCut)
+                }.fixedSize()
+                Toggle("Length from image", isOn: $m.autoLength).toggleStyle(.checkbox)
+                Stepper("Length \(m.labelLengthMM) mm", value: $m.labelLengthMM, in: 10...200).disabled(m.autoLength).fixedSize()
+                Stepper("Density \(m.density)", value: $m.density, in: m.profile.densityRange).fixedSize()
+                Stepper("Default copies \(m.copies)", value: $m.copies, in: 1...99).fixedSize()
+                Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }.fixedSize()
+            }
+            .disabled(m.busy)
+            HStack(spacing: 10) {
+                if !m.busy {
+                    Toggle("Cut between labels", isOn: $m.cutBetweenLabels).toggleStyle(.checkbox)
+                        .help("Wait for Print Next Label after every printed copy.")
+                } else if let prompt = m.cutPrompt {
+                    Text("Cut the printed label. Next: \(prompt.nextName)").lineLimit(1)
+                        .help(prompt.nextName)
                 }
-                    .keyboardShortcut("p")
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!m.connected || m.recheckingTape || m.pending.isEmpty || m.queueStockProblem != nil)
+                Spacer()
+                if m.busy {
+                    ProgressView(value: Double(m.progress.done), total: Double(max(1, m.progress.total))).frame(width: 120)
+                    Text("\(m.progress.done)/\(m.progress.total)")
+                    if m.manualBatchActive {
+                        if let prompt = m.cutPrompt {
+                            Button("Print Next Label") { m.printNextLabel(after: prompt.id) }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        Button(m.pauseRequested ? "Stopping…" : "End Batch") { m.pause() }
+                            .disabled(m.pauseRequested)
+                            .help("Finish the current label and keep the remaining copies in the queue.")
+                    } else {
+                        Button(m.pauseRequested ? "Pausing…" : "Pause") { m.pause() }.disabled(m.pauseRequested)
+                        Button("Cancel") { m.cancel() }
+                    }
+                } else {
+                    Button("Print \(m.estimate.labels)") {
+                        if m.pending.contains(where: m.cropsImportedImage) {
+                            confirmCropping = true
+                        } else {
+                            m.printAll()
+                        }
+                    }
+                        .keyboardShortcut("p")
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!m.connected || m.recheckingTape || m.pending.isEmpty || m.queueStockProblem != nil)
+                }
             }
         }
         .padding(10)

@@ -9,6 +9,12 @@ In **File → Prepare Artwork…**, choose a photo, illustrations, or a folder o
 
 For a calibration label with a 20 mm ruler, check that the outer tick centres measure 20 mm on continuous stock. Look at both the small type and the grey details before choosing a rendering for the full batch.
 
+## Print and cut a batch
+
+With the printer connected, choose **File → Print Images with Manual Cuts…** to print one copy of each selected, printer-ready image. A folder supplies its supported images in filename order. **Print First Label** starts this selection and leaves other queued work in place. If any file contains ink outside the printable area, the app identifies the file before sending the first label.
+
+To use the existing queue and its copy counts, select **Cut between labels** in the print settings and click **Print**. After the printer reports completion, cut the label and click **Print Next Label**. Each copy gets its own cut. **End Batch** finishes a copy already in progress and leaves the remaining copies queued. On reopening the app, printed rows remain marked as printed.
+
 ## Export native PNGs offline
 
 On macOS, the CLI uses the same preparation engine. Give it a new output directory. It preserves the source directory structure, emits one PNG per input and publishes the directory once the whole batch succeeds.
