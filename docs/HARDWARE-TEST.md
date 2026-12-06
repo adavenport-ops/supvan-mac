@@ -1,5 +1,7 @@
 # First hardware test
 
+In the app, Printer Setup (app menu) walks through this page step by step and prefills the report.
+
 Run this before printing real labels on a new printer, a new firmware, or after
 any protocol change. It costs about 10 cm of tape.
 

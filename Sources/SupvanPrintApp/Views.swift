@@ -30,6 +30,7 @@ struct ContentView: View {
     @EnvironmentObject var m: AppModel
     @State private var showDebug = false
     @State private var dropping = false
+    @AppStorage("setupDone") private var setupDone = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -55,6 +56,7 @@ struct ContentView: View {
             return true
         }
         .overlay { if dropping { RoundedRectangle(cornerRadius: 8).stroke(.tint, lineWidth: 3).padding(4) } }
+        .onAppear { if !setupDone { openWindow(id: "setup") } }
         .toolbar {
             ToolbarItemGroup {
                 Button { m.openPanel() } label: { Label("Add images", systemImage: "plus") }

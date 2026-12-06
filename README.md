@@ -88,6 +88,8 @@ make app && open "dist/Supvan Print.app"
 
 macOS asks for Bluetooth permission the first time (for the CLI, it asks on behalf of your terminal).
 
+On first launch, Printer Setup walks through Bluetooth, finding the printer, a status check, the 50 mm test pattern, reading the strip (with illustrations of common faults) and an optional prefilled bring-up report. Reopen it from the app menu.
+
 Press Option-Command-L anywhere for Quick Label: type, see the true dots, press Return to print. The menu bar extra shows the printer, battery and tape, with Quick Label, Reprint Last and Feed. [docs/QUICK-LABEL.md](docs/QUICK-LABEL.md).
 
 ## CLI reference
