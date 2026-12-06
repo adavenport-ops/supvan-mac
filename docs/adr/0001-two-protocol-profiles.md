@@ -1,6 +1,6 @@
 # ADR 0001: Ship two wire profiles, default to E-series
 
-- Status: accepted, pending hardware confirmation
+- Status: accepted; confirmed on an E11 in ADR 0004
 - Date: 2026-12-06
 - Deciders: Alex Davenport
 

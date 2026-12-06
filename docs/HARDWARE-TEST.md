@@ -34,6 +34,10 @@ Write the profile on each strip with a pen as it comes out.
 | Overall length | Printed area 50 mm | Feed or margin problem |
 | Darkness | Solid black, no grey speckle | Adjust density; compare profiles |
 
+## Known result
+
+First E11 (2026-12-06, [ADR 0004](adr/0004-e11-bring-up-results.md)): e-series prints upright with the top 2 rows and about 2 leading columns blank; g15 clips to the middle 88 rows and trims 2 mm at each end. If your strip differs, report it.
+
 ## Report
 
 Open a **Printer bring-up report** issue with a photo of both strips, the

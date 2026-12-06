@@ -201,6 +201,24 @@ final class StarterTemplateTests: XCTestCase {
         XCTAssertEqual(g15.warnings(for: c), ["g15 profile prints only the middle 88 of 96 rows; ink outside them is lost"])
     }
 
+    func testESeriesWarnsWhereTheE11LeftDotsBlank() {
+        // ADR 0004: on the E11 the top 2 rows and the first 2 columns did not print.
+        XCTAssertEqual(ProtocolProfile.eSeries.edgeLoss, EdgeLoss(top: 2, bottom: 0, left: 2, right: 1))
+        let layout = LabelLayout(labelLengthMM: 10, profile: .eSeries)
+        func one(_ x: Int, _ y: Int) -> Bitmap {
+            var b = Bitmap(width: 80, height: 96, data: [UInt8](repeating: 0, count: 80 * 96))
+            b.data[y * 80 + x] = 1
+            return b
+        }
+        XCTAssertEqual(layout.warnings(for: one(40, 1)), ["The top 2 rows do not print on the E11 (eSeries profile, ADR 0004); ink there is lost"])
+        XCTAssertEqual(layout.warnings(for: one(40, 2)), [], "row 2 printed")
+        XCTAssertEqual(layout.warnings(for: one(40, 95)), [], "the bottom row printed")
+        XCTAssertEqual(layout.warnings(for: one(1, 50)).count, 1, "column 1 did not print")
+        XCTAssertEqual(layout.warnings(for: one(2, 50)), [])
+        XCTAssertEqual(layout.warnings(for: one(78, 50)), [])
+        XCTAssertEqual(ProtocolProfile.g15.edgeLoss, EdgeLoss(top: 4, bottom: 4, left: 16, right: 16))
+    }
+
     func testLoadByIDOrPath() throws {
         XCTAssertEqual(try Template.load("asset-tag-qr").name, "Asset tag, QR")
         XCTAssertThrowsError(try Template.load("no-such-template"))

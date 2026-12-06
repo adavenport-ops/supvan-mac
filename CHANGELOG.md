@@ -6,6 +6,7 @@ Versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- First E11 hardware bring-up ([ADR 0004](docs/adr/0004-e11-bring-up-results.md)): e-series confirmed as the default. `ProtocolProfile.edgeLoss` and printable-area warnings for the top 2 rows and the label ends that did not print. Five starter templates moved 2 dots in from the edge.
 - `SupvanCore`: pure-Swift protocol, LZMA encoder (port of the vendor-patched LZMA-JS) and decoder, both print profiles, simulated printer.
 - Golden tests: all 30 E11 scenarios from khromov/supvan-katasymbol-printer-web-ui match byte for byte.
 - `SupvanMac`: CoreBluetooth transport, PNG loader (hard threshold, no resampling), frame log.
