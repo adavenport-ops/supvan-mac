@@ -86,9 +86,8 @@ final class DesignerModel: ObservableObject {
         }
         guard let url else { return }
         do {
-            var t = template
-            if t.sample == nil, !values.isEmpty { t.sample = values }
-            try t.encoded().write(to: url)
+            let saved = template.updatingSamples(with: values)
+            try saved.encoded().write(to: url, options: .atomic)
             fileURL = url
         } catch { problems = ["\(error)"] }
     }
@@ -103,24 +102,23 @@ final class DesignerModel: ObservableObject {
         } catch { problems = ["\(error)"] }
     }
 
-    /// One label per row of a CSV or Excel sheet into the queue.
-    func addRowsToQueue(_ app: AppModel) {
-        let p = NSOpenPanel()
-        p.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, UTType(filenameExtension: "xlsx") ?? .data]
-        guard p.runModal() == .OK, let u = p.url else { return }
-        do {
-            let table = try CSVTable.load(path: u.path)
-            var out: [(name: String, bitmap: Bitmap, warnings: [String])] = []
-            for (n, rec) in table.records.enumerated() {
-                let r = try Renderer.render(template, record: rec.merging(values) { row, _ in row })
-                out.append((name: "\(template.name) row \(n + 1)", bitmap: r.bitmap, warnings: r.warnings))
-            }
-            app.add(designed: out)
-        } catch { problems = ["\(error)"] }
+    /// Select the source file. Import review owns all changes before confirmation.
+    func chooseSpreadsheet() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, UTType(filenameExtension: "xlsx") ?? .data]
+        return panel.runModal() == .OK ? panel.url : nil
     }
 }
 
 struct DesignerView: View {
+    private struct SpreadsheetReview: Identifiable {
+        let id = UUID()
+        let file: URL
+        let template: Template
+        let values: [String: String]
+        let profile: ProtocolProfile
+    }
+
     @EnvironmentObject var app: AppModel
 
     /// A template asked for by a link or an opened file.
@@ -134,6 +132,7 @@ struct DesignerView: View {
     }
     @StateObject private var m = DesignerModel()
     @State private var showIcons = false
+    @State private var spreadsheetReview: SpreadsheetReview?
 
     var body: some View {
         HSplitView {
@@ -181,8 +180,16 @@ struct DesignerView: View {
                 Divider()
                 Menu {
                     Button("This label") { m.addToQueue(app) }
-                    Button("One per row of a CSV or Excel file…") { m.addRowsToQueue(app) }
+                    Button("One per row of a CSV or Excel file…") {
+                        guard let file = m.chooseSpreadsheet() else { return }
+                        spreadsheetReview = SpreadsheetReview(file: file, template: m.template, values: m.values, profile: m.profile)
+                    }
                 } label: { Label("Add to queue", systemImage: "tray.and.arrow.down") }
+            }
+        }
+        .sheet(item: $spreadsheetReview) { request in
+            BatchImportView(url: request.file, template: request.template, values: request.values, profile: request.profile) { labels in
+                app.add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings) })
             }
         }
         .navigationTitle(m.fileURL?.lastPathComponent ?? m.template.name)

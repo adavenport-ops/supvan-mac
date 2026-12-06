@@ -180,6 +180,14 @@ public struct Template: Codable, Equatable, Sendable {
         return try e.encode(self)
     }
 
+    /// Save entered designer values as samples while keeping existing defaults.
+    public func updatingSamples(with values: [String: String]) -> Template {
+        guard !values.isEmpty else { return self }
+        var t = self
+        t.sample = (sample ?? [:]).merging(values) { _, value in value }
+        return t
+    }
+
     // MARK: Fields
 
     /// Every {{field}} name used, in first-use order.

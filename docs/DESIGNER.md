@@ -23,12 +23,19 @@ Anything that runs off the label gets a dashed orange outline, and the bar under
 
 ## Fields
 
-Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes a field. The inspector's Fields section takes values for the preview; empty fields show the template's sample, or `[name]`.
+Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes a field. The inspector's Fields section takes values for the preview. Empty fields show the template's sample or `[name]`. Saving writes the entered values into the template's samples so custom text and QR values reappear when the file is reopened.
 
 ## Files and printing
 
-Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any of the 15 starters. "Add to queue" sends this label, or one label per row of a CSV or Excel file, to the main window's print queue. Printing still happens from the queue, with its usual preview.
+Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any of the 15 starters. Choose **Add to queue → This label** to send the current label to the main window. Printing starts from the queue.
+
+### Spreadsheet batches
+
+1. Choose **Add to queue → One per row of a CSV or Excel file…** and open a CSV, TSV or XLSX file. The header names match the template's fields. Row values take precedence over typed Fields values.
+2. Choose the worksheet by name for XLSX. The review shows the number of data rows and a rendered label for the first row in the selected range.
+3. Adjust the first and last data rows to import a subset. Row 1 is the first data record after the header. The preview follows the first row in your range.
+4. Choose **Add _n_ labels to queue**. The app renders the selected rows before adding the batch. A rendering error identifies the row and leaves the queue unchanged.
 
 ## Where the logic lives
 
-Selection, hit testing, snapping, undo and the rest are in `SupvanLabels/TemplateEditor.swift` and tested on Linux (`EditorTests`). The SwiftUI views in `SupvanPrintApp/Designer.swift` and `Inspector.swift` are a thin layer over it.
+Selection, hit testing, snapping, undo and the rest are in `SupvanLabels/TemplateEditor.swift` and tested on Linux (`EditorTests`). `SupvanLabels/LabelBatch.swift` prepares and renders spreadsheet ranges (`LabelBatchTests`). The designer and batch review use these types from SwiftUI.
