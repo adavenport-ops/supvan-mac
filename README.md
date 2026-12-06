@@ -88,6 +88,8 @@ make app && open "dist/Supvan Print.app"
 
 macOS asks for Bluetooth permission the first time (for the CLI, it asks on behalf of your terminal).
 
+From other apps: Services > Print as Label, `supvanprint://quick?text=...` links for Shortcuts, and dropping images on the Dock icon. [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
+
 Paste an image or text with Command-V. Imported images print 1:1; the preview offers opt-in crop, thicken, invert and whole-number scale (ADR 0003).
 
 On first launch, Printer Setup walks through Bluetooth, finding the printer, a status check, the 50 mm test pattern, reading the strip (with illustrations of common faults) and an optional prefilled bring-up report. Reopen it from the app menu.
@@ -136,6 +138,7 @@ None yet. Yours could be the first: [open a bring-up report](https://github.com/
 | [AGENTS.md](AGENTS.md) | Rules for contributors and coding agents: protocol parity, hardware safety, merge gate |
 | [HANDOFF.md](HANDOFF.md) | Current state and next steps |
 | [docs/adr/0001](docs/adr/0001-two-protocol-profiles.md) | Why there are two E11 wire profiles |
+| [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Services menu, `supvanprint://` links, Finder and Dock |
 | [docs/QUICK-LABEL.md](docs/QUICK-LABEL.md) | Quick Label hotkey, menu bar, `e11print quick` |
 | [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) | First-print procedure and how to read the test pattern |
 | [docs/ADDING-A-PRINTER.md](docs/ADDING-A-PRINTER.md) | Bringing up another family |

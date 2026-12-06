@@ -122,6 +122,16 @@ final class DesignerModel: ObservableObject {
 
 struct DesignerView: View {
     @EnvironmentObject var app: AppModel
+
+    /// A template asked for by a link or an opened file.
+    func openPending() {
+        guard let t = app.pendingTemplate else { return }
+        app.pendingTemplate = nil
+        do {
+            let url = URL(fileURLWithPath: (t as NSString).expandingTildeInPath)
+            m.load(try Template.load(t), url: FileManager.default.fileExists(atPath: url.path) ? url : nil)
+        } catch { app.message = "Could not open \(t): \(error)" }
+    }
     @StateObject private var m = DesignerModel()
     @State private var showIcons = false
 
@@ -136,6 +146,8 @@ struct DesignerView: View {
             Inspector(m: m, showIcons: $showIcons)
                 .frame(minWidth: 280, idealWidth: 300, maxWidth: 380)
         }
+        .onAppear(perform: openPending)
+        .onChange(of: app.pendingTemplate) { openPending() }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Menu {

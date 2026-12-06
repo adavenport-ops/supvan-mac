@@ -276,6 +276,41 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Links, Services, opened files (#25)
+
+    /// What the Quick Label panel shows; set by the panel, a link or the Services menu.
+    @Published var quickText = ""
+    @Published var quickIcon: String?
+    /// A template id or path for the designer to open when it next appears.
+    @Published var pendingTemplate: String?
+    /// A window the app should open ("designer", "setup"); ContentView does it, since only views can.
+    @Published var windowRequest: String?
+
+    func handle(_ link: AppLink) {
+        switch link {
+        case .quick(let text, let icon):
+            quickText = text
+            quickIcon = icon.flatMap { Icons.find($0) == nil ? nil : $0 }
+            QuickLabelController.shared.show()
+        case .designer(let t):
+            pendingTemplate = t
+            windowRequest = "designer"
+        case .setup:
+            windowRequest = "setup"
+        }
+    }
+
+    /// Files from the Dock, Finder's Open With, or `open -a`: images join the queue; templates open in the designer.
+    func open(_ urls: [URL]) {
+        let templates = urls.filter { $0.pathExtension.lowercased() == "json" }
+        add(urls: urls.filter { $0.pathExtension.lowercased() != "json" })
+        if let t = templates.first {
+            pendingTemplate = t.path
+            windowRequest = "designer"
+        }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     // MARK: Quick Label
 
     /// The last ten Quick Label texts, newest first.
@@ -304,7 +339,7 @@ final class AppModel: ObservableObject {
     }
 
     func quickPrint(_ text: String) async -> String? {
-        let t = QuickLabel.template(text)
+        let t = QuickLabel.template(text, icon: quickIcon)
         let r: RenderResult
         do { r = try Renderer.render(t) } catch { return "\(error)" }
         let err = await printNow(r.bitmap, lengthMM: t.lengthMM)
