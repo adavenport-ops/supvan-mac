@@ -56,7 +56,7 @@ Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes
 
 ## Files and printing
 
-Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any of the 15 starters. Choose **Add to queue → This label** to send the current label to the main window. Printing starts from the queue.
+Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any bundled starter. Choose **Add to queue → This label** to send the current label to the main window. Printing starts from the queue.
 
 ### Tape preflight
 

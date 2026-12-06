@@ -29,7 +29,7 @@ A template is a JSON layout in printer dots, with `{{field}}` placeholders. `Sup
 
 ## Starter templates
 
-Fifteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
+Sixteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
 
 Each carries `sample` values. `e11print render --template <id>` and `preview_label` with no values show the sample; printing never falls back to it, so a missing field is an error. A starter marked `"tape": "die-cut"` selects die-cut tape unless you pass `--tape`.
 
@@ -106,6 +106,12 @@ Large name with a role or pronouns line under it. Fields: `name`, `role`.
 Three lines: name, street, city. Fields: `name`, `street`, `city`.
 
 ![Return address](templates/return-address.png)
+
+### `small-vial`, 44 mm
+
+An icon sits to the left of the front-facing name and detail. The right side has a caption and an 8 mm line for handwriting. Edit `icon`, `name`, `detail` and `write_in` to reuse the layout. For a 17 mm body, the nominal gap is 9.4 mm on 44 mm stock. Measure the straight wall for the full tape width.
+
+![Small vial with icon](templates/small-vial.png)
 
 ### `url-qr`, 50 mm
 
