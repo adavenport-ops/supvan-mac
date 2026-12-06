@@ -129,8 +129,8 @@ struct ElementInspector: View {
         case .text(let t):
             let b = Bind(t) { apply(.text($0)) }
             TextField("Text", text: b[\.text], axis: .vertical).lineLimit(1...4)
-            Grid4(x: b[\.x], y: b[\.y], w: b[\.w], h: b[\.h])
-            Picker("Size", selection: b[\.size]) { ForEach(BitmapFont.bold.sizes, id: \.self) { Text("\($0) px").tag($0) } }
+            BoundsFields(x: b[\.x], y: b[\.y], w: b[\.w], h: b[\.h])
+            Picker("Text size", selection: b[\.size]) { ForEach(BitmapFont.bold.sizes, id: \.self) { Text("\($0) px").tag($0) } }
             Picker("Weight", selection: b[\.weight, default: .bold]) { Text("Bold").tag(FontWeight.bold); Text("Regular").tag(FontWeight.regular) }
             Picker("Align", selection: b[\.align, default: .left]) {
                 Text("Left").tag(Template.HAlign.left); Text("Centre").tag(Template.HAlign.center); Text("Right").tag(Template.HAlign.right)
@@ -139,25 +139,25 @@ struct ElementInspector: View {
             Toggle("White on black", isOn: b[\.invert, default: false])
         case .box(let v):
             let b = Bind(v) { apply(.box($0)) }
-            Grid4(x: b[\.x], y: b[\.y], w: b[\.w], h: b[\.h])
+            BoundsFields(x: b[\.x], y: b[\.y], w: b[\.w], h: b[\.h])
             Stepper("Line \(v.thickness ?? 2) dots", value: b[\.thickness, default: 2], in: 1...20)
             Toggle("Filled", isOn: b[\.fill, default: false])
         case .line(let v):
             let b = Bind(v) { apply(.line($0)) }
-            LabeledContent("From") { HStack { IntField(b[\.x1]); IntField(b[\.y1]) } }
-            LabeledContent("To") { HStack { IntField(b[\.x2]); IntField(b[\.y2]) } }
+            PositionFields(title: "From", xLabel: "Start X", yLabel: "Start Y", x: b[\.x1], y: b[\.y1])
+            PositionFields(title: "To", xLabel: "End X", yLabel: "End Y", x: b[\.x2], y: b[\.y2])
             Stepper("Thickness \(v.thickness ?? 2) dots", value: b[\.thickness, default: 2], in: 1...20)
         case .barcode(let v):
             let b = Bind(v) { apply(.barcode($0)) }
             TextField("Data", text: b[\.data])
-            LabeledContent("Position") { HStack { IntField(b[\.x]); IntField(b[\.y]) } }
+            PositionFields(x: b[\.x], y: b[\.y])
             Stepper("Height \(v.h) dots", value: b[\.h], in: 8...96)
             Stepper("Module \(v.moduleDots ?? 2) dots", value: b[\.moduleDots, default: 2], in: 1...6)
             Text("Code 128. Modules under 2 dots may not scan.").font(.caption).foregroundStyle(.secondary)
         case .qr(let v):
             let b = Bind(v) { apply(.qr($0)) }
             TextField("Data", text: b[\.data], axis: .vertical).lineLimit(1...4)
-            LabeledContent("Position") { HStack { IntField(b[\.x]); IntField(b[\.y]) } }
+            PositionFields(x: b[\.x], y: b[\.y])
             Stepper("Size \(v.size) dots", value: b[\.size], in: 21...96)
             Picker("Error correction", selection: b[\.ecc, default: "M"]) { ForEach(["L", "M", "Q", "H"], id: \.self) { Text($0).tag($0) } }
                 .pickerStyle(.segmented)
@@ -175,17 +175,12 @@ struct ElementInspector: View {
                         }
                     }
             }
-            LabeledContent("Position") { HStack { IntField(b[\.x]); IntField(b[\.y]) } }
+            PositionFields(x: b[\.x], y: b[\.y])
             Picker("Size", selection: b[\.size]) { ForEach([16, 24, 32, 48, 64, 88], id: \.self) { Text("\($0) dots").tag($0) } }
             Toggle("White on black", isOn: b[\.invert, default: false])
         case .image(let v):
             let b = Bind(v) { apply(.image($0)) }
-            LabeledContent("Position") {
-                HStack {
-                    IntField(b[\.x]).accessibilityLabel("X position")
-                    IntField(b[\.y]).accessibilityLabel("Y position")
-                }
-            }
+            PositionFields(x: b[\.x], y: b[\.y])
             LabeledContent("Size", value: "\(element.bounds.w) × \(element.bounds.h) dots")
         }
     }
@@ -206,19 +201,53 @@ struct Bind<V> {
     }
 }
 
-struct IntField: View {
+private struct DotField: View {
+    let axis: String
+    let name: String
     let value: Binding<Int>
-    init(_ value: Binding<Int>) { self.value = value }
+
     var body: some View {
-        TextField("", value: value, format: .number).frame(width: 56).multilineTextAlignment(.trailing)
+        HStack(spacing: 3) {
+            Text(axis)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField(name, value: value, format: .number.grouping(.never))
+                .labelsHidden()
+                .accessibilityLabel("\(name) in dots")
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 46)
+        }
     }
 }
 
-struct Grid4: View {
+private struct PositionFields: View {
+    var title = "Position"
+    var xLabel = "X position"
+    var yLabel = "Y position"
+    let x: Binding<Int>, y: Binding<Int>
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack {
+                DotField(axis: "X", name: xLabel, value: x)
+                DotField(axis: "Y", name: yLabel, value: y)
+            }
+        }
+    }
+}
+
+private struct BoundsFields: View {
     let x: Binding<Int>, y: Binding<Int>, w: Binding<Int>, h: Binding<Int>
     var body: some View {
-        LabeledContent("Position") { HStack { IntField(x); IntField(y) } }
-        LabeledContent("Size") { HStack { IntField(w); IntField(h) } }
+        PositionFields(x: x, y: y)
+        LabeledContent("Size") {
+            HStack {
+                DotField(axis: "W", name: "Width", value: w)
+                DotField(axis: "H", name: "Height", value: h)
+            }
+        }
     }
 }
 #endif

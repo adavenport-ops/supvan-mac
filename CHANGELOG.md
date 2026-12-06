@@ -6,6 +6,9 @@ Versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Search Print History for an individual label and choose how many copies to add to the queue. New history entries keep the printed page, length and tape type.
+- Fit the entire label to the Designer window or select a fixed zoom. Inspector coordinate fields identify each axis.
+- Browse waiting and printed rows separately. The print workspace centres the selected proof and keeps print settings, image adjustments and printer maintenance in their own controls.
 - Turn any editable label element or a selection of layers left or right by 90° in the designer. Templates save the orientation, with the same dots in previews and queued labels. [Label designer](docs/DESIGNER.md)
 - Prepare high-resolution photos and illustrations at a chosen physical height, proof a batch in the Mac app, or export native PNGs with `e11print prepare`. [Artwork guide](docs/ARTWORK.md).
 - Template tape preflight in the app. Queue rows and reprints retain their tape requirement. The app blocks a mismatched batch and lets you recheck the tape after changing the roll.

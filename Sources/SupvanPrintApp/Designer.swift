@@ -22,8 +22,8 @@ final class DesignerModel: ObservableObject {
     // Saving field values should not change the layout undo stack.
     private var savedFieldEdits: [String: String] = [:]
     // Persisted by hand: @AppStorage inside an ObservableObject does not publish changes.
-    @Published var zoom = UserDefaults.standard.object(forKey: "designerZoom") as? Int ?? 4 {
-        didSet { UserDefaults.standard.set(zoom, forKey: "designerZoom") }
+    @Published var zoom = DesignerZoom(savedValue: UserDefaults.standard.integer(forKey: "designerZoom")) {
+        didSet { UserDefaults.standard.set(zoom.savedValue, forKey: "designerZoom") }
     }
     @Published var snap = UserDefaults.standard.object(forKey: "designerSnap") as? Int ?? 1 {
         didSet { UserDefaults.standard.set(snap, forKey: "designerSnap"); editor.snap = snap }
@@ -282,7 +282,38 @@ struct DesignerView: View {
     }
 }
 
-/// The label at true dots, zoomed with nearest-neighbour, with selection and margins.
+/// The original zoom preference stores a manual integer. Zero (including an
+/// absent preference) fits the label to the space remaining around the canvas.
+enum DesignerZoom: Hashable {
+    case fit
+    case multiple(Int)
+
+    static let canvasPadding: CGFloat = 24
+
+    init(savedValue: Int) {
+        self = (1...12).contains(savedValue) ? .multiple(savedValue) : .fit
+    }
+
+    var savedValue: Int {
+        switch self {
+        case .fit: return 0
+        case .multiple(let value): return value
+        }
+    }
+
+    func pointsPerDot(width: Int, height: Int, viewport: CGSize) -> CGFloat {
+        switch self {
+        case .multiple(let value):
+            return CGFloat(value)
+        case .fit:
+            let availableWidth = max(1, viewport.width - 2 * Self.canvasPadding)
+            let availableHeight = max(1, viewport.height - 2 * Self.canvasPadding)
+            return min(availableWidth / CGFloat(width), availableHeight / CGFloat(height), 12)
+        }
+    }
+}
+
+/// The design raster, selection outlines and pointer all use the same display scale.
 struct DesignCanvas: View {
     @ObservedObject var m: DesignerModel
     @FocusState.Binding var focused: Bool
@@ -295,42 +326,14 @@ struct DesignCanvas: View {
     }
 
     var body: some View {
-        let z = CGFloat(m.zoom)
-        let w = CGFloat(m.bitmap.width) * z, h = CGFloat(m.bitmap.height) * z
         VStack(spacing: 0) {
-            ScrollView([.horizontal, .vertical]) {
-                ZStack(alignment: .topLeading) {
-                    DotsImage(bitmap: m.bitmap, pointsPerDot: z)
-                    UnprintableBands(profile: m.profile, zoom: z)
-                    if m.zoom >= 6 { DotGrid(widthDots: m.bitmap.width, heightDots: m.bitmap.height, zoom: z) }
-                    ForEach(m.outOfBounds, id: \.self) { i in
-                        outline(m.bounds(at: i), z: z).stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    }
-                    ForEach(Array(m.editor.selectedIndices), id: \.self) { index in
-                        outline(m.bounds(at: index), z: z).stroke(Color.accentColor, lineWidth: 2)
-                    }
-                    if let index = m.editor.selection {
-                        let b = m.bounds(at: index)
-                        Text("\(b.x), \(b.y)  \(b.w) x \(b.h)")
-                            .font(.caption2.monospacedDigit()).padding(.horizontal, 4).background(.thinMaterial, in: Capsule())
-                            .offset(x: CGFloat(b.x) * z, y: max(0, CGFloat(b.y) * z - 18))
-                    }
+            GeometryReader { viewport in
+                let scale = m.zoom.pointsPerDot(width: m.bitmap.width, height: m.bitmap.height, viewport: viewport.size)
+                ScrollView([.horizontal, .vertical]) {
+                    label(at: scale)
+                        .padding(DesignerZoom.canvasPadding)
+                        .frame(minWidth: viewport.size.width, minHeight: viewport.size.height)
                 }
-                .frame(width: w, height: h)
-                .border(Color.secondary.opacity(0.4))
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { updatePointer($0, zoom: z) }
-                    .onEnded { gesture in
-                        updatePointer(gesture, zoom: z)
-                        if pointer?.didDrag == true {
-                            m.editor.endDrag()
-                        } else if let pointer {
-                            m.editor.select(pointer.layer, toggling: pointer.togglesSelection)
-                        }
-                        pointer = nil
-                    })
-                .padding(24)
             }
             .background {
                 Color(nsColor: .underPageBackgroundColor).onTapGesture {
@@ -367,19 +370,68 @@ struct DesignCanvas: View {
                     Button("Copy Layers") { m.copyLayers() }.disabled(m.editor.selectedIndices.isEmpty)
                     Button("Paste Layers") { m.pasteLayers(); focused = true }
                 } label: { Label("Layer clipboard", systemImage: "clipboard") }
-                .menuStyle(.borderlessButton).fixedSize()
+                .menuStyle(.borderlessButton).labelStyle(.iconOnly).fixedSize()
+                .help("Copy or paste layers")
                 Picker("Snap", selection: $m.snap) {
                     Text("1 dot").tag(1)
                     Text("1 mm").tag(8)
                 }
                 .pickerStyle(.segmented).frame(width: 150)
                 Spacer()
-                Text("\(m.template.lengthMM) x 12 mm, \(m.bitmap.width) x \(m.bitmap.height) dots").font(.caption).foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    Text("\(m.template.lengthMM) mm · \(m.bitmap.width) × \(m.bitmap.height) dots")
+                    Text("\(m.template.lengthMM) mm")
+                }
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .help("\(m.bitmap.width) × \(m.bitmap.height) printer dots")
                 Spacer()
-                Stepper("Zoom \(m.zoom)x", value: $m.zoom, in: 1...12).fixedSize()
+                Picker("Zoom", selection: $m.zoom) {
+                    Text("Fit to Window").tag(DesignerZoom.fit)
+                    Divider()
+                    ForEach(1...12, id: \.self) { value in
+                        Text("\(value)×").tag(DesignerZoom.multiple(value))
+                    }
+                }
+                .labelsHidden().fixedSize()
+                .accessibilityLabel("Canvas zoom")
+                .help("Fit the whole label or choose a fixed zoom")
             }
             .padding(8)
         }
+    }
+
+    private func label(at z: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            DotsImage(bitmap: m.bitmap, pointsPerDot: z)
+            UnprintableBands(profile: m.profile, zoom: z)
+            if z >= 6 { DotGrid(widthDots: m.bitmap.width, heightDots: m.bitmap.height, zoom: z) }
+            ForEach(m.outOfBounds, id: \.self) { i in
+                outline(m.bounds(at: i), z: z).stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+            ForEach(Array(m.editor.selectedIndices), id: \.self) { index in
+                outline(m.bounds(at: index), z: z).stroke(Color.accentColor, lineWidth: 2)
+            }
+            if let index = m.editor.selection {
+                let b = m.bounds(at: index)
+                Text("\(b.x), \(b.y)  \(b.w) x \(b.h)")
+                    .font(.caption2.monospacedDigit()).padding(.horizontal, 4).background(.thinMaterial, in: Capsule())
+                    .offset(x: CGFloat(b.x) * z, y: max(0, CGFloat(b.y) * z - 18))
+            }
+        }
+        .frame(width: CGFloat(m.bitmap.width) * z, height: CGFloat(m.bitmap.height) * z)
+        .border(Color.secondary.opacity(0.4))
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { updatePointer($0, zoom: z) }
+            .onEnded { gesture in
+                updatePointer(gesture, zoom: z)
+                if pointer?.didDrag == true {
+                    m.editor.endDrag()
+                } else if let pointer {
+                    m.editor.select(pointer.layer, toggling: pointer.togglesSelection)
+                }
+                pointer = nil
+            })
     }
 
     private var copyAction: (() -> [NSItemProvider])? {

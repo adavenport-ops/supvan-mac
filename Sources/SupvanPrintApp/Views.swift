@@ -87,7 +87,6 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             QueueList()
-                .disabled(m.cutBatchActive)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260)
         } detail: {
             VStack(spacing: 0) {
@@ -118,14 +117,20 @@ struct ContentView: View {
         .onPasteCommand(of: [.png, .tiff, .plainText]) { _ in m.paste() }
         .toolbar {
             ToolbarItemGroup {
-                Button { m.openPanel() } label: { Label("Add images", systemImage: "plus") }
-                Button { m.openArtworkPanel() } label: { Label("Prepare Artwork", systemImage: "photo.on.rectangle") }
-                    .help("Fit photos or illustrations to the tape and preview the printer dots")
-                Button { m.paste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
-                    .help("Paste an image, or text as a quick label")
-                Button { m.addTestPattern() } label: { Label("Test pattern", systemImage: "squareshape.split.3x3") }
-                Button { openWindow(id: "designer") } label: { Label("Designer", systemImage: "pencil.and.ruler") }
-                Toggle(isOn: $showDebug) { Label("Debug", systemImage: "ladybug") }
+                Button { m.openPanel() } label: { Label("Add Images", systemImage: "photo.badge.plus") }
+                    .help("Add images to the queue")
+                Button { openWindow(id: "designer") } label: { Label("Label Designer", systemImage: "pencil.and.ruler") }
+                    .help("Open Label Designer")
+                Menu {
+                    Button("Prepare Artwork…") { m.openArtworkPanel() }
+                    Button("Paste") { m.paste() }
+                    Divider()
+                    Button("Add Test Pattern") { m.addTestPattern() }
+                    Toggle("Show Debug Panel", isOn: $showDebug)
+                } label: {
+                    Label("More Actions", systemImage: "ellipsis.circle")
+                }
+                .help("More actions")
             }
         }
     }
@@ -133,44 +138,91 @@ struct ContentView: View {
 
 struct QueueList: View {
     @EnvironmentObject var m: AppModel
+    @Environment(\.openWindow) private var openWindow
+    @State private var confirmClear = false
+
     var body: some View {
-        List(selection: $m.selection) {
-            ForEach(m.queue) { item in
-                QueueRow(item: item)
-                    .tag(item.id)
-                    .contextMenu {
-                        if case .failed = item.state { Button("Retry") { m.retry(item.id) } }
-                        if item.state == .done { Button("Print again") { m.retry(item.id) } }
-                        Button(item.skip ? "Include" : "Skip") { m.update(item.id) { $0.skip.toggle() } }
-                        Menu("Copies") {
-                            Button("Use the default (\(m.copies))") { m.update(item.id) { $0.copies = nil } }
-                            ForEach([1, 2, 3, 5, 10, 20], id: \.self) { n in Button("\(n)") { m.update(item.id) { $0.copies = n } } }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Print Queue").font(.headline)
+                    Spacer()
+                    Menu {
+                        Button("Remove Printed Labels") { m.queue.removeAll { $0.state == .done } }
+                            .disabled(m.busy || !m.queue.contains { $0.state == .done })
+                        Button("Clear Queue…", role: .destructive) { confirmClear = true }
+                            .disabled(m.busy || m.queue.isEmpty)
+                    } label: { Label("Queue Actions", systemImage: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton).fixedSize().menuIndicator(.hidden)
+                    .labelStyle(.iconOnly).help("Queue actions")
+                }
+                Picker("Show labels", selection: Binding(get: { m.showingPrinted }, set: m.showPrinted)) {
+                    Text("Queue").tag(false)
+                    Text("Printed").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+            }
+            .padding(12)
+
+            let rows = m.visibleQueue
+            List(selection: $m.selection) {
+                ForEach(rows) { item in
+                    QueueRow(item: item)
+                        .tag(item.id)
+                        .contextMenu {
+                            if case .failed = item.state { Button("Retry") { m.retry(item.id) }.disabled(m.busy) }
+                            if item.state == .done {
+                                Button("Return to Queue") { m.retry(item.id) }
+                                    .disabled(m.busy)
+                            } else {
+                                Button(item.skip ? "Include in Batch" : "Skip in Batch") { m.update(item.id) { $0.skip.toggle() } }
+                                    .disabled(m.busy)
+                                Menu("Copies") {
+                                    Button("Use Default (\(m.copies))") { m.update(item.id) { $0.copies = nil } }
+                                    ForEach([1, 2, 3, 5, 10, 20], id: \.self) { n in
+                                        Button("\(n)") { m.update(item.id) { $0.copies = n } }
+                                    }
+                                }.disabled(m.busy)
+                            }
+                            Divider()
+                            Button("Remove", role: .destructive) { m.queue.removeAll { $0.id == item.id } }
+                                .disabled(m.busy)
                         }
-                        Divider()
-                        Button("Remove", role: .destructive) { m.queue.removeAll { $0.id == item.id } }
-                    }
+                }
+                .onMove(perform: m.moveVisibleItems)
+                .onDelete { offsets in
+                    guard !m.busy else { return }
+                    let ids = Set(offsets.map { rows[$0].id })
+                    m.queue.removeAll { ids.contains($0.id) }
+                }
             }
-            .onMove { m.queue.move(fromOffsets: $0, toOffset: $1) }
-            .onDelete { m.queue.remove(atOffsets: $0) }
-        }
-        .overlay {
-            if m.queue.isEmpty {
-                Text("Drop PNGs or a folder here").foregroundStyle(.secondary)
+            .overlay {
+                if rows.isEmpty {
+                    Text(m.showingPrinted ? "No printed labels in this queue" : "No labels waiting")
+                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                }
             }
-        }
-        .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 6) {
-                if !m.pending.isEmpty {
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                if !m.showingPrinted && !m.pending.isEmpty {
                     let e = m.estimate
-                    Text("\(e.labels) label\(e.labels == 1 ? "" : "s"), \(e.tapeMM) mm of tape\(e.seconds.map { ", about \(QueuePlan.duration($0))" } ?? "")")
+                    Text("\(e.labels) label\(e.labels == 1 ? "" : "s") · \(e.tapeMM) mm\(e.seconds.map { " · about \(QueuePlan.duration($0))" } ?? "")")
                         .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 }
-                HStack {
-                    Button("Clear done") { m.queue.removeAll { $0.state == .done } }
-                    Spacer()
-                    Button("Clear all") { m.queue.removeAll(); m.selection = nil }
+                Button { openWindow(id: "history") } label: {
+                    Label("Print History", systemImage: "clock.arrow.circlepath")
                 }
-            }.padding(8)
+                .buttonStyle(.link)
+            }.padding(12)
+        }
+        .alert("Clear the print queue?", isPresented: $confirmClear) {
+            Button("Cancel", role: .cancel) {}
+            Button("Clear Queue", role: .destructive) {
+                guard !m.busy else { return }
+                m.queue.removeAll()
+            }
+        } message: {
+            Text("This removes all queued and printed rows from this window. Saved print history is kept.")
         }
     }
 }
@@ -183,7 +235,7 @@ struct QueueRow: View {
         HStack {
             VStack(alignment: .leading) {
                 Text(item.displayName).lineLimit(1).strikethrough(item.skip)
-                Text("\(item.image.width) x \(item.image.height) px, \(m.layout(for: item).labelLengthMM) mm")
+                Text("\(m.layout(for: item).labelLengthMM) mm · \(item.image.width) × \(item.image.height) dots")
                     .font(.caption).foregroundStyle(.secondary)
                 if let required = item.requiredTape {
                     let blocked = m.connected && !item.skip && item.state != .done && m.stock.problem(for: required) != nil
@@ -194,13 +246,16 @@ struct QueueRow: View {
             }
             .opacity(item.skip ? 0.5 : 1)
             Spacer()
-            Stepper(value: Binding(get: { m.copies(for: item) }, set: { v in m.update(item.id) { $0.copies = v } }), in: 1...99) {
-                Text("x\(m.copies(for: item))").monospacedDigit()
-                    .foregroundStyle(item.copies == nil ? .secondary : .primary)
+            if item.state != .done {
+                Stepper(value: Binding(get: { m.copies(for: item) }, set: { v in m.update(item.id) { $0.copies = v } }), in: 1...99) {
+                    Text("x\(m.copies(for: item))").monospacedDigit()
+                        .foregroundStyle(item.copies == nil ? .secondary : .primary)
+                }
+                .fixedSize()
+                .help("Copies of this label")
+                .accessibilityLabel("Copies of \(item.displayName)")
+                .disabled(m.busy)
             }
-            .fixedSize()
-            .help("Copies of this label")
-            .accessibilityLabel("Copies")
             switch item.state {
             case .ready: if !(item.warnings + m.layout(for: item).warnings(for: item.image)).isEmpty { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
             case .printing: ProgressView().controlSize(.small)
@@ -231,30 +286,28 @@ struct PrinterBar: View {
             HStack(spacing: 12) {
                 Circle().fill(m.connected ? .green : .secondary).frame(width: 10, height: 10)
                 if m.connected {
-                    Text(m.printerName ?? "E11").bold()
-                    if let model = m.model { Text(model).foregroundStyle(.secondary) }
-                    if m.recheckingTape {
-                        Text("Rechecking tape…").foregroundStyle(.secondary)
-                    } else if m.tapeNeedsRecheck {
-                        Text("Tape recheck needed").foregroundStyle(.orange)
-                    } else if let t = m.tape {
-                        Text("Detected \(TapePreflight.name(of: t.kind)) · \(t.widthMM) × \(t.lengthMM) mm")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("Selected \(TapePreflight.name(of: m.tapeKind)) (unverified)")
-                            .foregroundStyle(.secondary)
-                            .help("The printer did not identify the roll.")
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(m.printerName ?? "E11").fontWeight(.semibold)
+                            if let model = m.model { Text(model).foregroundStyle(.secondary) }
+                        }.lineLimit(1)
+                        tapeDescription.font(.caption)
                     }
+                    Spacer(minLength: 4)
                     if let s = m.status, let lvl = s.batteryLevel {
                         Label("\(lvl)/4\(s.charging ? " charging" : "")", systemImage: ["battery.0", "battery.25", "battery.50", "battery.75", "battery.100"][min(4, max(0, lvl))])
+                            .fixedSize()
+                            .accessibilityLabel("Battery \(lvl) of 4\(s.charging ? ", charging" : "")")
                     }
-                    Spacer()
-                    Button("Recheck tape") { Task { await m.recheckTape() } }
-                        .disabled(m.busy || m.recheckingTape)
-                        .help("Read the installed tape and printer status")
-                    Button("Feed") { m.feed() }.disabled(m.busy || m.recheckingTape)
-                    Button("Disconnect") { m.disconnect() }.disabled(m.recheckingTape)
+                    Menu("Printer Actions") {
+                        Button("Recheck Tape") { Task { await m.recheckTape() } }
+                            .disabled(m.busy || m.recheckingTape)
+                        Button("Feed Tape") { m.feed() }.disabled(m.busy || m.recheckingTape)
+                        Divider()
+                        Button("Disconnect") { m.disconnect() }.disabled(m.recheckingTape)
+                    }.fixedSize()
                 } else {
+                    Text("Printer disconnected").fontWeight(.semibold)
                     Toggle("Simulator", isOn: $m.simulate).toggleStyle(.checkbox)
                     Spacer()
                     if !m.found.isEmpty {
@@ -284,69 +337,127 @@ struct PrinterBar: View {
         }
         .padding(10)
     }
+
+    @ViewBuilder private var tapeDescription: some View {
+        if m.recheckingTape {
+            Text("Rechecking tape…").foregroundStyle(.secondary)
+        } else if m.tapeNeedsRecheck {
+            Label("Tape recheck needed", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+        } else if let t = m.tape {
+            Text("Detected \(TapePreflight.name(of: t.kind)) · \(t.widthMM) × \(t.lengthMM) mm").foregroundStyle(.secondary)
+        } else {
+            Text("Selected \(TapePreflight.name(of: m.tapeKind)) (unverified)").foregroundStyle(.secondary)
+                .help("The printer did not identify the roll.")
+        }
+    }
 }
 
 struct PreviewPane: View {
     @EnvironmentObject var m: AppModel
+    @Environment(\.openWindow) private var openWindow
     @AppStorage("previewLook") private var look: PreviewLook = .ink
     @State private var hover: (x: Int, y: Int)?
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if let item = m.queue.first(where: { $0.id == m.selection }) {
                 let layout = m.layout(for: item)
                 let page = layout.page(for: item.image)
                 let printed = try? layout.printedDots(for: item.image)
-                HStack {
-                    Text("Preview at \(m.zoom)x. Black prints; red is ink that will not print.").font(.caption)
-                    Spacer()
-                    Picker("Look", selection: $look) { ForEach(PreviewLook.allCases) { Text($0.title).tag($0) } }
-                        .pickerStyle(.segmented).frame(width: 110).labelsHidden()
-                        .help("Ink: smooth edges, as the tape looks. Dots: every dot as a square, to check detail.")
-                    Picker("Zoom", selection: $m.zoom) { ForEach([1, 2, 3, 4, 6, 8], id: \.self) { Text("\($0)x").tag($0) } }
-                        .pickerStyle(.segmented).frame(width: 260)
+                HStack(spacing: 12) {
+                    Text(item.displayName)
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(1).truncationMode(.middle).help(item.displayName)
+                    Spacer(minLength: 4)
+                    Picker("Preview appearance", selection: $look) {
+                        ForEach(PreviewLook.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented).frame(width: 100).labelsHidden()
+                    .help("Show smooth ink or inspect individual printer dots")
+                    Picker("Zoom", selection: $m.zoom) {
+                        ForEach([1, 2, 3, 4, 6, 8], id: \.self) { Text("\($0)×").tag($0) }
+                    }
+                    .fixedSize()
                 }
-                ScrollView([.horizontal, .vertical]) {
-                    LabelPaper(page: page, printed: printed, zoom: m.zoom, dieCut: (item.requiredTape ?? m.tapeKind) == .dieCut, hover: $hover)
-                        .padding(24)
-                        .accessibilityElement()
-                        .accessibilityLabel("Label preview, \(layout.labelLengthMM) millimetres")
-                        .accessibilityValue(item.displayName)
+                GeometryReader { viewport in
+                    ScrollView([.horizontal, .vertical]) {
+                        LabelPaper(page: page, printed: printed, zoom: m.zoom,
+                                   dieCut: (item.requiredTape ?? m.tapeKind) == .dieCut, hover: $hover)
+                            .accessibilityElement()
+                            .accessibilityLabel("Label preview, \(layout.labelLengthMM) millimetres")
+                            .accessibilityValue(item.displayName)
+                            .padding(24)
+                            .frame(minWidth: viewport.size.width, minHeight: viewport.size.height)
+                    }
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
-                .background(Color(nsColor: .underPageBackgroundColor))
-                HStack {
+                HStack(spacing: 12) {
                     if let h = hover {
-                        Text("Dot \(h.x), \(h.y)  ·  \(String(format: "%.1f", Double(h.x) / Double(dotsPerMM))) mm from the leading end")
+                        Text("Dot \(h.x), \(h.y) · \(String(format: "%.1f", Double(h.x) / Double(dotsPerMM))) mm from the leading end")
                     } else {
-                        Text("\(page.width) x \(page.height) dots, \(layout.labelLengthMM) mm")
+                        Text("\(layout.labelLengthMM) mm · \(page.width) × \(page.height) dots")
                     }
                     Spacer()
+                    if let printed, printed != page {
+                        Label("Unprintable ink in red", systemImage: "exclamationmark.triangle")
+                    }
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                if !item.designed {
-                    EditsBar(item: item).disabled(m.cutBatchActive)
+                if !item.designed && item.state != .done {
+                    EditsBar(item: item)
+                        .disabled(m.cutBatchActive)
                     if m.cropsImportedImage(item) {
                         Button("Fit Artwork to Tape…") {
                             m.artworkRequest = ArtworkRequest(urls: [item.url], replacing: item.id)
                         }.disabled(m.busy)
                     }
                 }
-                ForEach(item.warnings + layout.warnings(for: item.image), id: \.self) {
-                    Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.caption)
+                ForEach(item.warnings + layout.warnings(for: item.image), id: \.self) { warning in
+                    Label {
+                        Text(warning)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                    }
+                    .font(.caption)
                 }
             } else {
-                Spacer()
-                Text("No label selected").foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                Spacer()
+                let hasRows = !m.visibleQueue.isEmpty
+                ContentUnavailableView {
+                    if hasRows {
+                        Label("Select a label", systemImage: "tag")
+                    } else if m.showingPrinted {
+                        Label("No printed labels", systemImage: "printer")
+                    } else {
+                        Label("Create a label", systemImage: "tag")
+                    }
+                } description: {
+                    if hasRows {
+                        Text("Choose a label in the sidebar to preview its printed dots.")
+                    } else if !m.showingPrinted {
+                        Text("Drop an image here or start in the designer.")
+                    }
+                } actions: {
+                    if m.showingPrinted {
+                        Button("Browse Print History") { openWindow(id: "history") }
+                    } else {
+                        HStack {
+                            Button("Add Images…") { m.openPanel() }
+                            Button("Open Designer") { openWindow(id: "designer") }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(10)
+        .padding(14)
+        .onChange(of: m.selection) { _, _ in hover = nil }
     }
 }
 
-/// The label as it will come out: white tape with a soft shadow, rounded
-/// corners for die-cut labels, dots drawn as hard squares. Reports the dot
-/// under the pointer.
+/// Apply hover to the dot image before adding the decorative tape margin.
+/// Its local coordinates then match the bitmap at every zoom.
 struct LabelPaper: View {
     let page: Bitmap
     let printed: Bitmap?
@@ -355,22 +466,22 @@ struct LabelPaper: View {
     @Binding var hover: (x: Int, y: Int)?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: dieCut ? CGFloat(2 * dotsPerMM * zoom) / 2 : 0)
-        // A margin of bare tape round the dots, so a border at the edge stays visible on a dark background.
+        let shape = RoundedRectangle(cornerRadius: dieCut ? CGFloat(dotsPerMM * zoom) : 0)
         DotsImage(bitmap: page, printed: printed, pointsPerDot: CGFloat(zoom))
-            .padding(CGFloat(2 * zoom))
-            .background(Color.white)
-            .clipShape(shape)
-            .overlay(shape.stroke(Color.black.opacity(0.15), lineWidth: 1))
-            .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let p):
+                    guard p.x >= 0, p.y >= 0 else { hover = nil; return }
                     let x = Int(p.x) / max(1, zoom), y = Int(p.y) / max(1, zoom)
-                    hover = (0..<page.width).contains(x) && (0..<page.height).contains(y) ? (x, y) : nil
+                    hover = x < page.width && y < page.height ? (x, y) : nil
                 case .ended: hover = nil
                 }
             }
+            .padding(CGFloat(2 * zoom))
+            .background(Color.white)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.black.opacity(0.15), lineWidth: 1))
+            .shadow(color: .black.opacity(0.16), radius: 4, y: 2)
     }
 }
 
@@ -379,33 +490,39 @@ struct LabelPaper: View {
 struct EditsBar: View {
     @EnvironmentObject var m: AppModel
     let item: QueueItem
+    @State private var showEdits = false
 
     var body: some View {
         let base = item.original ?? item.image
         let cropH = item.edits.crop ? (ImageTools.inkBounds(base)?.h ?? base.height) : base.height
         let fit = ImageTools.fitScale(height: cropH)
-        HStack(spacing: 14) {
-            Toggle("Crop to ink", isOn: bind(\.crop)).help("Trim blank edges")
-            Toggle("Thicken", isOn: bind(\.dilate)).help("Grow ink by 1 dot so hairlines survive thermal paper")
-            Toggle("Invert", isOn: bind(\.invert)).help("White on black")
-            Picker("Scale", selection: bind(\.scale)) {
-                ForEach(1...4, id: \.self) { n in Text("\(n)x").tag(n) }
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 200)
-            .help("Repeat each dot n x n. Whole numbers only: no smoothing.")
-            if fit > 1 && item.edits.scale != fit {
-                Button("Fit height (\(fit)x)") { var e = item.edits; e.scale = fit; m.setEdits(e, for: item.id) }
-                    .buttonStyle(.link)
-            }
-            Spacer()
+        HStack(spacing: 10) {
+            Button { showEdits.toggle() } label: { Label("Adjust Image", systemImage: "slider.horizontal.3") }
+                .popover(isPresented: $showEdits) {
+                    Form {
+                        Toggle("Crop to ink", isOn: bind(\.crop)).help("Trim blank edges")
+                        Toggle("Thicken", isOn: bind(\.dilate)).help("Grow ink by one dot")
+                        Toggle("Invert", isOn: bind(\.invert)).help("White on black")
+                        Picker("Scale", selection: bind(\.scale)) {
+                            ForEach(1...4, id: \.self) { n in Text("\(n)×").tag(n) }
+                        }.pickerStyle(.segmented)
+                        if fit > 1 && item.edits.scale != fit {
+                            Button("Fit height (\(fit)×)") {
+                                var edits = item.edits
+                                edits.scale = fit
+                                m.setEdits(edits, for: item.id)
+                            }
+                        }
+                    }
+                    .padding(16).frame(width: 280)
+                }
             if !item.edits.isIdentity {
-                Text("\(base.width) x \(base.height) → \(item.image.width) x \(item.image.height)").monospacedDigit().foregroundStyle(.secondary)
+                Text("\(base.width) × \(base.height) → \(item.image.width) × \(item.image.height) dots")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Button("Reset") { m.setEdits(ImageEdits(), for: item.id) }
+                    .help("Reset image adjustments")
             }
         }
-        .toggleStyle(.checkbox)
-        .font(.callout)
     }
 
     func bind<T>(_ k: WritableKeyPath<ImageEdits, T>) -> Binding<T> {
@@ -416,20 +533,10 @@ struct EditsBar: View {
 struct SettingsBar: View {
     @EnvironmentObject var m: AppModel
     @State private var confirmCropping = false
+    @State private var showSettings = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Picker("Selected tape", selection: Binding(get: { m.tapeKind }, set: { m.tapeKind = $0 })) {
-                    Text("15 mm continuous").tag(TapeKind.continuous)
-                    Text("Die-cut").tag(TapeKind.dieCut)
-                }.fixedSize()
-                Toggle("Length from image", isOn: $m.autoLength).toggleStyle(.checkbox)
-                Stepper("Length \(m.labelLengthMM) mm", value: $m.labelLengthMM, in: 10...200).disabled(m.autoLength).fixedSize()
-                Stepper("Density \(m.density)", value: $m.density, in: m.profile.densityRange).fixedSize()
-                Stepper("Default copies \(m.copies)", value: $m.copies, in: 1...99).fixedSize()
-                Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }.fixedSize()
-            }
-            .disabled(m.busy)
             if let prompt = m.cutPrompt {
                 VStack(alignment: .leading, spacing: 2) {
                     if let seconds = prompt.secondsRemaining {
@@ -443,7 +550,12 @@ struct SettingsBar: View {
                 }
             }
             HStack(spacing: 10) {
-                if !m.busy {
+                if !m.busy && !m.showingPrinted {
+                    Button { showSettings.toggle() } label: {
+                        Label("Print Settings", systemImage: "slider.horizontal.3")
+                    }
+                    .popover(isPresented: $showSettings) { settings }
+                    Divider().frame(height: 16)
                     CutModeControls(mode: Binding(get: { m.cutMode }, set: { m.cutMode = $0 }),
                                     interval: Binding(get: { m.cutIntervalSeconds }, set: { m.cutIntervalSeconds = $0 }))
                 }
@@ -470,6 +582,9 @@ struct SettingsBar: View {
                         Button(m.pauseRequested ? "Pausing…" : "Pause") { m.pause() }.disabled(m.pauseRequested)
                         Button("Cancel") { m.cancel() }
                     }
+                } else if m.showingPrinted {
+                    Button("Review Queue") { m.showPrinted(false) }
+                        .buttonStyle(.borderedProminent)
                 } else {
                     Button("Print \(m.estimate.labels)") {
                         if m.pending.contains(where: m.cropsImportedImage) {
@@ -493,6 +608,24 @@ struct SettingsBar: View {
         } message: {
             Text("At least one image extends beyond the selected length or printable height. Review its preview to adjust the length or fit the artwork before printing.")
         }
+    }
+
+    private var settings: some View {
+        Form {
+            Picker("Selected tape", selection: Binding(get: { m.tapeKind }, set: { m.tapeKind = $0 })) {
+                Text("15 mm continuous").tag(TapeKind.continuous)
+                Text("Die-cut").tag(TapeKind.dieCut)
+            }
+            Toggle("Length from image", isOn: $m.autoLength)
+            Stepper("Length \(m.labelLengthMM) mm", value: $m.labelLengthMM, in: 10...200)
+                .disabled(m.autoLength)
+            Stepper("Density \(m.density)", value: $m.density, in: m.profile.densityRange)
+            Stepper("Default copies \(m.copies)", value: $m.copies, in: 1...99)
+            Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }
+        }
+        .monospacedDigit()
+        .padding(16).frame(width: 310)
+        .disabled(m.busy)
     }
 }
 

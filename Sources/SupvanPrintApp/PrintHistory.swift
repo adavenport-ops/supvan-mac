@@ -1,0 +1,166 @@
+#if os(macOS)
+import Accessibility
+import AppKit
+import SupvanLabels
+import SwiftUI
+
+/// Batch ID and position distinguish repeated copies of the same source file.
+struct HistoryLabel: Identifiable {
+    struct ID: Hashable {
+        let batch: UUID
+        let position: Int
+    }
+
+    let id: ID
+    let saved: SavedLabel
+}
+
+struct HistoryGroup: Identifiable {
+    let id: UUID
+    let date: Date
+    let labels: [HistoryLabel]
+
+    static func matching(_ batches: [PrintBatch], query: String) -> [Self] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return batches.compactMap { batch in
+            let labels = batch.labels.enumerated().compactMap { position, saved -> HistoryLabel? in
+                guard term.isEmpty || saved.name.localizedStandardContains(term) else { return nil }
+                return HistoryLabel(id: .init(batch: batch.id, position: position), saved: saved)
+            }
+            return labels.isEmpty ? nil : Self(id: batch.id, date: batch.date, labels: labels)
+        }
+    }
+}
+
+private func historyDate(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = .autoupdatingCurrent
+    formatter.dateFormat = "yyyy-MM-dd HH:mm z"
+    return formatter.string(from: date)
+}
+
+struct PrintHistoryMenu: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Browse Print History…") { openWindow(id: "history") }
+        if !model.history.isEmpty {
+            Menu("Add Recent Batch to Queue") {
+                ForEach(model.history.prefix(15)) { batch in
+                    let names = batch.labels.prefix(2).map(\.name).joined(separator: ", ")
+                    Button("\(historyDate(batch.date)) · \(batch.count) \(batch.count == 1 ? "label" : "labels") · \(names)\(batch.labels.count > 2 ? "…" : "")") {
+                        model.reprint(batch)
+                    }
+                }
+            }
+            .disabled(model.busy)
+            Divider()
+            Button("Clear History…") {
+                let alert = NSAlert()
+                alert.messageText = "Clear print history?"
+                alert.informativeText = "This removes all saved batches from print history. Labels already in the queue are kept."
+                alert.addButton(withTitle: "Cancel")
+                alert.addButton(withTitle: "Clear History").hasDestructiveAction = true
+                if alert.runModal() == .alertSecondButtonReturn { model.clearHistory() }
+            }
+            .disabled(model.busy)
+        }
+    }
+}
+
+struct PrintHistoryView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var query = ""
+    @State private var selection: HistoryLabel.ID?
+    @State private var copies = 1
+    @State private var feedback: String?
+
+    var body: some View {
+        let groups = HistoryGroup.matching(model.history, query: query)
+        let entries = groups.flatMap(\.labels)
+        let selected = entries.first { $0.id == selection }
+        NavigationStack {
+            VStack(spacing: 0) {
+                if groups.isEmpty {
+                    if model.history.isEmpty {
+                        ContentUnavailableView("No print history", systemImage: "clock",
+                                               description: Text("Completed print batches appear here."))
+                    } else {
+                        ContentUnavailableView.search(text: query)
+                    }
+                } else {
+                    labelList(groups)
+                }
+
+                if let selected {
+                    Divider()
+                    repeatControls(selected.saved)
+                }
+            }
+            .navigationTitle("Print History")
+            .searchable(text: $query, prompt: "Search label names")
+            .onChange(of: entries.map(\.id), initial: true) { _, ids in
+                if let selection, ids.contains(selection) { return }
+                selection = ids.first
+            }
+            .onChange(of: selection) { _, _ in
+                feedback = nil
+                copies = 1
+            }
+        }
+        .frame(minWidth: 420, minHeight: 300)
+    }
+    private func labelList(_ groups: [HistoryGroup]) -> some View {
+        List(selection: $selection) {
+            ForEach(groups) { group in
+                Section(historyDate(group.date)) {
+                    ForEach(group.labels) { entry in
+                        HStack {
+                            Text(entry.saved.name)
+                                .lineLimit(1).truncationMode(.middle)
+                                .help(entry.saved.name)
+                            Spacer()
+                            if let length = entry.saved.lengthMM {
+                                Text("\(length) mm")
+                                    .foregroundStyle(.secondary).monospacedDigit()
+                            }
+                        }
+                        .tag(entry.id)
+                    }
+                }
+            }
+        }
+        .listStyle(.inset)
+    }
+
+    private func repeatControls(_ label: SavedLabel) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let feedback {
+                Text(feedback).font(.callout)
+            }
+            HStack {
+                Stepper("Copies: \(copies)", value: $copies, in: 1...99)
+                    .fixedSize().monospacedDigit()
+                Spacer()
+                Button("Add to Queue") {
+                    let result: String
+                    if model.queueHistoryLabel(label, copies: copies) {
+                        result = "Added \(copies) \(copies == 1 ? "copy" : "copies") of \(label.name) to the queue."
+                    } else {
+                        result = "Couldn’t add \(label.name). The source image could not be opened."
+                    }
+                    feedback = result
+                    AccessibilityNotification.Announcement(result).post()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+            }
+            .disabled(model.busy)
+        }
+        .padding(12)
+    }
+
+}
+#endif
