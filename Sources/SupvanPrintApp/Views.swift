@@ -10,8 +10,11 @@ func nsImage(_ b: Bitmap, printed: Bitmap? = nil) -> NSImage {
     var px = [UInt8](repeating: 255, count: b.width * b.height * 4)
     for i in 0..<(b.width * b.height) {
         let inked = b.data[i] != 0
-        let prints = printed.map { $0.data[i] != 0 } ?? inked
-        let (r, g, bl): (UInt8, UInt8, UInt8) = inked ? (prints ? (0, 0, 0) : (210, 60, 60)) : (255, 255, 255)
+        // Explicit types: Swift 6.1 (Xcode 16.4) mis-infers the nested ternary as Bool?.
+        let prints: Bool = printed.map { $0.data[i] != 0 } ?? inked
+        let rgb: (UInt8, UInt8, UInt8)
+        if !inked { rgb = (255, 255, 255) } else if prints { rgb = (0, 0, 0) } else { rgb = (210, 60, 60) }
+        let (r, g, bl) = rgb
         px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = bl; px[i * 4 + 3] = 255
     }
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: b.width, pixelsHigh: b.height, bitsPerSample: 8,
