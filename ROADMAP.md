@@ -24,7 +24,9 @@ The baseline includes [app identity](https://github.com/adavenport-ops/supvan-ma
 | 2. Make reusable label designs | Add licensed typefaces and script coverage, reusable shape and frame presets, a freehand sketch tool and a searchable custom template library. Inspect the vendor's curve action before scoping it. | Build a framed label in supported scripts, save it locally and print it at the intended size. Compare the preview and queue bitmaps. Recreate a representative vendor design and document the migration steps. |
 | 3. Run repeat jobs and manage expiry | Add reusable spreadsheet column mappings, row-level preview and exclusions, and formatted date/time fields with local label-linked reminders. | Import a second worksheet with different headers, exclude bad rows, and print the expected rows in order. Create an expiry label, relaunch, open it from one notification and reprint its original values without rescheduling. |
 
-### Replacement exit criteria
+For daily use on the maintainer’s E11, try each workflow as it lands and record any step that still requires Katasymbol.
+
+### Evidence for a public E11 replacement claim
 
 - On two physical E11 units, run from a clean Mac app install through setup, quick text, a prepared image, a reopened editable label and a workbook batch. Cover 15 mm continuous and supported 40 × 12 mm die-cut stock. Record unit and firmware, stock, app build, density, observed edge loss, 20 mm ruler measurement, die-cut registration and phone/scanner results. [Hardware guide](docs/HARDWARE-TEST.md) · [Calibration evidence](docs/adr/0005-artwork-preparation.md)
 - Prove the batch workflow with the tracked 40-label run. Check row order, copies, pause, recovery after a disconnect or stock change, and history reprint without duplicates or silent loss. Verify that preview and print use the same approved dots. [Batch trial #7](https://github.com/adavenport-ops/supvan-mac/issues/7)
