@@ -29,7 +29,7 @@ A template is a JSON layout in printer dots, with `{{field}}` placeholders. `Sup
 
 ## Starter templates
 
-Thirteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
+Fourteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
 
 Each carries `sample` values. `e11print render --template <id>` and `preview_label` with no values show the sample; printing never falls back to it, so a missing field is an error. A starter marked `"tape": "die-cut"` selects die-cut tape unless you pass `--tape`.
 
@@ -89,6 +89,12 @@ Instruments, helmets, flight cases: item, serial and owner. Fields: `item`, `ser
 
 ![Gear label](templates/gear-label.png)
 
+### `icon-label`, 50 mm
+
+A large icon beside a title and a note; pick any icon by name. Fields: `icon`, `title`, `note`.
+
+![Icon label](templates/icon-label.png)
+
 ### `name-tag`, 60 mm
 
 Large name with a role or pronouns line under it. Fields: `name`, `role`.
@@ -121,6 +127,7 @@ Scan to join: phones read the QR as a Wi-Fi network (WPA). Fields: `ssid`, `pass
 | `box` | `x y w h` plus optional `thickness` (default 2) and `fill` |
 | `line` | `x1 y1 x2 y2` plus optional `thickness` (default 2) |
 | `qr` | `x y size data` plus optional `ecc` (`L`, `M`, `Q` or `H`, default `M`). Modules are whole dots, as large as fit in `size` |
+| `icon` | `x y size name` plus optional `invert`. `name` is a bundled icon (`wifi` or `lucide:wifi`) and may be a `{{field}}`. Drawn at the largest stored size that fits `size` (16, 24, 32, 48, 64 or 88 dots), centred. See docs/ICONS.md |
 | `barcode` | `x y h data` plus optional `symbology` (`code128`), `moduleDots` (default 2) and `w` (centre the barcode in this width) |
 
 ## Optional metadata

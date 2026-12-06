@@ -61,6 +61,7 @@ public struct Template: Codable, Equatable, Sendable {
         case line(Line)
         case barcode(Barcode)
         case qr(QR)
+        case icon(Icon)
 
         public struct Text: Codable, Equatable, Sendable {
             public var x: Int, y: Int, w: Int, h: Int
@@ -119,7 +120,20 @@ public struct Template: Codable, Equatable, Sendable {
             }
         }
 
-        enum Kind: String, Codable { case text, box, line, barcode, qr }
+        public struct Icon: Codable, Equatable, Sendable {
+            public var x: Int, y: Int
+            /// Square side in dots. Drawn at the largest stored size that fits, centred.
+            public var size: Int
+            /// "wifi" or "lucide:wifi"; may hold {{field}} placeholders.
+            public var name: String
+            /// White icon on a black square.
+            public var invert: Bool?
+            public init(x: Int, y: Int, size: Int, name: String, invert: Bool? = nil) {
+                self.x = x; self.y = y; self.size = size; self.name = name; self.invert = invert
+            }
+        }
+
+        enum Kind: String, Codable { case text, box, line, barcode, qr, icon }
         enum K: String, CodingKey { case type }
 
         public init(from decoder: Decoder) throws {
@@ -130,6 +144,7 @@ public struct Template: Codable, Equatable, Sendable {
             case .line: self = .line(try Line(from: decoder))
             case .barcode: self = .barcode(try Barcode(from: decoder))
             case .qr: self = .qr(try QR(from: decoder))
+            case .icon: self = .icon(try Icon(from: decoder))
             }
         }
 
@@ -141,6 +156,7 @@ public struct Template: Codable, Equatable, Sendable {
             case .line(let v): try c.encode(Kind.line, forKey: .type); try v.encode(to: encoder)
             case .barcode(let v): try c.encode(Kind.barcode, forKey: .type); try v.encode(to: encoder)
             case .qr(let v): try c.encode(Kind.qr, forKey: .type); try v.encode(to: encoder)
+            case .icon(let v): try c.encode(Kind.icon, forKey: .type); try v.encode(to: encoder)
             }
         }
     }
@@ -175,6 +191,7 @@ public struct Template: Codable, Equatable, Sendable {
             case .text(let t): s = t.text
             case .barcode(let b): s = b.data
             case .qr(let q): s = q.data
+            case .icon(let i): s = i.name
             default: continue
             }
             for f in Self.placeholders(in: s) where !seen.contains(f) { seen.append(f) }
@@ -214,6 +231,7 @@ public struct Template: Codable, Equatable, Sendable {
             case .text(var v): v.text = Self.fill(v.text, record); return .text(v)
             case .barcode(var v): v.data = Self.fill(v.data, record); return .barcode(v)
             case .qr(var v): v.data = Self.fill(v.data, record); return .qr(v)
+            case .icon(var v): v.name = Self.fill(v.name, record); return .icon(v)
             default: return $0
             }
         }

@@ -152,6 +152,18 @@ public final class PrinterTools: @unchecked Sendable {
         }
     }
 
+    /// Icons at 48 dots in rows of 8, 8 dots apart, for a quick look.
+    static func iconSheet(_ names: [String]) -> Bitmap {
+        let cell = 56, cols = min(8, max(1, names.count)), rows = (names.count + 7) / 8
+        var c = Canvas(width: cols * cell + 8, height: rows * cell + 8)
+        for (i, n) in names.enumerated() {
+            guard let (set, name) = Icons.find(n), let bm = set.bitmap(name, atMost: 48) else { continue }
+            let x0 = 8 + (i % 8) * cell, y0 = 8 + (i / 8) * cell
+            for (y, row) in bm.ink.enumerated() { for (x, ink) in row.enumerated() where ink { c.set(x0 + x, y0 + y) } }
+        }
+        return c.bitmap
+    }
+
     func describe(_ ls: [Prepared], s: Settings) -> String {
         var lines = ls.map { l in
             "\(l.name): \(l.page.width) x \(l.page.height) dots, \(l.lengthMM) mm" + (l.warnings.isEmpty ? "" : "\n  warning: " + l.warnings.joined(separator: "\n  warning: "))
@@ -221,6 +233,18 @@ public final class PrinterTools: @unchecked Sendable {
                     ])
                 }
                 return .text(String(decoding: JSON.array(items).serialized(), as: UTF8.self))
+            },
+            Tool(name: "search_icons",
+                 description: "Search the bundled 1-bit icons by name or tag (e.g. \"battery\", \"instrument\", \"warning\"). Returns names and tags, plus a preview sheet of the top matches at 48 dots. Use a name in a template icon element: {\"type\":\"icon\",\"x\":4,\"y\":4,\"size\":88,\"name\":\"wifi\"}. Does not print.",
+                 inputSchema: ["type": "object", "required": ["query"], "properties": [
+                    "query": ["type": "string"],
+                    "limit": ["type": "integer", "minimum": 1, "maximum": 100, "description": "Default 24."],
+                 ]]) { a in
+                guard let q = a["query"]?.string, !q.isEmpty else { return .error("query is required") }
+                let hits = Icons.search(q, limit: min(100, max(1, a["limit"]?.int ?? 24)))
+                guard !hits.isEmpty else { return .text("No icons match \"\(q)\".") }
+                let list = hits.map { "\($0.name)  (\($0.tags.prefix(6).joined(separator: ", ")))" }.joined(separator: "\n")
+                return ToolResult([.text(list), .image(data: PNG.encode(Self.iconSheet(hits.prefix(24).map(\.name)), scale: 2), mimeType: "image/png")])
             },
             Tool(name: "printer_status",
                  description: "Connect to the label printer and report model, battery, loaded tape and any errors. Does not print.",

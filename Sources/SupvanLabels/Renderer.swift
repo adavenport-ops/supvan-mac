@@ -27,6 +27,8 @@ public enum Renderer {
                 warnings += try drawBarcode(b, on: &c, index: n)
             case .qr(let q):
                 warnings += try drawQR(q, on: &c, index: n)
+            case .icon(let i):
+                warnings += try drawIcon(i, on: &c, index: n)
             }
         }
         return RenderResult(bitmap: c.bitmap, warnings: warnings)
@@ -99,6 +101,20 @@ public enum Renderer {
         var warnings: [String] = []
         if m < 2 { warnings.append("QR \(index + 1): \(code.size) modules in \(q.size) dots gives 1-dot modules, which may not scan; shorten the data or enlarge it") }
         if q.x + q.size > c.width || q.y + q.size > c.height || q.x < 0 || q.y < 0 { warnings.append("QR \(index + 1) runs off the label") }
+        return warnings
+    }
+
+    static func drawIcon(_ i: Template.Element.Icon, on c: inout Canvas, index: Int) throws -> [String] {
+        guard let (set, name) = Icons.find(i.name), let bm = set.bitmap(name, atMost: i.size) else {
+            let near = Icons.search(i.name, limit: 3).map(\.name)
+            throw LabelError.template("Icon \(index + 1): no icon named \"\(i.name)\"" + (near.isEmpty ? "" : ". Did you mean \(near.joined(separator: ", "))?"))
+        }
+        let off = (i.size - bm.size) / 2
+        if i.invert == true { c.fill(x: i.x, y: i.y, w: i.size, h: i.size) }
+        for (y, row) in bm.ink.enumerated() { for (x, ink) in row.enumerated() where ink { c.set(i.x + off + x, i.y + off + y, i.invert != true) } }
+        var warnings: [String] = []
+        if bm.size > i.size { warnings.append("Icon \(index + 1): \(i.size) dots is below the smallest size (\(bm.size)); it overflows its box") }
+        if i.x < 0 || i.y < 0 || i.x + i.size > c.width || i.y + i.size > c.height { warnings.append("Icon \(index + 1) runs off the label") }
         return warnings
     }
 

@@ -6,6 +6,7 @@
 //   e11print [print] <file.png | folder/> [options]
 //   e11print [print] --template <t.json> [--data rows.csv|.xlsx | --field name=value ...] [options]
 //   e11print templates
+//   e11print icons <search words>
 //   e11print render --template <t.json> [--data rows.csv|.xlsx | --field ...] --out <folder> [--scale 1]
 //
 // Options:
@@ -76,7 +77,7 @@ func parse(_ args: [String]) -> Options {
     while i < args.count {
         let a = args[i]
         switch a {
-        case "scan", "status", "test-pattern", "print", "render", "templates":
+        case "scan", "status", "test-pattern", "print", "render", "templates", "icons":
             if o.paths.isEmpty && o.command == "print" { o.command = a } else { o.paths.append(a) }
         case "--tape":
             o.tapeSet = true
@@ -121,7 +122,7 @@ func parse(_ args: [String]) -> Options {
 
 let usage = """
 usage: e11print scan | status | test-pattern [options] | [print] <file.png|folder> [options]
-       e11print templates
+       e11print templates | icons <search words>
        e11print [print|render] --template t.json [--data rows.csv|.xlsx | --field k=v ...] [options]
 see the top of Sources/e11print/main.swift or README.md for options
 """
@@ -248,6 +249,13 @@ func run() async throws {
             for w in s.displayWarnings { print("Warning: \(w)") }
         }
         print("Frame log: \(log)")
+    case "icons":
+        let q = o.paths.joined(separator: " ")
+        guard !q.isEmpty else { fail("icons needs search words, e.g. `e11print icons battery`") }
+        let hits = Icons.search(q, limit: 40)
+        if hits.isEmpty { print("No icons match \"\(q)\"."); return }
+        for h in hits { print("\(h.name.padding(toLength: 28, withPad: " ", startingAt: 0)) \(h.tags.prefix(6).joined(separator: ", "))") }
+        print("Use in a template: { \"type\": \"icon\", \"x\": 4, \"y\": 4, \"size\": 88, \"name\": \"\(hits[0].name)\" }")
     case "templates":
         for s in StarterTemplates.all {
             let t = s.template

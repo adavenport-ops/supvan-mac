@@ -67,7 +67,7 @@ final class MCPTests: XCTestCase {
     func testToolList() async throws {
         let r = try await rpc("tools/list")
         let names = r["result"]?["tools"]?.array?.compactMap { $0["name"]?.string }
-        XCTAssertEqual(names, ["list_templates", "printer_status", "preview_label", "print_labels", "test_pattern", "confirm_print"])
+        XCTAssertEqual(names, ["list_templates", "search_icons", "printer_status", "preview_label", "print_labels", "test_pattern", "confirm_print"])
     }
 
     func testPreviewNeverPrints() async throws {
@@ -120,6 +120,16 @@ final class MCPTests: XCTestCase {
         XCTAssertEqual(badTape["isError"], true)
         let unknown = try await rpc("tools/call", ["name": "format_disk"])
         XCTAssertEqual(unknown["error"]?["code"]?.int, -32602)
+    }
+
+    func testSearchIcons() async throws {
+        let r = try await call("search_icons", ["query": "guitar"])
+        XCTAssertEqual(r["isError"], false, text(r))
+        XCTAssertTrue(text(r).hasPrefix("guitar"), text(r))
+        XCTAssertEqual(r["content"]?.array?.filter { $0["type"] == "image" }.count, 1)
+        let none = try await call("search_icons", ["query": "zzzz-nothing"])
+        XCTAssertTrue(text(none).contains("No icons match"))
+        XCTAssertTrue(backend.printer.writes.isEmpty)
     }
 
     func testStarterTemplates() async throws {
