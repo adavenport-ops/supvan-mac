@@ -81,6 +81,13 @@ final class DesignerModel: ObservableObject {
         fileURL = url
     }
 
+    func applyDescription(_ draft: Template, replacing original: Template, document: UUID) throws {
+        guard documentID == document, template == original else {
+            throw LabelError.template("The open label changed. Reopen Describe a Label to use its current size and layers.")
+        }
+        editor.edit { $0.elements = draft.elements }
+    }
+
     func add(_ kind: String, iconName: String? = nil) {
         let b = editor.selection.map { bounds(at: $0) }
         let x = min(max(0, (b.map { $0.x + 8 } ?? 8)), max(0, template.widthDots - 40))
@@ -155,6 +162,12 @@ final class DesignerModel: ObservableObject {
 }
 
 struct DesignerView: View {
+    private struct DraftRequest: Identifiable {
+        let id: UUID
+        let original: Template
+        let profile: ProtocolProfile
+    }
+
     private struct SpreadsheetReview: Identifiable {
         let id = UUID()
         let file: URL
@@ -177,6 +190,7 @@ struct DesignerView: View {
     @StateObject private var m = DesignerModel()
     @State private var showIcons = false
     @State private var spreadsheetReview: SpreadsheetReview?
+    @State private var draftRequest: DraftRequest?
     @FocusState private var canvasFocused: Bool
 
     private func addLayer(_ kind: String) {
@@ -201,6 +215,9 @@ struct DesignerView: View {
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Menu {
+                    Button("Describe a Label…") {
+                        draftRequest = DraftRequest(id: m.documentID, original: m.template, profile: m.profile)
+                    }
                     Button("New 50 mm label") { m.load(Template(name: "Untitled", lengthMM: 50, elements: [])) }
                     Divider()
                     ForEach(StarterTemplates.all, id: \.id) { s in
@@ -248,6 +265,12 @@ struct DesignerView: View {
                     }
                 } label: { Label("Add to Queue", systemImage: "tray.and.arrow.down").labelStyle(.titleAndIcon) }
                 .accessibilityLabel("Add to Queue")
+            }
+        }
+        .sheet(item: $draftRequest) { request in
+            DescribeLabelView(original: request.original, profile: request.profile) { draft in
+                try m.applyDescription(draft, replacing: request.original, document: request.id)
+                canvasFocused = true
             }
         }
         .sheet(item: $spreadsheetReview) { request in
