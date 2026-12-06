@@ -6,6 +6,16 @@ Open it from the app's toolbar (Designer) or with Shift-Command-D.
 
 The canvas is the renderer's own 1-bit output, zoomed with no smoothing: the same bitmap the printer gets. Dots the head can't print are tinted red: one column at each end on the default e-series profile, 16 columns and 4 rows on g15. At zoom 6 and up a dot grid appears, with a darker line every millimetre.
 
+## Fit a label to a vial
+
+Open **Designer → Inspector → Label → Fit to Container…**. Enter the outside diameter or wrap a paper strip around the straight body, mark where the ends meet and enter the measured circumference. Enter the height between the shoulder and the rounded base, the physical tape width and the minimum gap you want between the cut ends. The default gap is 3 mm. On the E11, a 15 mm roll still needs a 15 mm straight wall even if your artwork occupies only 11 mm.
+
+The **3 mL vial** example uses a 17 mm outside diameter. Its 40 mm package dimension includes the neck, so measure the usable straight wall on your own vial. With a 17 mm body, a 55 mm cut overlaps by about 1.59 mm. A 44 mm cut leaves a 9.41 mm gap. The maximum whole-millimetre length with the default gap is 50 mm.
+
+You can leave the straight-wall height blank to size the wrap. The sheet then marks the tape height unchecked. A measured wall shorter than the tape blocks applying the change. **Apply Length** resizes the canvas in one undoable step. The sheet counts layers that would run off the proposed canvas. Reposition or shorten those layers in the designer. For die-cut stock, also match the physical die length.
+
+**Save Fit Proof…** exports the current canvas at its current cut length. Apply any length change first, then reopen the sheet for the revised proof. Print the PDF at 100%, check the scale mark, cut out the physical tape outline and wrap it around the vial to confirm the fit.
+
 ## Editing
 
 | Action | How |

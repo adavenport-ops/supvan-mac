@@ -22,6 +22,10 @@ status section at the end of each working session.
 - **Not yet clicked through by a person on a Mac:** the UI from #37 onwards (designer, Quick Label, setup, edits, queue v2, Services). A screenshot pass against the HIG is part of #30.
 - **E11 CLI bring-up complete on one unit with 15 mm continuous tape.** Both profiles printed over BLE. E-series remains the default. PR #46 records the observed top-row and end-column loss and adds warnings. [ADR 0004](docs/adr/0004-e11-bring-up-results.md)
 
+### Cylindrical container labels
+
+The designer checks the seam and the usable straight wall independently. The 3 mL reference has a 17 mm body and a 40 mm overall height. A 44 mm cut leaves a nominal 9.4 mm gap. **Save Fit Proof…** exports the current label and its physical stock outline at 100% scale. Verify the 20 mm reference and wrap a paper cutout to confirm placement on the actual container. [Designer guide](docs/DESIGNER.md)
+
 ### Cut batches
 
 The print queue offers continuous output, a timed cut between completed copies, and a manual **Print Next Label** step. **File → Print Image Batch…** prints just the selected printer-ready images and defaults to Timed cut, with a 5-second wait by default. The app reads stock and status before each job and saves remaining copies and incremental history for cut batches. `CutBatchTests` covers advancement, pause, resume, stop, disconnect and fresh status checks with the E11 simulator.
