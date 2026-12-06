@@ -155,7 +155,8 @@ private struct ContainerFitSheet: View {
             Button("Use 3 mL vial diameter (17 mm)") {
                 values.useThreeMillilitreVial()
             }
-            Text("The 3 mL example is 40 mm tall including the neck. Measure its straight wall separately.")
+            Text("40 mm includes the neck. Measure the straight wall.")
+                .fixedSize(horizontal: false, vertical: true)
                 .font(.caption).foregroundStyle(.secondary)
             entry("Minimum seam gap", $values.seamGap)
             entry("Straight-wall height", $values.straightWall)
