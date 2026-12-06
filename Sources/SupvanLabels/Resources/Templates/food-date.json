@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Food date",
+  "summary": "Freezer and fridge: what it is, when it was made, when to use it by",
+  "lengthMM": 40,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "item": "Beef chilli", "made": "2026-12-06", "use_by": "2027-03-06" },
+  "elements": [
+    { "type": "text", "x": 4, "y": 2, "w": 312, "h": 36, "text": "{{item}}", "size": 32, "fit": true },
+    { "type": "line", "x1": 4, "y1": 40, "x2": 315, "y2": 40, "thickness": 2 },
+    { "type": "text", "x": 4, "y": 44, "w": 312, "h": 22, "text": "Made {{made}}", "size": 20, "weight": "regular", "fit": true },
+    { "type": "text", "x": 4, "y": 68, "w": 312, "h": 26, "text": "Use by {{use_by}}", "size": 24, "fit": true }
+  ]
+}

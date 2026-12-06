@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Asset tag, QR",
+  "summary": "Laptop and equipment tag: QR of the asset id, name, id and owner",
+  "lengthMM": 50,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "name": "MacBook Pro 14", "asset": "A-0042", "owner": "IT department" },
+  "elements": [
+    { "type": "box", "x": 0, "y": 0, "w": 400, "h": 96, "thickness": 2 },
+    { "type": "qr", "x": 10, "y": 10, "size": 76, "data": "{{asset}}", "ecc": "M" },
+    { "type": "text", "x": 98, "y": 4, "w": 294, "h": 34, "text": "{{name}}", "size": 32, "fit": true },
+    { "type": "text", "x": 98, "y": 38, "w": 294, "h": 30, "text": "{{asset}}", "size": 24, "fit": true },
+    { "type": "text", "x": 98, "y": 70, "w": 294, "h": 22, "text": "{{owner}}", "size": 16, "weight": "regular", "fit": true }
+  ]
+}

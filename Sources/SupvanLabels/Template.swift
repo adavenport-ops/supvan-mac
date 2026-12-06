@@ -34,9 +34,17 @@ public struct Template: Codable, Equatable, Sendable {
     /// Rows across the tape. 96 for 12 and 15 mm tape on the E11.
     public var heightDots: Int
     public var elements: [Element]
+    /// One line on what the label is for. Optional.
+    public var summary: String?
+    /// Tape the layout is meant for: "continuous" or "die-cut". A hint only; the print settings decide.
+    public var tape: String?
+    /// Example values for every field, used for previews and the gallery. Optional.
+    public var sample: [String: String]?
 
-    public init(name: String, lengthMM: Int, heightDots: Int = 96, elements: [Element]) {
+    public init(name: String, lengthMM: Int, heightDots: Int = 96, elements: [Element],
+                summary: String? = nil, tape: String? = nil, sample: [String: String]? = nil) {
         version = Self.currentVersion; self.name = name; self.lengthMM = lengthMM; self.heightDots = heightDots; self.elements = elements
+        self.summary = summary; self.tape = tape; self.sample = sample
     }
 
     public var widthDots: Int { lengthMM * SupvanCore.dotsPerMM }
@@ -145,6 +153,7 @@ public struct Template: Codable, Equatable, Sendable {
         guard t.version == currentVersion else { throw LabelError.template("Template version \(t.version) is not supported (expected \(currentVersion))") }
         guard (5...300).contains(t.lengthMM) else { throw LabelError.template("lengthMM must be 5 to 300") }
         guard (8...SupvanCore.headDots).contains(t.heightDots) else { throw LabelError.template("heightDots must be 8 to \(SupvanCore.headDots)") }
+        if let tape = t.tape, !["continuous", "die-cut"].contains(tape) { throw LabelError.template("tape must be continuous or die-cut") }
         return t
     }
 

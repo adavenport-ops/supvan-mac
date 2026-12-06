@@ -5,6 +5,7 @@
 //   e11print test-pattern [--length 50] [--tape continuous]
 //   e11print [print] <file.png | folder/> [options]
 //   e11print [print] --template <t.json> [--data rows.csv | --field name=value ...] [options]
+//   e11print templates
 //   e11print render --template <t.json> [--data rows.csv | --field ...] --out <folder> [--scale 1]
 //
 // Options:
@@ -18,7 +19,7 @@
 //   --simulate                  print to the built-in simulated printer, no Bluetooth
 //   --log <path>                frame log (default ~/Library/Logs/SupvanMac/frames-<date>.log)
 //   --yes                       do not ask before printing
-//   --template <file.json>      render labels from a template (docs/TEMPLATES.md)
+//   --template <file.json|id>   render labels from a template file or a starter (`e11print templates`)
 //   --data <file.csv>           one label per CSV row; columns fill {{fields}}
 //   --field name=value          fill one field (repeatable); one label
 //   --out <folder>              `render`: where to write the PNG previews
@@ -35,6 +36,7 @@ struct Options {
     var command = "print"
     var paths: [String] = []
     var tape: TapeKind = .continuous
+    var tapeSet = false
     var lengthMM: Int?
     var density = 5
     var copies = 1
@@ -72,9 +74,10 @@ func parse(_ args: [String]) -> Options {
     while i < args.count {
         let a = args[i]
         switch a {
-        case "scan", "status", "test-pattern", "print", "render":
+        case "scan", "status", "test-pattern", "print", "render", "templates":
             if o.paths.isEmpty && o.command == "print" { o.command = a } else { o.paths.append(a) }
         case "--tape":
+            o.tapeSet = true
             switch value() {
             case "continuous": o.tape = .continuous
             case "die-cut", "diecut": o.tape = .dieCut
@@ -115,6 +118,7 @@ func parse(_ args: [String]) -> Options {
 
 let usage = """
 usage: e11print scan | status | test-pattern [options] | [print] <file.png|folder> [options]
+       e11print templates
        e11print [print|render] --template t.json [--data rows.csv | --field k=v ...] [options]
 see the top of Sources/e11print/main.swift or README.md for options
 """
@@ -142,8 +146,11 @@ func labels(_ o: Options) throws -> [Label] {
         return [Label(name: "test pattern \(len) mm", page: b, lengthMM: len, warnings: layout.warnings(for: b))]
     }
     if let path = o.template {
-        let t = try Template.decode(try Data(contentsOf: URL(fileURLWithPath: (path as NSString).expandingTildeInPath)))
-        var records: [[String: String]] = [o.fields]
+        let t = try Template.load(path)
+        // `render` with no input previews the template's sample values. Printing never
+        // falls back to samples: a missing field is an error, not a stranger's data on tape.
+        let useSample = o.command == "render" && o.data == nil && o.fields.isEmpty
+        var records: [[String: String]] = [useSample ? t.sample ?? [:] : o.fields]
         if let d = o.data {
             let csv = try CSVTable.parse(try String(contentsOfFile: (d as NSString).expandingTildeInPath, encoding: .utf8))
             records = csv.records.map { $0.merging(o.fields) { _, cli in cli } }
@@ -212,7 +219,8 @@ func confirm(_ q: String) -> Bool {
 }
 
 func run() async throws {
-    let o = parse(Array(CommandLine.arguments.dropFirst()))
+    var o = parse(Array(CommandLine.arguments.dropFirst()))
+    if let p = o.template, !o.tapeSet, (try? Template.load(p))?.tape == "die-cut" { o.tape = .dieCut }
     switch o.command {
     case "scan":
         #if os(macOS)
@@ -237,6 +245,12 @@ func run() async throws {
             for w in s.displayWarnings { print("Warning: \(w)") }
         }
         print("Frame log: \(log)")
+    case "templates":
+        for s in StarterTemplates.all {
+            let t = s.template
+            print("\(s.id.padding(toLength: 20, withPad: " ", startingAt: 0)) \(t.lengthMM) mm\(t.tape == "die-cut" ? " die-cut" : "")  \(t.summary ?? t.name)")
+            print("\(String(repeating: " ", count: 21))fields: \(t.fields.joined(separator: ", "))")
+        }
     case "render":
         guard o.template != nil else { fail("render needs --template") }
         let dir = URL(fileURLWithPath: ((o.out ?? ".") as NSString).expandingTildeInPath)

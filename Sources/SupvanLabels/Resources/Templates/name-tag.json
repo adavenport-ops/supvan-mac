@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Name tag",
+  "summary": "Large name with a role or pronouns line under it",
+  "lengthMM": 60,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "name": "Sam Rivera", "role": "Front of house" },
+  "elements": [
+    { "type": "text", "x": 6, "y": 2, "w": 468, "h": 62, "text": "{{name}}", "size": 56, "align": "center", "fit": true },
+    { "type": "line", "x1": 120, "y1": 66, "x2": 359, "y2": 66, "thickness": 2 },
+    { "type": "text", "x": 6, "y": 70, "w": 468, "h": 24, "text": "{{role}}", "size": 20, "weight": "regular", "align": "center", "fit": true }
+  ]
+}

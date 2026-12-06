@@ -67,7 +67,7 @@ final class MCPTests: XCTestCase {
     func testToolList() async throws {
         let r = try await rpc("tools/list")
         let names = r["result"]?["tools"]?.array?.compactMap { $0["name"]?.string }
-        XCTAssertEqual(names, ["printer_status", "preview_label", "print_labels", "test_pattern", "confirm_print"])
+        XCTAssertEqual(names, ["list_templates", "printer_status", "preview_label", "print_labels", "test_pattern", "confirm_print"])
     }
 
     func testPreviewNeverPrints() async throws {
@@ -120,6 +120,33 @@ final class MCPTests: XCTestCase {
         XCTAssertEqual(badTape["isError"], true)
         let unknown = try await rpc("tools/call", ["name": "format_disk"])
         XCTAssertEqual(unknown["error"]?["code"]?.int, -32602)
+    }
+
+    func testStarterTemplates() async throws {
+        let list = try await call("list_templates")
+        let items = try JSON.parse(Data(text(list).utf8)).array ?? []
+        XCTAssertGreaterThanOrEqual(items.count, 10)
+        XCTAssertTrue(items.contains { $0["id"] == "wifi-qr" && $0["fields"] == ["ssid", "password"] })
+
+        // A preview with no values shows the sample.
+        let preview = try await call("preview_label", ["template": "wifi-qr"])
+        XCTAssertEqual(preview["isError"], false, text(preview))
+        XCTAssertEqual(preview["content"]?.array?.filter { $0["type"] == "image" }.count, 1)
+
+        // Staging a print never falls back to sample values.
+        let bare = try await call("print_labels", ["template": "wifi-qr"])
+        XCTAssertEqual(bare["isError"], true)
+        XCTAssertTrue(text(bare).contains("Missing fields"), text(bare))
+
+        // A die-cut starter stages on die-cut tape unless told otherwise.
+        let die = try await call("print_labels", ["template": "die-cut-40x12", "fields": ["text": "Flour"]])
+        XCTAssertEqual(die["isError"], false, text(die))
+        XCTAssertTrue(text(die).contains("die-cut tape"), text(die))
+        XCTAssertTrue(backend.printer.writes.isEmpty, "staging must not talk to the printer")
+
+        let unknown = try await call("preview_label", ["template": "no-such-template"])
+        XCTAssertEqual(unknown["isError"], true)
+        XCTAssertTrue(text(unknown).contains("Starters:"), text(unknown))
     }
 
     func testTemplateWithRecordsAndCSV() async throws {
