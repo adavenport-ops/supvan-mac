@@ -32,6 +32,8 @@ public struct SavedLabel: Codable, Equatable, Sendable {
 
 /// A bitmap as width, height and base64 of 1 bit per dot, row-major, MSB first.
 public struct PackedBitmap: Codable, Equatable, Sendable {
+    private static let maximumDots = 16 * 1024 * 1024
+
     public var width: Int
     public var height: Int
     public var bits: String
@@ -45,15 +47,24 @@ public struct PackedBitmap: Codable, Equatable, Sendable {
     public init(_ b: Bitmap) {
         width = b.width
         height = b.height
-        var bytes = [UInt8](repeating: 0, count: (b.width * b.height + 7) / 8)
-        for i in 0..<(b.width * b.height) where b.data[i] != 0 { bytes[i / 8] |= 0x80 >> UInt8(i % 8) }
+        var bytes = [UInt8](repeating: 0, count: (b.data.count + 7) / 8)
+        for i in b.data.indices where b.data[i] != 0 { bytes[i / 8] |= 0x80 >> UInt8(i % 8) }
         bits = Data(bytes).base64EncodedString()
     }
 
+    /// Validate the size and encoded length before allocating or decoding pixels.
+    var packedData: (bytes: Data, dots: Int)? {
+        guard width > 0, height > 0, width <= Self.maximumDots / height else { return nil }
+        let dots = width * height
+        let byteCount = (dots + 7) / 8
+        let encodedCount = ((byteCount + 2) / 3) * 4
+        guard bits.utf8.count == encodedCount, let bytes = Data(base64Encoded: bits), bytes.count == byteCount else { return nil }
+        return (bytes, dots)
+    }
+
     public var bitmap: Bitmap? {
-        guard width > 0, height > 0, let d = Data(base64Encoded: bits), d.count == (width * height + 7) / 8 else { return nil }
-        let bytes = [UInt8](d)
-        return Bitmap(width: width, height: height, data: (0..<(width * height)).map { bytes[$0 / 8] & (0x80 >> UInt8($0 % 8)) != 0 ? 1 : 0 })
+        guard let (bytes, dots) = packedData else { return nil }
+        return Bitmap(width: width, height: height, data: (0..<dots).map { bytes[$0 / 8] & (0x80 >> UInt8($0 % 8)) != 0 ? 1 : 0 })
     }
 }
 

@@ -29,6 +29,11 @@ public enum Renderer {
                 warnings += try drawQR(q, on: &c, index: n)
             case .icon(let i):
                 warnings += try drawIcon(i, on: &c, index: n)
+            case .image(let i):
+                guard i.hasValidDimensions, let bitmap = i.bitmap.bitmap else {
+                    throw LabelError.template("Image \(n + 1) has an invalid bitmap")
+                }
+                c.draw(bitmap, x: i.x, y: i.y)
             }
         }
         return RenderResult(bitmap: c.bitmap, warnings: warnings)
