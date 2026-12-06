@@ -63,3 +63,16 @@ Printing uses tape and can't be undone. The model has to show you the preview an
 
 Confirmed physical MCP prints appear in the Mac app’s History. Search for the label name or **MCP**. **Reprint Last** sends one copy of the last confirmed page, including after an interrupted batch. History embeds the approved artwork so you can remove the source file.
 The server releases Bluetooth after status checks and print attempts so the Mac app can take the next connection.
+
+### Numbered labels
+
+Use a template with a `series` argument to number up to 200 labels. Pass the same arguments to `preview_label` and `print_labels`. For six 45 mm storage labels, use:
+
+```json
+{
+  "template": "numbered-storage",
+  "series": { "field": "number", "first": "BIN-001", "count": 6 }
+}
+```
+
+The result lists every identifier and the estimated tape and shows the first three proofs. For equipment tags, select `asset-tag-qr`, number its `asset` field and provide `name` and `owner` in `fields`. The identifier changes in both text and QR artwork. Stage and confirm the job as usual.

@@ -71,6 +71,38 @@ final class MCPTests: XCTestCase {
 
     func text(_ r: JSON) -> String { r["content"]?.array?.compactMap { $0["text"]?.string }.joined(separator: "\n") ?? "" }
 
+    func testNumberedSeriesPreviewsStagesAndPrintsInSimulator() async throws {
+        let args: JSON = ["template": "numbered-storage", "series": ["field": "number", "first": "BIN-009", "count": 3]]
+        let preview = try await call("preview_label", args)
+        let staged = try await call("print_labels", args)
+        XCTAssertEqual(staged["isError"], false, text(staged))
+        XCTAssertTrue(text(staged).contains("Estimated tape: 135 mm"))
+        for id in ["BIN-009", "BIN-010", "BIN-011"] { XCTAssertTrue(text(staged).contains(id)) }
+        let images = preview["content"]?.array?.filter { $0["type"] == "image" }
+        XCTAssertEqual(images?.count, 3)
+        XCTAssertEqual(images, staged["content"]?.array?.filter { $0["type"] == "image" })
+        XCTAssertTrue(backend.printer.writes.isEmpty)
+        let id = try XCTUnwrap(text(staged).range(of: #"job_id "([0-9a-f]{8})""#, options: .regularExpression).map { String(text(staged)[$0].dropFirst(8).dropLast()) })
+        let printed = try await call("confirm_print", ["job_id": .string(id), "confirm": true])
+        XCTAssertEqual(printed["isError"], false, text(printed))
+        XCTAssertEqual(backend.printer.events.filter { $0.hasPrefix("cmd 13 ") }.count, 3)
+    }
+
+    func testInvalidNumberedSeriesDoesNotStage() async throws {
+        let series: JSON = ["field": "number", "first": "BIN-001", "count": 2]
+        for args: JSON in [
+            ["series": series, "path": "file.png"],
+            ["series": series, "template": "numbered-storage", "records": []],
+            ["series": ["field": "number", "first": "001", "count": .number(1.5)], "template": "numbered-storage"],
+            ["series": series, "template": "asset-tag-qr"]
+        ] {
+            let result = try await call("print_labels", args)
+            XCTAssertEqual(result["isError"], true, text(result))
+        }
+        XCTAssertEqual(tools.pendingCount, 0)
+        XCTAssertTrue(backend.printer.writes.isEmpty)
+    }
+
     func testInitializeAndErrors() async throws {
         let r = try await rpc("initialize", ["protocolVersion": "2025-06-18", "capabilities": [:], "clientInfo": ["name": "t", "version": "1"]])
         XCTAssertEqual(r["result"]?["protocolVersion"], "2025-06-18")

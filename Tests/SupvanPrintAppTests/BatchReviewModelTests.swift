@@ -22,13 +22,26 @@ final class BatchReviewModelTests: XCTestCase {
         XCTAssertEqual(try review.estimate(gapMM: 3).tapeMM, 384)
         review.excluded.insert(2)
         let app = AppModel(persist: false)
-        app.add(spreadsheet: try review.labels(), requiredTape: .continuous)
+        app.add(rendered: try review.labels(), requiredTape: .continuous)
         XCTAssertEqual(app.pending.count, 1)
         XCTAssertEqual(app.pending.first?.copies, 6)
         XCTAssertEqual(app.pending.first?.requiredTape, .continuous)
         let estimate = try review.estimate(gapMM: app.estimatedGapMM)
         XCTAssertEqual(app.estimate.labels, estimate.labels)
         XCTAssertEqual(app.estimate.tapeMM, estimate.tapeMM)
+    }
+
+    @MainActor
+    func testNumberedStorageQueueRetainsFullNamesAndOneCopyPerNumber() throws {
+        let series = try NumberedLabelSeries(template: Template.load("numbered-storage"), field: "number",
+                                             first: "Room/BIN-001", count: 6, values: [:])
+        let app = AppModel(persist: false)
+        app.copies = 4
+        app.add(rendered: try series.renderAll(), requiredTape: .continuous)
+        XCTAssertEqual(app.pending.map(\.displayName), series.identifiers)
+        XCTAssertEqual(app.estimate.labels, 6)
+        XCTAssertEqual(app.estimate.tapeMM, 270)
+        XCTAssertEqual(app.pending.last?.image, try series.render(at: 5).bitmap)
     }
 
     func testInvalidIncludedQuantityBlocksWholeImport() throws {

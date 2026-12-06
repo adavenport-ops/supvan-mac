@@ -7,6 +7,8 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- Create a numbered series in the Designer or through MCP. The new Numbered storage starter makes 45 mm bin and box labels.
+
 - Reprint a confirmed MCP label from History or Reprint Last, and search History by source.
 
 - Describe household labels in the Designer or from an MCP client using the server bundled with the Mac app.

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Numbered storage",
+  "summary": "A large identifier for storage bins, archive boxes and workshop drawers",
+  "lengthMM": 45,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "number": "BIN-001" },
+  "elements": [
+    { "type": "text", "x": 12, "y": 8, "w": 336, "h": 80, "size": 64, "fit": true, "align": "center", "text": "{{number}}" }
+  ]
+}

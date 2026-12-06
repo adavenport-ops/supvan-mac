@@ -7,6 +7,10 @@ status section at the end of each working session.
 
 Describe a Label includes pantry, linen and workshop examples. The signed Mac app includes the stdio MCP helper and shows its configuration on the Printer page. Physical MCP jobs share the Mac app’s History and Reprint Last, including confirmed copies from a partially completed job. Both preview and staging accept a description. [Client setup](docs/MCP.md)
 
+## Numbered labels
+
+Designer and MCP use the same numbered series renderer. Each identifier has its own artwork and queue entry. The 45 mm Numbered storage starter uses one field. Asset tags can use the same identifier in text and a QR or barcode layer. [Designer guide](docs/DESIGNER.md#numbered-labels)
+
 ## Spreadsheet batch review
 
 The Designer's spreadsheet importer supports column matching, reuse after column reordering, per-row print proofs and individual exclusions. An optional quantity column supplies per-row copies, with a live label count and tape estimate. The queue receives a complete rendered selection in source order. See [spreadsheet batches](docs/DESIGNER.md#spreadsheet-batches).
@@ -22,7 +26,7 @@ The Printer page exposes read-only Bluetooth diagnostics, local print defaults, 
   - Linux runs 88 tests, including 30/30 golden E11 scenarios byte for byte.
 - **Built and merged:**
   - CLI and MCP server.
-  - Templates: 16 starters, CSV/TSV/XLSX, QR, Code 128.
+  - Templates: 17 starters, CSV/TSV/XLSX, QR, Code 128.
   - Icons: Lucide and CC0 Simple Icons.
   - Designer.
   - Quick Label (Option-Command-L) and the menu bar extra.

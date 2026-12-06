@@ -56,6 +56,11 @@ enum Snapshots {
         await shot("describe", CGSize(width: 600, height: 360)) {
             DescribeLabelView(original: m.designer.template, profile: m.profile) { _ in }
         }
+        if let template = StarterTemplates.named("numbered-storage") {
+            await shot("numbered-series", CGSize(width: 500, height: 460)) {
+                NumberedLabelsView(template: template, values: template.sample ?? [:], profile: .eSeries, gapMM: 0) { _ in }
+            }
+        }
         if let template = StarterTemplates.named("food-date") {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-review-\(UUID().uuidString)", isDirectory: true)
             if (try? FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)) != nil {
