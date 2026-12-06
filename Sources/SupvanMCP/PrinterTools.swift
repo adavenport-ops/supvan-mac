@@ -32,7 +32,25 @@ public struct PendingJob: Sendable {
     public let created: Date
     public let job: PrintJob
     public let profile: ProtocolProfile
+    public let names: [String]
     public let summary: String
+
+    func historyBatch(confirmed: Int, date: Date) -> PrintBatch? {
+        let pages = job.pages
+        guard confirmed > 0, !pages.isEmpty else { return nil }
+        let cycles = confirmed / pages.count
+        let extra = confirmed % pages.count
+        let labels = pages.indices.compactMap { index -> SavedLabel? in
+            let copies = cycles + (index < extra ? 1 : 0)
+            guard copies > 0 else { return nil }
+            return SavedLabel(path: "/mcp/\(id)/\(index + 1)", name: names[index], dots: pages[index],
+                              lengthMM: job.labelLengthMM, requiredTape: job.tape, copies: copies, done: true)
+        }
+        var batch = PrintBatch(date: date, labels: labels)
+        batch.source = "MCP"
+        batch.lastLabelIndex = (confirmed - 1) % pages.count
+        return batch
+    }
 }
 
 public final class PrinterTools: @unchecked Sendable {
@@ -212,7 +230,7 @@ public final class PrinterTools: @unchecked Sendable {
         lock.lock()
         let t = now()
         pending = pending.filter { t.timeIntervalSince($0.value.created) < Self.jobLifetime }
-        pending[id] = PendingJob(id: id, created: t, job: job, profile: s.profile, summary: summary)
+        pending[id] = PendingJob(id: id, created: t, job: job, profile: s.profile, names: ls.map(\.name), summary: summary)
         lock.unlock()
         let text = summary + "\n\nNot printed yet. Show the preview to the user; to print, call confirm_print with job_id \"\(id)\" and confirm: true within 10 minutes."
             + (backend.simulated ? "\n(Simulated printer: nothing will reach real hardware.)" : "")
@@ -326,9 +344,23 @@ public final class PrinterTools: @unchecked Sendable {
                 if let e = st.errors.first { return .error("Not printed: \(e)") }
                 let printer = backend.simulated ? nil : try backend.physicalPrinterID(for: d)
                 var warnings: [String] = []
+                func recordConfirmed(_ count: Int) {
+                    guard !backend.simulated, !(d.channel.transport is SimulatedPrinter),
+                          let batch = job.historyBatch(confirmed: count, date: now()) else { return }
+                    do {
+                        try QueueStore(directory: usageStore.directory).record(batch)
+                        #if os(macOS)
+                        DistributedNotificationCenter.default().postNotificationName(QueueStore.historyChanged, object: nil, userInfo: nil, deliverImmediately: true)
+                        #endif
+                    } catch {
+                        warnings.append("Printed output could not be saved to History. \(error.localizedDescription)")
+                    }
+                }
                 do {
-                    try await AccountedPrint.send(job.job, using: d, printer: printer, store: usageStore, warning: { warnings.append($0) })
+                    let count = try await AccountedPrint.send(job.job, using: d, printer: printer, store: usageStore, warning: { warnings.append($0) })
+                    recordConfirmed(count)
                 } catch {
+                    if let failure = error as? AccountedPrintFailure { recordConfirmed(failure.confirmed) }
                     return .error(([String(describing: error)] + warnings).joined(separator: "\n"))
                 }
                 return .text((["Printed job \(id).", job.summary, "Frame log: \(backend.frameLogPath)"] + warnings).joined(separator: "\n"))

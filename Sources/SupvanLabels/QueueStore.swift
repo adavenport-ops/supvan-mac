@@ -88,6 +88,12 @@ public struct PackedBitmap: Codable, Equatable, Sendable {
 public struct PrintBatch: Codable, Equatable, Sendable, Identifiable {
     public var id: UUID
     public var date: Date
+    public var source: String?
+    public var lastLabelIndex: Int?
+    public var lastPrintedLabel: SavedLabel? {
+        if let lastLabelIndex, labels.indices.contains(lastLabelIndex) { return labels[lastLabelIndex] }
+        return labels.last
+    }
     public var labels: [SavedLabel]
     public init(id: UUID = UUID(), date: Date = Date(), labels: [SavedLabel]) {
         self.id = id
@@ -109,20 +115,33 @@ public struct QueueStore: Sendable {
     public func loadQueue() -> [SavedLabel] { read([SavedLabel].self, queueURL) ?? [] }
     public func saveQueue(_ q: [SavedLabel]) throws { try write(q, queueURL) }
 
-    public func loadHistory() -> [PrintBatch] { read([PrintBatch].self, historyURL) ?? [] }
+    public static let historyChanged = Notification.Name("dev.adavenport.supvan-mac.historyChanged")
+
+    public func loadHistory() -> [PrintBatch] { (try? readHistory()) ?? [] }
+
+    public func readHistory() throws -> [PrintBatch] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        do { return try decoder.decode([PrintBatch].self, from: Data(contentsOf: historyURL)) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile { return [] }
+    }
 
     /// Newest first, at most `historyLimit` batches.
     @discardableResult
     public func record(_ b: PrintBatch) throws -> [PrintBatch] {
-        var h = loadHistory()
-        h.removeAll { $0.id == b.id }
-        h.insert(b, at: 0)
-        if h.count > Self.historyLimit { h.removeLast(h.count - Self.historyLimit) }
-        try write(h, historyURL)
-        return h
+        try withStorageLock(directory.appendingPathComponent("history.lock")) {
+            var h = try readHistory()
+            h.removeAll { $0.id == b.id }
+            h.insert(b, at: 0)
+            if h.count > Self.historyLimit { h.removeLast(h.count - Self.historyLimit) }
+            try write(h, historyURL)
+            return h
+        }
     }
 
-    public func clearHistory() throws { try write([PrintBatch](), historyURL) }
+    public func clearHistory() throws {
+        try withStorageLock(directory.appendingPathComponent("history.lock")) { try write([PrintBatch](), historyURL) }
+    }
 
     private func read<T: Decodable>(_ t: T.Type, _ u: URL) -> T? {
         guard let d = try? Data(contentsOf: u) else { return nil }

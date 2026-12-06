@@ -772,7 +772,7 @@ final class AppModel: ObservableObject {
     @Published private var sessionLastPrint: SavedLabel?
     @Published private var connectingToReprint = false
     @Published var croppedReprint: QueueItem?
-    var lastPrinted: SavedLabel? { sessionLastPrint ?? history.first?.labels.last }
+    var lastPrinted: SavedLabel? { sessionLastPrint ?? history.first?.lastPrintedLabel }
 
     /// Print one label now, outside the queue: connects first if needed. Returns an error message or nil.
     func printNow(_ bitmap: Bitmap, lengthMM: Int, requiredTape: TapeKind? = nil,
@@ -828,7 +828,16 @@ final class AppModel: ObservableObject {
         return reprintProblem(for: lastPrinted.requiredTape, canConnect: true)
     }
 
+    func refreshHistory() {
+        guard persist, let latest = try? store.readHistory(), latest != history else { return }
+        if latest.first?.id != history.first?.id || latest.first?.lastPrintedLabel != history.first?.lastPrintedLabel {
+            sessionLastPrint = nil
+        }
+        history = latest
+    }
+
     func reprintLast() {
+        refreshHistory()
         guard let label = lastPrinted, reprintLastProblem == nil else { return }
         if connected {
             reprintLabel(label)

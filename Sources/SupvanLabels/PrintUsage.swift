@@ -91,14 +91,20 @@ public struct PrintUsageStore: Sendable {
 
     @discardableResult
     public func update(_ change: (inout PrintUsage) throws -> Void) throws -> PrintUsage {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let fd = open(directory.appendingPathComponent("print-usage.lock").path, O_RDWR | O_CREAT, 0o600)
-        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        defer { _ = close(fd) }
-        guard flock(fd, LOCK_EX) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        var usage = try load()
-        try change(&usage)
-        try JSONEncoder().encode(usage).write(to: file, options: .atomic)
-        return usage
+        try withStorageLock(directory.appendingPathComponent("print-usage.lock")) {
+            var usage = try load()
+            try change(&usage)
+            try JSONEncoder().encode(usage).write(to: file, options: .atomic)
+            return usage
+        }
     }
+}
+
+func withStorageLock<T>(_ url: URL, perform: () throws -> T) throws -> T {
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let fd = open(url.path, O_RDWR | O_CREAT, 0o600)
+    guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    defer { _ = close(fd) }
+    guard flock(fd, LOCK_EX) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    return try perform()
 }

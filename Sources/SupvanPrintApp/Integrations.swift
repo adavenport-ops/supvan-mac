@@ -19,11 +19,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         QuickLabelController.shared.app?.refreshPrintUsage()
+        QuickLabelController.shared.app?.refreshHistory()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(historyDidChange(_:)),
+                                                           name: QueueStore.historyChanged, object: nil, suspensionBehavior: .deliverImmediately)
         NSApp.servicesProvider = ServiceProvider()
         NSUpdateDynamicServices()
+    }
+
+    @objc private func historyDidChange(_ notification: Notification) {
+        Task { @MainActor in QuickLabelController.shared.app?.refreshHistory() }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
