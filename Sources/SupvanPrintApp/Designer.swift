@@ -18,8 +18,9 @@ final class DesignerModel: ObservableObject {
     @Published private(set) var bitmap = Bitmap(width: 400, height: 96, data: [UInt8](repeating: 0, count: 400 * 96))
     @Published private(set) var problems: [String] = []
     @Published var fileURL: URL?
+    private(set) var documentID = UUID()
     // Saving field values should not change the layout undo stack.
-    private var savedValues: [String: String]?
+    private var savedFieldEdits: [String: String] = [:]
     // Persisted by hand: @AppStorage inside an ObservableObject does not publish changes.
     @Published var zoom = UserDefaults.standard.object(forKey: "designerZoom") as? Int ?? 4 {
         didSet { UserDefaults.standard.set(zoom, forKey: "designerZoom") }
@@ -35,9 +36,7 @@ final class DesignerModel: ObservableObject {
 
     var profile: ProtocolProfile { ProtocolProfile(rawValue: profileRaw) ?? .eSeries }
     var template: Template {
-        var t = editor.template
-        t.savedValues = savedValues
-        return t
+        editor.template.updatingSavedValues(with: savedFieldEdits)
     }
 
     init() {
@@ -70,7 +69,8 @@ final class DesignerModel: ObservableObject {
     }
 
     func load(_ t: Template, url: URL? = nil) {
-        savedValues = t.savedValues
+        documentID = UUID()
+        savedFieldEdits = [:]
         editor.load(t)
         values = [:]
         fileURL = url
@@ -82,6 +82,8 @@ final class DesignerModel: ObservableObject {
         guard let e = Template.Element.new(kind, x: x, y: b.map { min($0.y + 8, 48) } ?? 8) else { return }
         editor.add(e)
     }
+
+    func reportClipboardProblem(_ error: Error) { problems = ["\(error)"] }
 
     // MARK: Files
 
@@ -119,7 +121,7 @@ final class DesignerModel: ObservableObject {
         do {
             let saved = template.updatingSavedValues(with: values)
             try saved.encoded().write(to: url, options: .atomic)
-            savedValues = saved.savedValues
+            savedFieldEdits.merge(values) { _, typed in typed }
             fileURL = url
         } catch { problems = ["\(error)"] }
     }
@@ -294,6 +296,10 @@ struct DesignCanvas: View {
             .focusable()
             .focused($focused)
             .focusEffectDisabled()
+            .onCopyCommand(perform: m.editor.selectedIndices.isEmpty ? nil : m.layerProviders)
+            .onPasteCommand(of: [DesignerModel.layerType]) { providers in
+                if let provider = providers.first { m.pasteLayers(from: provider) }
+            }
             .onKeyPress(phases: [.down, .repeat]) { press in
                 let step = press.modifiers.contains(.shift) ? 8 : 1
                 switch press.key {
@@ -309,6 +315,11 @@ struct DesignCanvas: View {
                 return .handled
             }
             HStack {
+                Menu {
+                    Button("Copy Layers") { m.copyLayers() }.disabled(m.editor.selectedIndices.isEmpty)
+                    Button("Paste Layers") { m.pasteLayers(); focused = true }
+                } label: { Label("Layer clipboard", systemImage: "clipboard") }
+                .menuStyle(.borderlessButton).fixedSize()
                 Picker("Snap", selection: $m.snap) {
                     Text("1 dot").tag(1)
                     Text("1 mm").tag(8)
