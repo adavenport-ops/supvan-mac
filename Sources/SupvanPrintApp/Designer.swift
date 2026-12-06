@@ -464,6 +464,7 @@ struct IconPicker: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(Text(id))
                         .help(h.tags.first.map { "\(id) (\($0))" } ?? id)
                     }
                 }
