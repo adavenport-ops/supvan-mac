@@ -4,7 +4,7 @@ Open it from the app's toolbar (Designer) or with Shift-Command-D.
 
 ## What you see is the dots
 
-The canvas is the renderer's own 1-bit output, zoomed with no smoothing: the same bitmap the printer gets. Dots the head can't print are tinted red: one column at each end on the default e-series profile, 16 columns and 4 rows on g15. At zoom 6 and up a dot grid appears, with a darker line every millimetre.
+The canvas shows the 1-bit bitmap the printer receives. **Fit to Window** shows the whole label as you resize the window or inspector. Choose a fixed magnification up to 12× to inspect a detail. Red marks dots the head cannot print: one column at each end on the default e-series profile, or 16 columns and four rows on g15. The grid appears at six points per dot, with a darker line every millimetre.
 
 ## Fit a label to a vial
 
