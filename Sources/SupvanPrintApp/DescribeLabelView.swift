@@ -185,7 +185,7 @@ struct DescribeLabelView: View {
                             Button(draft.icon ?? "Choose Icon…") { showIcons = true }
                                 .accessibilityLabel(draft.icon.map { "Change icon, " + $0 } ?? "Choose icon")
                                 .popover(isPresented: $showIcons) {
-                                    IconPicker(setID: "lucide") { name in
+                                    IconPicker(includeBrands: false) { name in
                                         draft.icon = name
                                         showIcons = false
                                     }

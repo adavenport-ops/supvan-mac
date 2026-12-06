@@ -12,6 +12,7 @@ public struct IconMatch: Sendable, Equatable {
     public let set: String
     public let tags: [String]
     public let score: Int
+    public var identifier: String { self.set == "lucide" ? name : "\(set):\(name)" }
 }
 
 public final class IconSet: @unchecked Sendable {   // immutable after init
@@ -73,7 +74,7 @@ public final class IconSet: @unchecked Sendable {   // immutable after init
 public enum Icons {
     /// Every bundled set, in lookup order: a bare name resolves to the first set that has it.
     public static let sets: [IconSet] = {
-        ["lucide", "brands"].compactMap { id in
+        ["lucide", "brands", "home"].compactMap { id in
             guard let url = LabelResources.url(id, "sif.z", in: "Resources/Icons"),
                   let data = try? Data(contentsOf: url) else { return nil }
             return try? IconSet(id: id, deflated: Array(data))
@@ -95,12 +96,19 @@ public enum Icons {
     /// Shown wherever brand marks are offered.
     public static let trademarkNote = "Brand marks are trademarks of their owners. Use them to label your own equipment or to refer to the brand (nominative use); no endorsement is implied. See TRADEMARKS.md."
 
-    public static func search(_ query: String, limit: Int = 50, setID: String? = nil) -> [IconMatch] {
+    public static func search(_ query: String, limit: Int = 50, setID: String? = nil, includeBrands: Bool = true) -> [IconMatch] {
         let words = query.lowercased().split { $0 == " " || $0 == "-" || $0 == "," }.map(String.init)
-        guard !words.isEmpty else { return [] }
+        let collections = includeBrands ? sets : sets.filter { $0.id != "brands" }
+        guard limit > 0 else { return [] }
+        if words.isEmpty {
+            guard let set = collections.first(where: { $0.id == setID }) else { return [] }
+            return set.names.indices.prefix(limit).map { i in
+                IconMatch(name: set.names[i], set: set.id, tags: set.tags[i], score: 0)
+            }
+        }
         let whole = words.joined(separator: "-")
         var out: [IconMatch] = []
-        for set in sets where setID == nil || set.id == setID {
+        for set in collections where setID == nil || set.id == setID {
             for (i, name) in set.names.enumerated() {
                 let parts = set.nameParts[i]
                 var score = 0

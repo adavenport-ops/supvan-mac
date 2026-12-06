@@ -286,6 +286,22 @@ final class MCPTests: XCTestCase {
         XCTAssertTrue(backend.printer.writes.isEmpty)
     }
 
+    func testHouseholdIconDiscoveryAndDescribedLabel() async throws {
+        let names = try await call("search_icons", ["set": "home", "preview": false])
+        XCTAssertEqual(names["content"]?.array?.count, 1)
+        XCTAssertEqual(text(names).split(separator: "\n").count, 6)
+        XCTAssertTrue(text(names).contains("home:pantry-jar"))
+        let searched = try await call("search_icons", ["set": "home", "query": "bathroom"])
+        XCTAssertTrue(text(searched).hasPrefix("home:linen-stack"))
+        XCTAssertEqual(searched["content"]?.array?.last?["type"], "image")
+        let invalid = try await call("search_icons", ["set": "missing"])
+        XCTAssertEqual(invalid["isError"], true)
+        let draft = try await call("preview_label", ["description": "A label reading “Oats” with a pantry-jar icon."])
+        XCTAssertEqual(draft["isError"], false, text(draft))
+        XCTAssertEqual(draft["content"]?.array?.last?["type"], "image")
+        XCTAssertTrue(backend.printer.writes.isEmpty)
+    }
+
     func testStarterTemplates() async throws {
         let list = try await call("list_templates")
         let items = try JSON.parse(Data(text(list).utf8)).array ?? []

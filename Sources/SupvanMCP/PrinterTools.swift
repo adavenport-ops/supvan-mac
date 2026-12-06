@@ -303,16 +303,23 @@ public final class PrinterTools: @unchecked Sendable {
             },
             Tool(name: "search_icons",
                  description: "Search the bundled 1-bit icons and brand logos by name or tag (e.g. \"battery\", \"instrument\", \"raspberry pi\"). Brand results are prefixed brands: and are trademarks of their owners. Returns names and tags, plus a preview sheet of the top matches at 48 dots. Use a name in a template icon element: {\"type\":\"icon\",\"x\":4,\"y\":4,\"size\":88,\"name\":\"wifi\"}. Does not print.",
-                 inputSchema: ["type": "object", "required": ["query"], "properties": [
-                    "query": ["type": "string"],
+                 inputSchema: ["type": "object", "properties": [
+                    "query": ["type": "string", "description": "Name or tag. Omit to browse a specific set."],
+                    "set": ["type": "string", "enum": ["home", "lucide", "brands"], "description": "Limit results to one icon collection."],
+                    "preview": ["type": "boolean", "description": "Include a PNG contact sheet. Set false for a smaller text-only response."],
                     "limit": ["type": "integer", "minimum": 1, "maximum": 100, "description": "Default 24."],
                  ]]) { a in
-                guard let q = a["query"]?.string, !q.isEmpty else { return .error("query is required") }
-                let hits = Icons.search(q, limit: min(100, max(1, a["limit"]?.int ?? 24)))
+                let q = a["query"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let set = a["set"]?.string
+                if a["set"] != nil, !Icons.sets.contains(where: { $0.id == set }) { return .error("Choose home, lucide or brands.") }
+                guard !q.isEmpty || set != nil else { return .error("Give a query or an icon set to browse.") }
+                let hits = Icons.search(q, limit: min(100, max(1, a["limit"]?.int ?? 24)), setID: set)
                 guard !hits.isEmpty else { return .text("No icons match \"\(q)\".") }
-                var list = hits.map { "\($0.set == "lucide" ? $0.name : "\($0.set):\($0.name)")  (\($0.tags.prefix(6).joined(separator: ", ")))" }.joined(separator: "\n")
+                var list = hits.map { "\($0.identifier)  (\($0.tags.prefix(6).joined(separator: ", ")))" }.joined(separator: "\n")
                 if hits.contains(where: { $0.set == "brands" }) { list += "\n\n" + Icons.trademarkNote }
-                return ToolResult([.text(list), .image(data: PNG.encode(Self.iconSheet(hits.prefix(24).map(\.name)), scale: 2), mimeType: "image/png")])
+                if a["preview"]?.bool == false { return .text(list) }
+                let sheet = Self.iconSheet(hits.prefix(24).map(\.identifier))
+                return ToolResult([.text(list), .image(data: PNG.encode(sheet, scale: 2), mimeType: "image/png")])
             },
             Tool(name: "printer_status",
                  description: "Connect to the label printer and report model, battery, loaded tape and any errors. Does not print.",

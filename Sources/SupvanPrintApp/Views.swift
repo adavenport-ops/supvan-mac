@@ -194,6 +194,7 @@ private struct QueueWorkspace: View {
 struct QueueList: View {
     @EnvironmentObject var m: AppModel
     @State private var confirmClear = false
+    @State private var croppedSample: QueueItem?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -277,6 +278,21 @@ struct QueueList: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(e.labels) label\(e.labels == 1 ? "" : "s") · \(e.tapeMM) mm\(e.seconds.map { " · about \(QueuePlan.duration($0))" } ?? "")")
                         .foregroundStyle(.secondary)
+                    if e.labels > 1, let first = m.pending.first {
+                        Button("Print One Sample") {
+                            if m.cropsImportedImage(first) { croppedSample = first }
+                            else { m.printSample(first.id) }
+                        }
+                        .font(.body)
+                        .disabled(m.busy || !m.connected || m.servicingPrinter || m.stock.problem(for: first.requiredTape) != nil)
+                        .help("Print one copy of “\(first.displayName)” and leave the remaining labels queued.")
+                        .alert(item: $croppedSample) { item in
+                            Alert(title: Text("Print cropped sample?"),
+                                  message: Text("“\(item.displayName)” extends beyond the printable area. The sample will use the current size."),
+                                  primaryButton: .default(Text("Print One Sample")) { m.printSample(item.id) },
+                                  secondaryButton: .cancel(Text("Review Label")) { m.selection = item.id })
+                        }
+                    }
                     if !m.busy, m.queueStockProblem == nil, m.usageError == nil,
                        let printer = m.usagePrinter, let roll = m.usageRoll,
                        let remaining = m.printUsage.remaining(for: roll, printer: printer) {
