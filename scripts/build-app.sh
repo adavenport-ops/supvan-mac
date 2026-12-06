@@ -12,7 +12,12 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/SupvanPrint"
 cp Resources/App-Info.plist "$APP/Contents/Info.plist"
-VERSION="$(git describe --tags --always 2>/dev/null || echo 0.0.0)"
+# Marketing version comes from the latest v* tag (0.1.0 until the first tag);
+# the build number carries the commit so a bug report names the exact source.
+VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo 0.1.0)"
+BUILD="$(git rev-parse --short HEAD 2>/dev/null || echo 0)"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION#v}" "$APP/Contents/Info.plist" || true
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD}" "$APP/Contents/Info.plist" \
+  || /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${BUILD}" "$APP/Contents/Info.plist" || true
 codesign --force --sign - "$APP"
 echo "Built $APP"
