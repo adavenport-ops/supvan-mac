@@ -1,0 +1,6 @@
+# Every change needs a review from the maintainer.
+*                       @adavenport-ops
+# Protocol and fixtures: changes need an ADR (CONTRIBUTING.md).
+/Sources/SupvanCore/       @adavenport-ops
+/Tests/SupvanCoreTests/Fixtures/ @adavenport-ops
+/docs/adr/              @adavenport-ops

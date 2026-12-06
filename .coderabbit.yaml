@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  profile: chill
+  abort_on_close: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: false
+    ignore_title_keywords:
+      - WIP
+      - DO NOT MERGE
+  path_filters:
+    - "!licenses/**"
+    - "!Tests/SupvanCoreTests/Fixtures/**"
+  path_instructions:
+    - path: "Sources/SupvanCore/**"
+      instructions: >-
+        Protocol code. Every constant and command must cite a reference file and
+        commit (see NOTICE.md) or a hardware frame log. Flag any byte without a
+        source. SupvanCore must import Foundation only.
+    - path: "Sources/SupvanCore/LZMA/LZMAEncoder.swift"
+      instructions: >-
+        Line-for-line port of the Supvan-patched LZMA-JS encoder. Any change
+        that alters output breaks the golden digests; flag refactors.
+    - path: "Tests/**"
+      instructions: >-
+        Flag skipped, disabled or loosened tests, and any edit to fixtures or
+        golden scenarios.
+chat:
+  auto_reply: true

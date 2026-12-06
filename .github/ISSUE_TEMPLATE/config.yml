@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/adavenport-ops/supvan-mac/discussions
+    about: Ask and discuss in Discussions.
+  - name: Security issue
+    url: https://github.com/adavenport-ops/supvan-mac/security/advisories/new
+    about: Report privately, not as an issue.

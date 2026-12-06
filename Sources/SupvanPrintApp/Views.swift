@@ -1,0 +1,240 @@
+#if os(macOS)
+import AppKit
+import SupvanCore
+import SupvanMac
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Renders a Bitmap with one square of `scale` points per dot, no smoothing.
+func nsImage(_ b: Bitmap, printed: Bitmap? = nil) -> NSImage {
+    var px = [UInt8](repeating: 255, count: b.width * b.height * 4)
+    for i in 0..<(b.width * b.height) {
+        let inked = b.data[i] != 0
+        let prints = printed.map { $0.data[i] != 0 } ?? inked
+        let (r, g, bl): (UInt8, UInt8, UInt8) = inked ? (prints ? (0, 0, 0) : (210, 60, 60)) : (255, 255, 255)
+        px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = bl; px[i * 4 + 3] = 255
+    }
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: b.width, pixelsHigh: b.height, bitsPerSample: 8,
+                               samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                               bytesPerRow: b.width * 4, bitsPerPixel: 32)!
+    px.withUnsafeBytes { src in rep.bitmapData!.update(from: src.bindMemory(to: UInt8.self).baseAddress!, count: px.count) }
+    let img = NSImage(size: NSSize(width: b.width, height: b.height))
+    img.addRepresentation(rep)
+    return img
+}
+
+struct ContentView: View {
+    @EnvironmentObject var m: AppModel
+    @State private var showDebug = false
+    @State private var dropping = false
+
+    var body: some View {
+        NavigationSplitView {
+            QueueList()
+                .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+        } detail: {
+            VStack(spacing: 0) {
+                PrinterBar()
+                Divider()
+                PreviewPane()
+                Divider()
+                SettingsBar()
+                if showDebug { Divider(); DebugPanel().frame(height: 240) }
+            }
+        }
+        .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
+            for p in providers {
+                _ = p.loadObject(ofClass: URL.self) { url, _ in
+                    if let url { Task { @MainActor in m.add(urls: [url]) } }
+                }
+            }
+            return true
+        }
+        .overlay { if dropping { RoundedRectangle(cornerRadius: 8).stroke(.tint, lineWidth: 3).padding(4) } }
+        .toolbar {
+            ToolbarItemGroup {
+                Button { m.openPanel() } label: { Label("Add images", systemImage: "plus") }
+                Button { m.addTestPattern() } label: { Label("Test pattern", systemImage: "squareshape.split.3x3") }
+                Toggle(isOn: $showDebug) { Label("Debug", systemImage: "ladybug") }
+            }
+        }
+    }
+}
+
+struct QueueList: View {
+    @EnvironmentObject var m: AppModel
+    var body: some View {
+        List(selection: $m.selection) {
+            ForEach(m.queue) { item in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(item.url.lastPathComponent).lineLimit(1)
+                        Text("\(item.image.width) x \(item.image.height) px, \(m.length(for: item.image)) mm")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    switch item.state {
+                    case .ready: if !(item.warnings + m.layout(for: item).warnings(for: item.image)).isEmpty { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
+                    case .printing: ProgressView().controlSize(.small)
+                    case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    case .failed: Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+                    }
+                }
+                .tag(item.id)
+            }
+            .onDelete { m.queue.remove(atOffsets: $0) }
+        }
+        .overlay {
+            if m.queue.isEmpty {
+                Text("Drop PNGs or a folder here").foregroundStyle(.secondary)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Button("Clear done") { m.queue.removeAll { $0.state == .done } }
+                Spacer()
+                Button("Clear all") { m.queue.removeAll(); m.selection = nil }
+            }.padding(8)
+        }
+    }
+}
+
+struct PrinterBar: View {
+    @EnvironmentObject var m: AppModel
+    var body: some View {
+        HStack(spacing: 12) {
+            Circle().fill(m.connected ? .green : .secondary).frame(width: 10, height: 10)
+            if m.connected {
+                Text(m.printerName ?? "E11").bold()
+                if let model = m.model { Text(model).foregroundStyle(.secondary) }
+                if let t = m.tape { Text("\(t.kind == .dieCut ? "Die-cut" : "Continuous") \(t.widthMM) x \(t.lengthMM) mm").foregroundStyle(.secondary) }
+                if let s = m.status, let lvl = s.batteryLevel {
+                    Label("\(lvl)/4\(s.charging ? " charging" : "")", systemImage: ["battery.0", "battery.25", "battery.50", "battery.75", "battery.100"][min(4, max(0, lvl))])
+                }
+                Spacer()
+                Button("Feed") { m.feed() }.disabled(m.busy)
+                Button("Disconnect") { m.disconnect() }
+            } else {
+                Toggle("Simulator", isOn: $m.simulate).toggleStyle(.checkbox)
+                Spacer()
+                if !m.found.isEmpty {
+                    Menu("Printers") {
+                        ForEach(m.found) { p in Button("\(p.name) (\(p.rssi) dBm)") { Task { await m.connect(p.id) } } }
+                    }.fixedSize()
+                }
+                Button("Scan") { Task { await m.scan() } }.disabled(m.simulate)
+                Button(m.connecting ? "Connecting…" : "Connect") { Task { await m.connect() } }.disabled(m.connecting)
+                    .keyboardShortcut("k")
+            }
+        }
+        .padding(10)
+        .overlay(alignment: .bottomLeading) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(m.status?.errors ?? [], id: \.self) { Text($0).foregroundStyle(.red) }
+                ForEach(m.status?.displayWarnings ?? [], id: \.self) { Text($0).foregroundStyle(.orange) }
+                if let msg = m.message { Text(msg).foregroundStyle(.secondary) }
+            }.font(.caption).padding(.horizontal, 10).offset(y: 14)
+        }
+    }
+}
+
+struct PreviewPane: View {
+    @EnvironmentObject var m: AppModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let item = m.queue.first(where: { $0.id == m.selection }) {
+                let layout = m.layout(for: item)
+                let page = layout.page(for: item.image)
+                let printed = try? layout.printedDots(for: item.image)
+                HStack {
+                    Text("Preview at \(m.zoom)x dot size. Black prints; red is ink that will not print.").font(.caption)
+                    Spacer()
+                    Picker("Zoom", selection: $m.zoom) { ForEach([1, 2, 3, 4, 6, 8], id: \.self) { Text("\($0)x").tag($0) } }
+                        .pickerStyle(.segmented).frame(width: 260)
+                }
+                ScrollView([.horizontal, .vertical]) {
+                    Image(nsImage: nsImage(page, printed: printed))
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: CGFloat(page.width * m.zoom), height: CGFloat(page.height * m.zoom))
+                        .border(Color.secondary.opacity(0.5))
+                        .padding()
+                }
+                .background(Color(white: 0.85))
+                ForEach(item.warnings + layout.warnings(for: item.image), id: \.self) {
+                    Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.caption)
+                }
+            } else {
+                Spacer()
+                Text("No label selected").foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                Spacer()
+            }
+        }
+        .padding(10)
+    }
+}
+
+struct SettingsBar: View {
+    @EnvironmentObject var m: AppModel
+    var body: some View {
+        HStack(spacing: 16) {
+            Picker("Tape", selection: Binding(get: { m.tapeKind }, set: { m.tapeKind = $0 })) {
+                Text("15 mm continuous").tag(TapeKind.continuous)
+                Text("Die-cut").tag(TapeKind.dieCut)
+            }.fixedSize()
+            Toggle("Length from image", isOn: $m.autoLength).toggleStyle(.checkbox)
+            Stepper("Length \(m.labelLengthMM) mm", value: $m.labelLengthMM, in: 10...200).disabled(m.autoLength).fixedSize()
+            Stepper("Density \(m.density)", value: $m.density, in: m.profile.densityRange).fixedSize()
+            Stepper("Copies \(m.copies)", value: $m.copies, in: 1...99).fixedSize()
+            Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }.fixedSize()
+            Spacer()
+            if m.busy {
+                ProgressView(value: Double(m.progress.done), total: Double(max(1, m.progress.total))).frame(width: 120)
+                Text("\(m.progress.done)/\(m.progress.total)")
+                Button("Cancel") { m.cancel() }
+            } else {
+                Button("Print \(m.queue.filter { $0.state != .done }.count * max(1, m.copies))") { m.printAll() }
+                    .keyboardShortcut("p")
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!m.connected || m.queue.allSatisfy { $0.state == .done })
+            }
+        }
+        .padding(10)
+    }
+}
+
+struct DebugPanel: View {
+    @EnvironmentObject var m: AppModel
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Unverified protocol settings").font(.headline)
+                Picker("Profile", selection: Binding(get: { m.profile }, set: { m.profile = $0 })) {
+                    Text("E-series (marco308 / supvan-cups)").tag(ProtocolProfile.eSeries)
+                    Text("G15 (vendor app via khromov)").tag(ProtocolProfile.g15)
+                }
+                Text(m.profile == .eSeries
+                     ? "Density in byte 12 of the first buffer, page register NODU 4, all 96 rows, 1-dot margins."
+                     : "Density in page register bits 2-5, material 1, middle 88 rows, 2 mm trimmed at each end.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let t = m.tape { Text("Tape raw type \(t.rawType), id \(t.labelId), uuid \(t.uuid)").font(.caption.monospaced()) }
+                if let s = m.status { Text("Status \(hex(Array(s.raw.prefix(26)), separator: " "))").font(.caption2.monospaced()).textSelection(.enabled) }
+                Button("Open log folder") { NSWorkspace.shared.open(FrameLogFile.defaultDirectory) }
+                Text(m.log.url.path).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+            }.frame(width: 320)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(m.logLines.enumerated()), id: \.offset) { i, l in
+                            Text(l).font(.caption2.monospaced()).lineLimit(1).id(i)
+                        }
+                    }
+                }
+                .onChange(of: m.logLines.count) { _, n in proxy.scrollTo(n - 1) }
+            }
+            .textSelection(.enabled)
+        }
+        .padding(10)
+    }
+}
+#endif

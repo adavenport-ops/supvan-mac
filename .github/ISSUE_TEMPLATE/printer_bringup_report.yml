@@ -1,0 +1,47 @@
+name: Printer bring-up report
+description: Report how a print came out on a real Supvan or Katasymbol printer, good or bad, any model.
+labels: [hardware]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Printer
+      description: Model on the box, and what `e11print status` reports (model, firmware).
+      placeholder: Katasymbol E11, Bluetooth name T0138..., reports G15, firmware 1
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Profile
+      options: [e-series, g15]
+    validations:
+      required: true
+  - type: input
+    id: tape
+    attributes:
+      label: Tape
+      placeholder: 15 mm continuous, 12 x 40 mm die-cut, ...
+    validations:
+      required: true
+  - type: checkboxes
+    id: result
+    attributes:
+      label: Test pattern result (docs/HARDWARE-TEST.md)
+      options:
+        - label: Printed at all
+        - label: Wedge at the leading end, not mirrored
+        - label: Border complete on all four sides
+        - label: Dashed 88-dot band rows visible
+        - label: Centred across the tape
+        - label: 5 mm grid measures 5 mm
+  - type: textarea
+    id: notes
+    attributes:
+      label: Photo and notes
+      description: Drag a photo in. Density used and anything odd.
+  - type: textarea
+    id: log
+    attributes:
+      label: Frame log
+      render: text

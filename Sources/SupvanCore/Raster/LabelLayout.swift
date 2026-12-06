@@ -1,0 +1,56 @@
+// From an image to the page the driver prints: 1:1, centred on a canvas of
+// the label's length by 96 dots. Never scales.
+
+import Foundation
+
+public struct LabelLayout: Sendable, Equatable {
+    public var labelLengthMM: Int
+    public var profile: ProtocolProfile
+
+    public init(labelLengthMM: Int, profile: ProtocolProfile) {
+        self.labelLengthMM = labelLengthMM
+        self.profile = profile
+    }
+
+    public var canvasWidth: Int { labelLengthMM * dotsPerMM }
+
+    /// Smallest whole-mm label that holds `width` dots.
+    public static func lengthMM(forWidth width: Int) -> Int { (width + dotsPerMM - 1) / dotsPerMM }
+
+    public func page(for image: Bitmap) -> Bitmap {
+        image.centred(onWidth: canvasWidth, height: headDots)
+    }
+
+    /// What will not print, in words.
+    public func warnings(for image: Bitmap) -> [String] {
+        var w: [String] = []
+        if image.width > canvasWidth {
+            w.append("\(image.width) px wide: wider than the \(labelLengthMM) mm label (\(canvasWidth) dots), ends will be cropped")
+        }
+        let trim = profile == .g15 ? profile.endTrimDots : ESeriesEncoder.marginDots
+        let left = (canvasWidth - image.width) / 2
+        if left < trim {
+            w.append("The first and last \(trim) dot\(trim == 1 ? "" : "s") of the label are not printed (\(profile.rawValue) profile); ink there is lost")
+        }
+        if profile == .g15 && image.height > profile.inkRows {
+            w.append("G15 profile prints only the middle 88 of 96 rows")
+        }
+        return w
+    }
+
+    /// The dots that will actually print, for a true-size preview.
+    public func printedDots(for image: Bitmap) throws -> Bitmap {
+        let page = page(for: image)
+        let g = try HeadRaster.place(page, inkRows: profile.inkRows, endTrim: profile.endTrimDots)
+        var d = [UInt8](repeating: 0, count: canvasWidth * headDots)
+        let start = profile == .g15 ? profile.endTrimDots : ESeriesEncoder.marginDots
+        let skip = profile == .g15 ? 0 : ESeriesEncoder.marginDots
+        for r in 0..<headDots {
+            for c in skip..<(g.cols - skip) where g.dots[r * g.cols + c] != 0 {
+                let x = (profile == .g15 ? start + c : c)
+                if x < canvasWidth { d[r * canvasWidth + x] = 1 }
+            }
+        }
+        return Bitmap(width: canvasWidth, height: headDots, data: d)
+    }
+}

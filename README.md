@@ -1,0 +1,182 @@
+# supvan-mac
+
+[![CI](https://github.com/adavenport-ops/supvan-mac/actions/workflows/ci.yml/badge.svg)](https://github.com/adavenport-ops/supvan-mac/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black)
+![Swift 5.9+](https://img.shields.io/badge/Swift-5.9%2B-black)
+
+Native macOS driver, CLI and app for **Supvan** thermal label printers, sold as
+**Katasymbol** and other brands. Crisp 1:1 output over Bluetooth LE, no phone needed.
+First target: the **Katasymbol E11**.
+
+## Goals
+
+- **1:1 output.** Every pixel of your image is one dot on the head. No scaling, smoothing or dithering.
+- **Exact protocol parity.** Send what the vendor app sends, verified byte for byte offline before any hardware run.
+- **Batches.** A folder of 40 PNGs is one click, not 40 trips through a phone.
+- **The whole lineup.** E11 first, then the rest of the Supvan range behind one driver interface.
+
+## What it does today
+
+| | |
+|---|---|
+| E11 print flows | Two wire profiles (ADR 0001), both encoded byte for byte against their references |
+| Vendor parity | 30/30 golden E11 scenarios match the vendor app's own print code, LZMA streams included |
+| App | Queue, drag and drop, true-dot preview (unprintable ink in red), tape, length, density, copies, threshold, battery and errors, remembered settings, debug panel with live frame log |
+| CLI | `e11print scan`, `status`, `test-pattern`, print a file or folder, `--simulate` |
+| Hardware | Not yet printed on a real E11 with this code. See [HANDOFF.md](HANDOFF.md) |
+
+The vendor phone app resizes and dithers every image, so clean black-and-white
+artwork prints grainy, and it prints one label at a time. The vendor Mac app
+does not connect to the E11 at all. That is why this exists.
+
+## Printer support matrix
+
+| Models | Link | Status | Reference | Offline tests |
+|---|---|---|---|---|
+| **E11** | BLE | **Supported** (hardware test pending) | marco308, khromov `e11.ts` | Golden 30/30 |
+| E12 | BLE | Reference available | khromov `e12.ts` | Fixtures upstream |
+| E10 / T10 / T11 / T12 / A10 | BLE | Reference available | khromov `t15.ts`, supvan-cups | Fixtures upstream |
+| T50 / T80 / A50 | USB HID, BLE | Reference available | khromov `t5080.ts`, supvan-cups | Fixtures upstream |
+| G11 / G15 / G18 / G21 / G25 / G28 / Q15 / Q25 | USB HID | Reference available | khromov `g.ts` | None |
+| SP350 / SP650 / SP750 | USB HID | Reference available | khromov `sp.ts` | None |
+| TP76i / TP80A / TP86A / TP96 and rebadges | USB HID | Reference available | khromov `tp.ts` | None |
+| E16 / T16 / A16 | BLE | Unknown | None | None |
+
+`Sources/SupvanCore/Lineup.swift` identifies 81 USB models and 173 Bluetooth name
+prefixes. Want your printer supported? See [docs/ADDING-A-PRINTER.md](docs/ADDING-A-PRINTER.md)
+and file a **Printer bring-up report**.
+
+## Quick start
+
+### Prerequisites
+
+- macOS 14 or later on Apple silicon (Intel should work, untested).
+- Xcode 16 or later, or a Swift 5.9+ toolchain.
+- **Close the Katasymbol phone app first.** The printer accepts one Bluetooth connection.
+
+### Build and validate
+
+```sh
+git clone https://github.com/adavenport-ops/supvan-mac && cd supvan-mac
+swift build -c release
+swift test                                    # golden vendor-parity tests included
+swift run e11print test-pattern --simulate    # whole print flow, no printer needed
+```
+
+### First print
+
+```sh
+.build/release/e11print scan
+.build/release/e11print status
+.build/release/e11print test-pattern --length 50 --tape continuous
+```
+
+Then read the strip with [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) before printing real labels.
+
+### Print labels
+
+```sh
+.build/release/e11print ~/Labels/vials --copies 2
+```
+
+### The app
+
+```sh
+make app && open "dist/Supvan Print.app"
+```
+
+macOS asks for Bluetooth permission the first time (for the CLI, it asks on behalf of your terminal).
+
+## CLI reference
+
+```
+e11print scan
+e11print status
+e11print test-pattern [--length 50] [--tape continuous|die-cut]
+e11print [print] <file.png | folder/> [options]
+
+  --tape continuous|die-cut   default continuous
+  --length <mm>               default: image width rounded up to whole mm
+  --density <n>               1-7 (g15) or 1-19 (e-series), default 5
+  --copies <n>                default 1
+  --threshold <0-255>         default 144
+  --profile e-series|g15      wire profile (docs/adr/0001), default e-series
+  --printer <uuid>            connect to this printer without scanning
+  --simulate                  use the built-in simulated printer
+  --log <path>                frame log path
+  --yes                       do not ask before printing
+```
+
+Every frame sent and received is logged in full to `~/Library/Logs/SupvanMac/frames-<date>.log`.
+
+## Image guidelines (E11)
+
+| | |
+|---|---|
+| Height | 96 px uses the whole 12 mm head. 88 px matches the vendor printable band. |
+| Length | 8 px per mm. A 50 mm label is 400 px. |
+| Colour | Black on white or transparent. Darker than the threshold prints. |
+
+## Field reports
+
+None yet. Yours could be the first: [open a bring-up report](https://github.com/adavenport-ops/supvan-mac/issues/new?template=printer_bringup_report.yml).
+
+## Documentation
+
+| Doc | What |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Rules for contributors and coding agents: protocol parity, hardware safety, merge gate |
+| [HANDOFF.md](HANDOFF.md) | Current state and next steps |
+| [docs/adr/0001](docs/adr/0001-two-protocol-profiles.md) | Why there are two E11 wire profiles |
+| [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) | First-print procedure and how to read the test pattern |
+| [docs/ADDING-A-PRINTER.md](docs/ADDING-A-PRINTER.md) | Bringing up another family |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow, style, how to report hardware results |
+| [NOTICE.md](NOTICE.md) | Where every ported line came from |
+
+## Repository layout
+
+```
+Sources/
+  SupvanCore/        pure Swift, builds on Linux
+    Protocol/        7E 5A framing, print buffers, status and tape replies
+    LZMA/            port of the vendor-patched LZMA-JS encoder, plus a decoder
+    Driver/          FrameChannel, E11 print flows, SimulatedPrinter, driver protocol
+    Raster/          1-bit bitmaps, label layout, test pattern
+    Lineup.swift     model and Bluetooth-name tables for the whole range
+  SupvanMac/         CoreBluetooth transport, image loader, frame log
+  e11print/          CLI
+  SupvanPrintApp/    SwiftUI app
+Tests/SupvanCoreTests/
+  Fixtures/          golden digests (read-only)
+docs/                ADRs, hardware test, bring-up guide
+licenses/            upstream licence texts
+```
+
+```
+PNG ─ImageIO─▶ 1-bit Bitmap ─LabelLayout─▶ 96 x N page ─profile─▶ 4000-byte buffers
+    ─LZMA─▶ streams ─7E 5A frames─▶ FrameChannel ─CoreBluetooth FEE7/FEC1─▶ printer
+```
+
+## Known limitations and roadmap
+
+- No real-hardware print with this code yet; the two E11 profiles disagree (ADR 0001) and a bring-up test decides the default.
+- macOS only for printing. `SupvanCore` and the simulated CLI run on Linux.
+- No USB HID transport yet, which every USB family needs.
+- Not signed or notarised; the app is ad-hoc signed for local use.
+
+Roadmap: E11 hardware validation, then E12 and E10/T10 (BLE, golden fixtures
+exist upstream), then a USB HID transport for T50/T80 and the G series.
+
+## Credits and acknowledgements
+
+This project stands on the reverse engineering of
+[marco308](https://github.com/marco308/supvan-e11-mcp),
+[khromov and the Katasymbol Web contributors](https://github.com/khromov/supvan-katasymbol-printer-web-ui),
+[efcroasdell](https://github.com/efcroasdell/supvan-cups) and
+[Florian Hänel](https://github.com/heeen/supvan-cups). Details and licences in
+[NOTICE.md](NOTICE.md). Not affiliated with Supvan or Katasymbol.
+
+## Licence
+
+[MIT](LICENSE)

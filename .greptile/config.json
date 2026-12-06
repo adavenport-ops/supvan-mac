@@ -1,0 +1,6 @@
+{
+  "strictness": 2,
+  "commentTypes": ["logic", "syntax"],
+  "triggerOnDrafts": false,
+  "ignorePatterns": "licenses/**\nTests/SupvanCoreTests/Fixtures/**"
+}

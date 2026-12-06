@@ -1,0 +1,65 @@
+# supvan-mac: agent rules
+
+These rules apply to every agent and subagent working in this repository, and
+to humans too. Copy them into any subagent brief that could touch protocol
+code, fixtures or a printer.
+
+## Docs pointer map
+
+- `docs/adr/` — architecture decisions. Read 0001 before touching a print flow.
+- `docs/HARDWARE-TEST.md` — the first-print procedure and how to read the test pattern.
+- `docs/ADDING-A-PRINTER.md` — the loop for bringing up another family in the lineup.
+- `HANDOFF.md` — current state and next steps. Update it at the end of a working session.
+- `NOTICE.md`, `licenses/` — where every ported line came from.
+
+---
+
+## 1. Protocol parity: derive, port, verify, then print
+
+The goal is to send exactly what the vendor app sends, or exactly what a
+hardware-verified open-source driver sends. Never approximations.
+
+1. **Derive** every byte from a reference at a pinned commit (NOTICE.md) or
+   from a frame log of real hardware. No guessing, no "try it and see".
+2. **Port** the reference faithfully, with a comment naming the file, function
+   and commit. Keep reference names where practical so the two read side by side.
+3. **Verify offline** with golden digests or unit vectors from the same
+   reference before any hardware run. `SimulatedPrinter` exists for this.
+4. **Print** only after the offline gate passes, and only with the owner's
+   go-ahead (section 2).
+5. On a mismatch, find what the reference does differently and fix the cause,
+   never the symptom. Record the finding in an ADR with the frame log.
+
+Hard rules:
+
+- `Tests/SupvanCoreTests/Fixtures/` is read-only. Never edit fixtures or the
+  scenario list to make a change pass.
+- Never skip, disable, loosen or delete a test to get green.
+- `LZMAEncoder.swift` is a line-for-line port. Do not refactor or "optimise" it;
+  the golden digests depend on every decision it makes.
+- No resampling, smoothing or dithering anywhere in the image path.
+- `SupvanCore` imports Foundation only. No Apple-only frameworks, so it keeps
+  building and testing on Linux.
+
+## 2. Hardware safety
+
+- **Never print, feed, or send START_PRINT to a real printer without the owner's
+  explicit go-ahead in the current session.** Use `--simulate` or the app's
+  Simulator toggle otherwise. Thermal paper and labels cost money; a wedged job
+  can need a power cycle.
+- Run `e11print status` before a print. Do not print with any error reported.
+- The printer accepts one Bluetooth connection. If it does not answer, the phone
+  app probably holds it. Do not retry in a loop.
+- Every hardware run keeps its frame log. Attach it to the issue or PR.
+
+## 3. Review and merge gate
+
+- Every change lands through a pull request. No direct pushes to `main` after
+  the initial import.
+- CI (`.github/workflows/ci.yml`) must be green on both macOS and Linux.
+- Never merge a PR with code changes without an approving review from a code
+  owner, and without the automated review (CodeRabbit) having run with no
+  unresolved findings. Do not merge while it is rate-limited or pending.
+- Protocol changes also need an ADR and a frame log (CONTRIBUTING.md).
+- Agents draft; they do not merge, release, tag, or change repository settings
+  unless the owner asks in the current session.

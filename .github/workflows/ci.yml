@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS (build, test, app bundle)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: swift --version && xcodebuild -version
+      - name: Build
+        run: swift build -c release
+      - name: Test
+        run: swift test
+      - name: Simulated print
+        run: swift run -c release e11print test-pattern --simulate --log "$RUNNER_TEMP/frames.log"
+      - name: App bundle
+        run: scripts/build-app.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supvan-print-app
+          path: dist/
+          retention-days: 14
+
+  linux:
+    name: Linux (SupvanCore tests)
+    runs-on: ubuntu-24.04
+    container: swift:6.2-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: swift test
+      - name: Simulated print
+        run: swift run e11print test-pattern --simulate

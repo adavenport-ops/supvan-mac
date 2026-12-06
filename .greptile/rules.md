@@ -1,0 +1,4 @@
+- Protocol bytes in Sources/SupvanCore must cite a reference and commit, or a hardware frame log.
+- No resampling, smoothing or dithering in the image path.
+- Fixtures under Tests/SupvanCoreTests/Fixtures are read-only.
+- SupvanCore imports Foundation only.
