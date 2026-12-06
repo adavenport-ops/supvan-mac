@@ -13,9 +13,10 @@ their licences require. Nobody listed here endorses this project.
 | [LZMA-JS](https://github.com/LZMA-JS/LZMA-JS), as vendored and patched in the Katasymbol editor | via khromov `src/lib/printer/lzma.js` | `LZMAEncoder.swift` is a line-for-line port | (c) 2015 Nathan Rugg |
 | [nayuki/QR-Code-generator](https://github.com/nayuki/QR-Code-generator) | `9a217d4` | `QRCode.swift`, a port of `typescript-javascript/qrcodegen.ts`; golden vectors from `python/qrcodegen.py` | (c) Project Nayuki (MIT) |
 | [Inter](https://github.com/rsms/inter) | Debian fonts-inter (Inter 4.x) | `Sources/SupvanLabels/Resources/label-sans-*.svf`: 1-bit glyph tables rasterised from Inter Bold and Regular by `scripts/gen-bitmap-font.py`. A derivative font, so it stays under the **SIL OFL 1.1**, not MIT | (c) 2016-2023 The Inter Project Authors |
+| [Lucide](https://github.com/lucide-icons/lucide) | lucide-static 1.88.0 (npm) | `Sources/SupvanLabels/Resources/Icons/lucide.sif.z`: 2,506 icons and their tags, rasterised to 1 bit by `scripts/gen-icons.mjs`. **ISC licence** | (c) 2026 Lucide Icons and Contributors; parts (c) 2013-2023 Cole Bemis (Feather, MIT) |
 | [LZMA SDK](https://www.7-zip.org/sdk.html) | | Algorithm behind LZMA-JS | Igor Pavlov, public domain |
 
-Their licence texts are in [licenses/](licenses/). LZMA-JS is MIT; the LZMA SDK is public domain; Inter and the glyph tables derived from it are SIL OFL 1.1 ([licenses/Inter-OFL.txt](licenses/Inter-OFL.txt)).
+Their licence texts are in [licenses/](licenses/). LZMA-JS is MIT; the LZMA SDK is public domain; Inter and the glyph tables derived from it are SIL OFL 1.1 ([licenses/Inter-OFL.txt](licenses/Inter-OFL.txt)). Lucide is ISC ([licenses/Lucide-ISC.txt](licenses/Lucide-ISC.txt)).
 
 Katasymbol and Supvan are trademarks of their owners. This project is not affiliated
 with either.

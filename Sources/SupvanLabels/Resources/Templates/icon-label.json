@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Icon label",
+  "summary": "A large icon beside a title and a note; pick any icon by name",
+  "lengthMM": 50,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "icon": "plug", "title": "Amp power", "note": "Stage left, 230 V" },
+  "elements": [
+    { "type": "icon", "x": 4, "y": 4, "size": 88, "name": "{{icon}}" },
+    { "type": "text", "x": 100, "y": 6, "w": 292, "h": 46, "text": "{{title}}", "size": 40, "fit": true },
+    { "type": "text", "x": 100, "y": 56, "w": 292, "h": 34, "text": "{{note}}", "size": 20, "weight": "regular", "fit": true }
+  ]
+}

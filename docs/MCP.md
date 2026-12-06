@@ -45,6 +45,8 @@ macOS asks for Bluetooth permission the first time the server connects. Close th
 
 | Tool | Prints? | What it does |
 |---|---|---|
+| `list_templates` | No | Starter templates with their fields and sample values |
+| `search_icons` | No | Icons by name or tag, with a preview sheet |
 | `printer_status` | No | Model, firmware, battery, loaded tape, errors |
 | `preview_label` | No | PNG(s) rendered exactly as they would print, with warnings |
 | `print_labels` | Stages only | Same as preview, plus a `job_id` |
