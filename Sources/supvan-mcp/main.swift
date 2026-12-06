@@ -43,6 +43,7 @@ final class Backend: PrinterBackend, @unchecked Sendable {
     #if os(macOS)
     private let logFile: FrameLogFile
     private var ble: BLETransport?
+    private var selectedPeripheral: UUID?
     #endif
 
     init(simulated: Bool, printer: UUID?, logPath: String?) {
@@ -74,7 +75,8 @@ final class Backend: PrinterBackend, @unchecked Sendable {
                 #if os(macOS)
                 let t = BLETransport()
                 log("connecting\(printer.map { " to \($0)" } ?? "") (close the Katasymbol phone app first)")
-                try await t.connect(to: printer, requiringFamily: .e11)
+                try await t.connect(to: printer ?? selectedPeripheral, requiringFamily: .e11)
+                selectedPeripheral = t.connectedID
                 t.onDisconnect = { _ in log("disconnected") }
                 ble = t
                 channel = FrameChannel(transport: t)
@@ -89,6 +91,16 @@ final class Backend: PrinterBackend, @unchecked Sendable {
         _ = try await d.handshake()
         drivers[profile] = d
         return d
+    }
+
+    func releaseConnection() {
+        #if os(macOS)
+        guard let transport = ble else { return }
+        transport.disconnect()
+        drivers.removeAll()
+        channel = nil
+        ble = nil
+        #endif
     }
 
     func physicalPrinterID(for driver: E11Driver) throws -> UUID? {

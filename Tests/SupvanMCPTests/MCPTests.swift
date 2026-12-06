@@ -26,6 +26,8 @@ final class SimBackend: PrinterBackend, @unchecked Sendable {
     }
     let printer = SimulatedPrinter()
     lazy var channel = FrameChannel(transport: simulated ? printer : TestPeripheralLink(printer), sleep: { _ in })
+    var releases = 0
+    func releaseConnection() { releases += 1 }
     var connects = 0
     var frameLogPath: String { "memory" }
     func driver(profile: ProtocolProfile) async throws -> E11Driver {
@@ -182,6 +184,7 @@ final class MCPTests: XCTestCase {
         XCTAssertEqual(label.requiredTape, .continuous)
         XCTAssertEqual(label.dots?.bitmap, TestPattern.borderAndGrid(lengthMM: 25))
         XCTAssertEqual(backend.identityReads, 1)
+        XCTAssertEqual(backend.releases, 1)
         let usage = try store.load()
         XCTAssertEqual(usage.confirmed(for: backend.peripheralID), 2)
         XCTAssertEqual(usage.remaining(for: roll, printer: backend.peripheralID), 200)
