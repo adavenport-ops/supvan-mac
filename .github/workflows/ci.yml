@@ -26,6 +26,14 @@ jobs:
         run: swift test
       - name: Simulated print
         run: swift run -c release e11print test-pattern --simulate --log "$RUNNER_TEMP/frames.log"
+      - name: MCP smoke test (simulated)
+        run: |
+          swift build -c release --product supvan-mcp
+          printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | .build/release/supvan-mcp --simulate | tee "$RUNNER_TEMP/mcp.out"
+          grep -q '"confirm_print"' "$RUNNER_TEMP/mcp.out"
       - name: App bundle
         run: scripts/build-app.sh
       - uses: actions/upload-artifact@v7

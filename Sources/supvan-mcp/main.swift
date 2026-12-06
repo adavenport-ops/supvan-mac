@@ -1,0 +1,110 @@
+// supvan-mcp: MCP server for Supvan / Katasymbol label printers, over stdio.
+//
+//   supvan-mcp [--simulate] [--printer <uuid>] [--log <path>]
+//
+// Claude Code:    claude mcp add supvan -- /path/to/supvan-mcp
+// Claude Desktop: add {"command": "/path/to/supvan-mcp"} under mcpServers.
+//
+// stdout carries only JSON-RPC; diagnostics go to stderr. Printing always takes
+// two tool calls (stage, then confirm_print); see docs/adr/0002-mcp-server.md.
+
+import Foundation
+import SupvanCore
+import SupvanMCP
+#if os(macOS)
+import SupvanMac
+#endif
+
+func log(_ s: String) { FileHandle.standardError.write(Data("supvan-mcp: \(s)\n".utf8)) }
+
+var simulate = false
+var printerID: UUID?
+var logPath: String?
+var args = Array(CommandLine.arguments.dropFirst())
+while !args.isEmpty {
+    let a = args.removeFirst()
+    switch a {
+    case "--simulate": simulate = true
+    case "--printer": printerID = args.isEmpty ? nil : UUID(uuidString: args.removeFirst())
+    case "--log": logPath = args.isEmpty ? nil : args.removeFirst()
+    case "-h", "--help":
+        log("usage: supvan-mcp [--simulate] [--printer <uuid>] [--log <path>]"); exit(0)
+    default: log("unknown option \(a)"); exit(2)
+    }
+}
+
+final class Backend: PrinterBackend, @unchecked Sendable {
+    let simulated: Bool
+    let printer: UUID?
+    private var channel: FrameChannel?
+    private var drivers: [ProtocolProfile: E11Driver] = [:]
+    let frameLogPath: String
+    private let logger: FrameLogger
+    #if os(macOS)
+    private let logFile: FrameLogFile
+    private var ble: BLETransport?
+    #endif
+
+    init(simulated: Bool, printer: UUID?, logPath: String?) {
+        self.simulated = simulated
+        self.printer = printer
+        #if os(macOS)
+        logFile = FrameLogFile(url: logPath.map { URL(fileURLWithPath: $0) })
+        frameLogPath = logFile.url.path
+        logger = logFile.logger
+        #else
+        frameLogPath = "stderr"
+        logger = { dir, bytes, label in log("\(dir.rawValue) \(label) \(hex(Array(bytes.prefix(24))))") }
+        #endif
+    }
+
+    func driver(profile: ProtocolProfile) async throws -> E11Driver {
+        if channel == nil {
+            if simulated {
+                channel = FrameChannel(transport: SimulatedPrinter(), sleep: { _ in })
+            } else {
+                #if os(macOS)
+                let t = BLETransport()
+                log("connecting\(printer.map { " to \($0)" } ?? "") (close the Katasymbol phone app first)")
+                try await t.connect(to: printer)
+                t.onDisconnect = { [weak self] _ in self?.channel = nil; self?.drivers = [:]; log("disconnected") }
+                ble = t
+                channel = FrameChannel(transport: t)
+                #else
+                throw ToolError("Bluetooth needs macOS; run with --simulate")
+                #endif
+            }
+            channel?.logger = logger
+        }
+        if let d = drivers[profile] { return d }
+        let d = E11Driver(channel: channel!, profile: profile)
+        _ = try await d.handshake()
+        drivers[profile] = d
+        return d
+    }
+
+    func loadImage(path: String, threshold: UInt8) throws -> (Bitmap, [String]) {
+        #if os(macOS)
+        let l = try ImageLoader.load(URL(fileURLWithPath: (path as NSString).expandingTildeInPath), threshold: threshold)
+        return (l.bitmap, l.warnings)
+        #else
+        throw ToolError("loading images needs macOS (ImageIO); test_pattern works everywhere")
+        #endif
+    }
+
+    func images(inFolder path: String) throws -> [String] {
+        #if os(macOS)
+        return try ImageLoader.files(in: URL(fileURLWithPath: (path as NSString).expandingTildeInPath)).map(\.path)
+        #else
+        throw ToolError("folders need macOS (ImageIO)")
+        #endif
+    }
+}
+
+let tools = PrinterTools(backend: Backend(simulated: simulate, printer: printerID, logPath: logPath))
+let server = MCPServer(
+    name: "supvan-mcp", version: "0.1.0",
+    instructions: "Prints 1:1 labels on a Supvan/Katasymbol E11. Printing uses tape: stage with print_labels or test_pattern(print: true), show the user the preview, and call confirm_print only after they agree.",
+    tools: tools.tools)
+log("ready\(simulate ? " (simulated printer)" : "")")
+await server.runStdio()

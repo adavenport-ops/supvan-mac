@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "SupvanMac", targets: ["SupvanMac"]),
         .executable(name: "e11print", targets: ["e11print"]),
         .executable(name: "SupvanPrintApp", targets: ["SupvanPrintApp"]),
+        .executable(name: "supvan-mcp", targets: ["supvan-mcp"]),
     ],
     targets: [
         // Pure Swift: protocol, LZMA, encoders, print flows. Builds and tests on Linux.
@@ -25,6 +26,17 @@ let package = Package(
             ]
         ),
         .executableTarget(name: "SupvanPrintApp", dependencies: ["SupvanCore", "SupvanMac"]),
+        // MCP protocol and printer tools, zero dependencies. Builds and tests on Linux (ADR 0002).
+        .target(name: "SupvanMCP", dependencies: ["SupvanCore"]),
+        .executableTarget(
+            name: "supvan-mcp",
+            dependencies: ["SupvanCore", "SupvanMCP", "SupvanMac"],
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
+                              "-Xlinker", "Resources/MCP-Info.plist"], .when(platforms: [.macOS])),
+            ]
+        ),
         .testTarget(name: "SupvanCoreTests", dependencies: ["SupvanCore"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "SupvanMCPTests", dependencies: ["SupvanMCP", "SupvanCore"]),
     ]
 )

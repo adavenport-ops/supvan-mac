@@ -1,0 +1,228 @@
+// The printer tools. Printing uses tape, so it takes two calls: `print_labels`
+// (or `test_pattern` with print: true) returns a preview and a job ID, and only
+// `confirm_print` with that ID and confirm: true sends anything to the printer.
+// Jobs expire after 10 minutes. Nothing here can print in a single call.
+
+import Foundation
+import SupvanCore
+
+/// What the tools need from the host: a connected driver and an image loader.
+/// The executable supplies CoreBluetooth and ImageIO on macOS, or the simulator.
+public protocol PrinterBackend: AnyObject, Sendable {
+    var simulated: Bool { get }
+    /// Connect (or reuse the connection) and return a ready driver.
+    func driver(profile: ProtocolProfile) async throws -> E11Driver
+    /// Load one image as a thresholded 1-bit bitmap, plus loader warnings.
+    func loadImage(path: String, threshold: UInt8) throws -> (Bitmap, [String])
+    /// Image files in a folder, sorted.
+    func images(inFolder path: String) throws -> [String]
+    /// Where the frame log goes, for the reply text.
+    var frameLogPath: String { get }
+}
+
+public struct PendingJob: Sendable {
+    public let id: String
+    public let created: Date
+    public let job: PrintJob
+    public let profile: ProtocolProfile
+    public let summary: String
+}
+
+public final class PrinterTools: @unchecked Sendable {
+    public let backend: PrinterBackend
+    public var now: @Sendable () -> Date = { Date() }
+    public static let jobLifetime: TimeInterval = 600
+    private var pending: [String: PendingJob] = [:]
+    private let lock = NSLock()
+
+    public init(backend: PrinterBackend) { self.backend = backend }
+
+    // MARK: Arguments
+
+    struct Settings {
+        var tape: TapeKind = .continuous
+        var density = 5
+        var copies = 1
+        var threshold: UInt8 = 144
+        var profile: ProtocolProfile = .eSeries
+        var lengthMM: Int?
+    }
+
+    func settings(_ a: JSON) throws -> Settings {
+        var s = Settings()
+        if let t = a["tape"]?.string {
+            switch t {
+            case "continuous": s.tape = .continuous
+            case "die-cut", "dieCut": s.tape = .dieCut
+            default: throw ToolError("tape is continuous or die-cut")
+            }
+        }
+        if let p = a["profile"]?.string {
+            switch p {
+            case "e-series": s.profile = .eSeries
+            case "g15": s.profile = .g15
+            default: throw ToolError("profile is e-series or g15")
+            }
+        }
+        if let d = a["density"]?.int {
+            guard s.profile.densityRange.contains(d) else { throw ToolError("density for \(s.profile.rawValue) is \(s.profile.densityRange)") }
+            s.density = d
+        }
+        if let c = a["copies"]?.int {
+            guard (1...200).contains(c) else { throw ToolError("copies is 1 to 200") }
+            s.copies = c
+        }
+        if let t = a["threshold"]?.int {
+            guard (1...254).contains(t) else { throw ToolError("threshold is 1 to 254") }
+            s.threshold = UInt8(t)
+        }
+        if let l = a["length_mm"]?.int {
+            guard (5...300).contains(l) else { throw ToolError("length_mm is 5 to 300") }
+            s.lengthMM = l
+        }
+        return s
+    }
+
+    struct Prepared { let name: String; let page: Bitmap; let printed: Bitmap; let lengthMM: Int; let warnings: [String] }
+
+    func prepare(_ bitmap: Bitmap, name: String, extraWarnings: [String], s: Settings) throws -> Prepared {
+        let len = s.lengthMM ?? LabelLayout.lengthMM(forWidth: bitmap.width)
+        let layout = LabelLayout(labelLengthMM: len, profile: s.profile)
+        let page = layout.page(for: bitmap)
+        return Prepared(name: name, page: page, printed: try layout.printedDots(for: bitmap), lengthMM: len,
+                        warnings: extraWarnings + layout.warnings(for: bitmap))
+    }
+
+    func labels(from a: JSON, s: Settings) throws -> [Prepared] {
+        var paths: [String] = []
+        if let p = a["path"]?.string { paths.append(p) }
+        if let ps = a["paths"]?.array { paths += ps.compactMap(\.string) }
+        if let f = a["folder"]?.string { paths += try backend.images(inFolder: f) }
+        guard !paths.isEmpty else { throw ToolError("give path, paths or folder") }
+        guard paths.count <= 200 else { throw ToolError("at most 200 images per job") }
+        return try paths.map { p in
+            let (b, w) = try backend.loadImage(path: p, threshold: s.threshold)
+            return try prepare(b, name: (p as NSString).lastPathComponent, extraWarnings: w, s: s)
+        }
+    }
+
+    func describe(_ ls: [Prepared], s: Settings) -> String {
+        var lines = ls.map { l in
+            "\(l.name): \(l.page.width) x \(l.page.height) dots, \(l.lengthMM) mm" + (l.warnings.isEmpty ? "" : "\n  warning: " + l.warnings.joined(separator: "\n  warning: "))
+        }
+        lines.append("\(ls.count * s.copies) label(s): \(s.tape.rawValue) tape, density \(s.density), \(s.profile.rawValue) profile.")
+        return lines.joined(separator: "\n")
+    }
+
+    func previews(_ ls: [Prepared], limit: Int = 3) -> [ToolResult.Content] {
+        ls.prefix(limit).map { .image(data: PNG.encode($0.printed, scale: 2), mimeType: "image/png") }
+    }
+
+    func stage(_ ls: [Prepared], s: Settings) throws -> ToolResult {
+        // One job per distinct length; the driver prints 1:1 per length.
+        let lengths = Set(ls.map(\.lengthMM))
+        guard lengths.count == 1, let len = lengths.first else {
+            throw ToolError("all labels in one job must share a length (got \(lengths.sorted()) mm); split the job or pass length_mm")
+        }
+        let job = PrintJob(pages: ls.map(\.page), copies: s.copies, density: s.density, tape: s.tape, labelLengthMM: len)
+        let id = String(UUID().uuidString.prefix(8)).lowercased()
+        let summary = describe(ls, s: s)
+        lock.lock()
+        let t = now()
+        pending = pending.filter { t.timeIntervalSince($0.value.created) < Self.jobLifetime }
+        pending[id] = PendingJob(id: id, created: t, job: job, profile: s.profile, summary: summary)
+        lock.unlock()
+        let text = summary + "\n\nNot printed yet. Show the preview to the user; to print, call confirm_print with job_id \"\(id)\" and confirm: true within 10 minutes."
+            + (backend.simulated ? "\n(Simulated printer: nothing will reach real hardware.)" : "")
+        return ToolResult([.text(text)] + previews(ls))
+    }
+
+    // MARK: Tools
+
+    public var tools: [Tool] {
+        let common: [String: JSON] = [
+            "tape": ["type": "string", "enum": ["continuous", "die-cut"], "description": "Tape type. Default continuous."],
+            "density": ["type": "integer", "description": "Burn density. e-series 1-19, g15 1-7. Default 5."],
+            "copies": ["type": "integer", "minimum": 1, "maximum": 200, "description": "Copies of each label. Default 1."],
+            "profile": ["type": "string", "enum": ["e-series", "g15"], "description": "Wire profile (ADR 0001). Default e-series."],
+            "length_mm": ["type": "integer", "description": "Label length in mm. Default: image width / 8, rounded up."],
+        ]
+        var imageProps = common
+        imageProps["path"] = ["type": "string", "description": "Absolute path to one PNG."]
+        imageProps["paths"] = ["type": "array", "items": ["type": "string"], "description": "Absolute paths to PNGs."]
+        imageProps["folder"] = ["type": "string", "description": "Folder of PNGs, printed in name order."]
+        imageProps["threshold"] = ["type": "integer", "minimum": 1, "maximum": 254, "description": "Luma below this is ink. Default 144. No dithering."]
+        var patternProps = common
+        patternProps["print"] = ["type": "boolean", "description": "Stage a print job (still needs confirm_print). Default false: preview only."]
+
+        return [
+            Tool(name: "printer_status",
+                 description: "Connect to the label printer and report model, battery, loaded tape and any errors. Does not print.",
+                 inputSchema: ["type": "object", "properties": ["profile": common["profile"]!]]) { [self] a in
+                let s = try settings(a)
+                let d = try await backend.driver(profile: s.profile)
+                let info = try await d.info()
+                var lines = ["Model: \(info.deviceName ?? "unknown"), firmware \(info.firmware.map(String.init) ?? "unknown")"]
+                if let t = info.tape { lines.append("Tape: \(t.kind.rawValue) \(t.widthMM) x \(t.lengthMM) mm, gap \(t.gapMM) mm, id \(t.labelId)") }
+                else { lines.append("Tape: not reported") }
+                if let st = info.status {
+                    lines.append("Battery: \(st.batteryLevel.map { "\($0)/4" } ?? "unknown")\(st.batteryVolts.map { String(format: " (%.2f V)", $0) } ?? "")\(st.charging ? ", charging" : "")")
+                    lines += st.errors.map { "Error: \($0)" } + st.displayWarnings.map { "Warning: \($0)" }
+                }
+                lines.append("Frame log: \(backend.frameLogPath)")
+                return .text(lines.joined(separator: "\n"))
+            },
+            Tool(name: "preview_label",
+                 description: "Render PNG label(s) exactly as they would print (1-bit, true dots, unprintable ends removed) and return the preview images and warnings. Never prints.",
+                 inputSchema: ["type": "object", "properties": .object(imageProps)]) { [self] a in
+                let s = try settings(a)
+                let ls = try labels(from: a, s: s)
+                return ToolResult([.text(describe(ls, s: s))] + previews(ls))
+            },
+            Tool(name: "print_labels",
+                 description: "Stage PNG label(s) for printing. Returns a preview and a job_id; nothing prints until confirm_print is called with that job_id and confirm: true. Show the preview to the user first.",
+                 inputSchema: ["type": "object", "properties": .object(imageProps)]) { [self] a in
+                let s = try settings(a)
+                return try stage(try labels(from: a, s: s), s: s)
+            },
+            Tool(name: "test_pattern",
+                 description: "The hardware bring-up pattern: border, 10 mm grid and ruler ticks. Preview by default; with print: true it stages a job that still needs confirm_print.",
+                 inputSchema: ["type": "object", "properties": .object(patternProps)]) { [self] a in
+                var s = try settings(a)
+                let len = s.lengthMM ?? 50
+                s.lengthMM = len
+                let p = try prepare(TestPattern.borderAndGrid(lengthMM: len), name: "test pattern \(len) mm", extraWarnings: [], s: s)
+                if a["print"]?.bool == true { return try stage([p], s: s) }
+                return ToolResult([.text(describe([p], s: s))] + previews([p]))
+            },
+            Tool(name: "confirm_print",
+                 description: "Print a job staged by print_labels or test_pattern. Requires the job_id and confirm: true. Uses tape; only call after the user has seen the preview and agreed.",
+                 inputSchema: ["type": "object", "required": ["job_id", "confirm"], "properties": [
+                    "job_id": ["type": "string"],
+                    "confirm": ["type": "boolean", "description": "Must be true."],
+                 ]]) { [self] a in
+                guard a["confirm"]?.bool == true else { return .error("Not printed: confirm must be true.") }
+                guard let id = a["job_id"]?.string else { return .error("job_id is required") }
+                guard let job = take(id) else { return .error("No staged job \(id). It may have expired or already printed; stage it again.") }
+                guard now().timeIntervalSince(job.created) < Self.jobLifetime else { return .error("Job \(id) expired; stage it again.") }
+                let d = try await backend.driver(profile: job.profile)
+                let st = try await d.handshake()
+                if let e = st.errors.first { return .error("Not printed: \(e)") }
+                try await d.print(job.job)
+                return .text("Printed job \(id).\n\(job.summary)\nFrame log: \(backend.frameLogPath)")
+            },
+        ]
+    }
+
+    private func take(_ id: String) -> PendingJob? {
+        lock.lock(); defer { lock.unlock() }
+        return pending.removeValue(forKey: id)
+    }
+
+    public var pendingCount: Int { lock.lock(); defer { lock.unlock() }; return pending.count }
+}
+
+public struct ToolError: Error, CustomStringConvertible {
+    public let description: String
+    public init(_ d: String) { description = d }
+}
