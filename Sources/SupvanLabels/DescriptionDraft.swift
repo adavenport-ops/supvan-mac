@@ -105,7 +105,7 @@ public struct DescriptionDraft: Equatable, Sendable {
         let removesSubtitle = matches(#"\b(no|without|remove)\s+(?:the\s+)?subtitle\b"#, directions)
         let removesQR = matches(#"\b(no|without|remove)\s+(?:the\s+)?qr\b"#, directions)
         if let content {
-            let wantsTitle = matches(#"\b(title|heading|first line|called|says|saying|reads|reading)\b"#, directions)
+            let wantsTitle = titleCue != nil || matches(#"\b(title|heading|first line|called|says|saying|reads|reading)\b"#, directions)
             let requests = [("title", content.title, previous == nil || wantsTitle),
                             ("subtitle", content.subtitle, wantsSubtitle && !removesSubtitle),
                             ("qr", content.qr, wantsQR && !removesQR)]
@@ -113,7 +113,7 @@ public struct DescriptionDraft: Equatable, Sendable {
                 guard requested, !assigned.contains(key), let value, !value.isEmpty else { continue }
                 // QR data must cover the entire token: decimal points, escapes and query markers
                 // are part of the payload. Quotes support destinations with surrounding spaces.
-                guard unquoted.contains(where: { wholeValue(value, in: $0, isQR: key == "qr") }) else {
+                guard unquoted.contains(where: { wholeValue(value, for: key, in: $0) }) else {
                     throw LabelError.template("Put the exact \(key == "qr" ? "QR data" : key) in quotes so it can be copied verbatim.")
                 }
                 switch key {
@@ -170,23 +170,30 @@ public struct DescriptionDraft: Equatable, Sendable {
         return draft
     }
 
-    /// Search bytes so case, percent escapes and Unicode normalisation must all match.
-    private static func wholeValue(_ value: String, in source: String, isQR: Bool) -> Bool {
+    /// A suggested value must occupy its own complete clause. Match bytes first so case, escapes
+    /// and Unicode normalisation all survive. If a sentence has no clear boundaries, ask for quotes.
+    private static func wholeValue(_ value: String, for key: String, in source: String) -> Bool {
+        let cue: String
+        switch key {
+        case "title":
+            cue = #"\b(?:label\s+(?:for|that\s+(?:says|reads)|called|named|reading|saying)|(?:title|heading|first line)(?:\s+(?:to|is|of|should be|reading|saying))?)\s*[:=]?\s*$"#
+        case "subtitle":
+            cue = #"\b(?:subtitle|subheading|second line)(?:\s+(?:to|is|of|should be|reading|saying))?\s*[:=]?\s*$"#
+        default:
+            cue = #"\bqr(?:\s+code)?(?:\s+(?:with|for|of|to|containing|encoding|linking|that|points|links|data|payload|set|is|reads?|reading))*\s*[:=]?\s*$"#
+        }
+        let nextClause = #"^(?:\s+(?:and|with|then|plus|add)\s+|\s*[,;]\s*)(?:(?:and|with|then|add)\s+)*(?:an?\s+|the\s+)?(?:subtitle|title|heading|subheading|second line|qr|border|frame|cent(?:re|er)|left[ -]align)\b"#
         let data = Data(source.utf8)
         let needle = Data(value.utf8)
         var start = 0
-        func isBoundary(_ byte: UInt8) -> Bool {
-            if [9, 10, 13, 32].contains(byte) { return true }
-            return !isQR && [33, 44, 46, 58, 59, 63].contains(byte)
-        }
         while start < data.count, let range = data.range(of: needle, in: start..<data.count) {
-            if (range.lowerBound == 0 || isBoundary(data[range.lowerBound - 1])),
-               (range.upperBound == data.count || isBoundary(data[range.upperBound])) {
-                if !isQR { return true }
-                let prefix = String(decoding: data[..<range.lowerBound], as: UTF8.self)
-                let suffix = String(decoding: data[range.upperBound...], as: UTF8.self)
-                if matches(#"\bqr(?:\s+code)?(?:\s+(?:with|for|of|to|containing|encoding|linking|that|points|links|data|payload|set|is|reads?|reading))*\s*[:=]?\s*$"#, prefix)
-                    || matches(#"^\s+(?:as|for|in)\s+(?:the\s+|a\s+)?qr\b"#, suffix) { return true }
+            let prefix = String(decoding: data[..<range.lowerBound], as: UTF8.self)
+            let suffix = String(decoding: data[range.upperBound...], as: UTF8.self)
+            // Require separation from the cue (“QR forbin” is not a QR request for “bin”).
+            let boundary = prefix.last.map { $0.isWhitespace || $0 == ":" || $0 == "=" } ?? false
+            if boundary, matches(cue, prefix),
+               suffix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || matches(nextClause, suffix) {
+                return true
             }
             start = range.lowerBound + 1
         }

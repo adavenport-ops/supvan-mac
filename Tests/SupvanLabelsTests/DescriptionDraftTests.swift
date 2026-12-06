@@ -57,6 +57,11 @@ final class DescriptionDraftTests: XCTestCase {
         XCTAssertEqual(result, .init(title: "Spare keys", subtitle: "Drawer 2", qr: "bin:07"))
         for changed in [
             DraftContentSuggestion(title: "Spare Keys", subtitle: "Drawer 2", qr: "bin:07"),
+            DraftContentSuggestion(title: "Spare", subtitle: "Drawer 2", qr: "bin:07"),
+            DraftContentSuggestion(title: "Spare keys", subtitle: "Drawer", qr: "bin:07"),
+            DraftContentSuggestion(title: "Spare keys", subtitle: "2", qr: "bin:07"),
+            DraftContentSuggestion(title: "Drawer 2", subtitle: "Spare keys", qr: "bin:07"),
+            DraftContentSuggestion(title: "Spare", subtitle: "Drawer", qr: "2"),
             DraftContentSuggestion(title: "Spare keys", subtitle: "Invented 25 mg", qr: "bin:07"),
             DraftContentSuggestion(title: "Spare keys", subtitle: "Drawer 2", qr: "bin"),
             DraftContentSuggestion(title: "Spare keys", subtitle: "Drawer 2", qr: "Drawer"),
