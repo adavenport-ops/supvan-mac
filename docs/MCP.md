@@ -51,7 +51,7 @@ macOS asks for Bluetooth permission the first time the server connects. Close th
 | `test_pattern` | Preview, or stages with `print: true` | The 50 mm bring-up pattern |
 | `confirm_print` | **Yes** | Prints a staged job; needs `job_id` and `confirm: true` |
 
-Common arguments: `tape` (`continuous` or `die-cut`), `density`, `copies`, `profile` (`e-series` or `g15`), `length_mm`, `threshold`. For images: `path`, `paths` or `folder`. For templates: `template` or `template_json`, with `data` (CSV path), `records` or `fields` (docs/TEMPLATES.md).
+Common arguments: `tape` (`continuous` or `die-cut`), `density`, `copies`, `profile` (`e-series` or `g15`), `length_mm`, `threshold`. For images: `path`, `paths` or `folder`. For templates: `template` or `template_json`, with `data` (a .csv, .tsv or .xlsx path, plus `sheet` for workbooks), `records` or `fields` (docs/TEMPLATES.md).
 
 ## Why two calls
 

@@ -4,9 +4,9 @@
 //   e11print status
 //   e11print test-pattern [--length 50] [--tape continuous]
 //   e11print [print] <file.png | folder/> [options]
-//   e11print [print] --template <t.json> [--data rows.csv | --field name=value ...] [options]
+//   e11print [print] --template <t.json> [--data rows.csv|.xlsx | --field name=value ...] [options]
 //   e11print templates
-//   e11print render --template <t.json> [--data rows.csv | --field ...] --out <folder> [--scale 1]
+//   e11print render --template <t.json> [--data rows.csv|.xlsx | --field ...] --out <folder> [--scale 1]
 //
 // Options:
 //   --tape continuous|die-cut   (default continuous)
@@ -20,7 +20,8 @@
 //   --log <path>                frame log (default ~/Library/Logs/SupvanMac/frames-<date>.log)
 //   --yes                       do not ask before printing
 //   --template <file.json|id>   render labels from a template file or a starter (`e11print templates`)
-//   --data <file.csv>           one label per CSV row; columns fill {{fields}}
+//   --data <file.csv|.xlsx>     one label per row; columns fill {{fields}}
+//   --sheet <name|n>            .xlsx sheet (default the first)
 //   --field name=value          fill one field (repeatable); one label
 //   --out <folder>              `render`: where to write the PNG previews
 //   --scale <n>                 `render`: whole-number zoom for the PNGs (default 1)
@@ -48,6 +49,7 @@ struct Options {
     var yes = false
     var template: String?
     var data: String?
+    var sheet: String?
     var fields: [String: String] = [:]
     var out: String?
     var scale = 1
@@ -99,6 +101,7 @@ func parse(_ args: [String]) -> Options {
         case "--yes", "-y": o.yes = true
         case "--template": o.template = value()
         case "--data": o.data = value()
+        case "--sheet": o.sheet = value()
         case "--field":
             let kv = value()
             guard let eq = kv.firstIndex(of: "=") else { fail("--field needs name=value") }
@@ -119,7 +122,7 @@ func parse(_ args: [String]) -> Options {
 let usage = """
 usage: e11print scan | status | test-pattern [options] | [print] <file.png|folder> [options]
        e11print templates
-       e11print [print|render] --template t.json [--data rows.csv | --field k=v ...] [options]
+       e11print [print|render] --template t.json [--data rows.csv|.xlsx | --field k=v ...] [options]
 see the top of Sources/e11print/main.swift or README.md for options
 """
 
@@ -152,7 +155,7 @@ func labels(_ o: Options) throws -> [Label] {
         let useSample = o.command == "render" && o.data == nil && o.fields.isEmpty
         var records: [[String: String]] = [useSample ? t.sample ?? [:] : o.fields]
         if let d = o.data {
-            let csv = try CSVTable.parse(try String(contentsOfFile: (d as NSString).expandingTildeInPath, encoding: .utf8))
+            let csv = try CSVTable.load(path: d, sheet: o.sheet)
             records = csv.records.map { $0.merging(o.fields) { _, cli in cli } }
             guard !records.isEmpty else { fail("\(d) has a header but no rows") }
         }
