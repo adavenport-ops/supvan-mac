@@ -21,6 +21,6 @@ or attach the hardware frame log. Keep evidence categories separate. -->
 
 - [ ] Fixtures and golden scenarios untouched, or a new ADR explains why
 - [ ] No test skipped, disabled or loosened
-- [ ] No resampling or dithering introduced
+- [ ] Native imports and queued output preserve the approved dots (ADR 0005 covers explicit artwork preparation)
 - [ ] ADR added for any protocol change
 - [ ] `CHANGELOG.md` updated under Unreleased

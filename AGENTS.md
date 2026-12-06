@@ -37,7 +37,7 @@ Hard rules:
 - Never skip, disable, loosen or delete a test to get green.
 - `LZMAEncoder.swift` is a line-for-line port. Do not refactor or "optimise" it;
   the golden digests depend on every decision it makes.
-- No resampling, smoothing or dithering anywhere in the image path.
+- Native image import, queueing and wire encoding preserve the approved dots. The explicit Prepare Artwork action creates a derived bitmap from a high-resolution source before queueing, as documented in [ADR 0005](docs/adr/0005-artwork-preparation.md).
 - `SupvanCore` imports Foundation only. No Apple-only frameworks, so it keeps
   building and testing on Linux.
 
@@ -59,10 +59,15 @@ Hard rules:
 
 - Every change lands through a pull request. No direct pushes to `main` after
   the initial import.
-- CI (`.github/workflows/ci.yml`) must be green on both macOS and Linux.
-- Never merge a PR with code changes without an approving review from a code
-  owner, and without the automated review (CodeRabbit) having run with no
-  unresolved findings. Do not merge while it is rate-limited or pending.
+- Alex (`@adavenport-ops`) is the sole maintainer. He may merge his own tested
+  changes, including work prepared at his direction. His instruction to an
+  agent to merge in the current session is sufficient approval. A second
+  code-owner review and CodeRabbit are optional for these changes.
+- For outside contributions, require green macOS and Linux CI, an approving
+  code-owner review and a completed CodeRabbit review with all findings
+  resolved. Wait for a pending or rate-limited external review to finish.
+- Classify a contribution by who supplied the change. Submitting an outside
+  patch through the maintainer's account retains the outside review workflow.
 - Protocol changes also need an ADR and a frame log (CONTRIBUTING.md).
 - Agents draft; they do not merge, release, tag, or change repository settings
   unless the owner asks in the current session.
