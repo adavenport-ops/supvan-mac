@@ -37,8 +37,7 @@ enum Snapshots {
             }
         }
         await shot("main", CGSize(width: 1200, height: 720)) { ContentView() }
-        m.pendingTemplate = "wifi-qr"
-        await shot("designer", CGSize(width: 1200, height: 640)) { DesignerView() }
+        await shot("designer", CGSize(width: 1200, height: 640)) { m.pendingTemplate = "wifi-qr"; return DesignerView() }
         await shot("quick-label", CGSize(width: 620, height: 340)) { QuickLabelView(close: {}) }
         await shot("menu-bar", CGSize(width: 280, height: 300)) {
             VStack(alignment: .leading, spacing: 6) { StatusMenu() }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -52,7 +51,8 @@ enum Snapshots {
 
     /// Hosts the view in an offscreen window so AppKit controls draw, then caches its display.
     static func render<V: View>(_ view: V, size: CGSize, dark: Bool, to url: URL) async -> Bool {
-        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height)
+            .background(Color(nsColor: .windowBackgroundColor)))
         host.frame = CGRect(origin: .zero, size: size)
         let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         win.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
