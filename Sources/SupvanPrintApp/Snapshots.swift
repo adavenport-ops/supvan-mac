@@ -37,6 +37,10 @@ enum Snapshots {
             }
         }
         await shot("main", CGSize(width: 1200, height: 720)) { ContentView() }
+        await shot("main-compact", CGSize(width: 900, height: 560)) { ContentView() }
+        m.history = [PrintBatch(labels: m.queue.map(m.saved))]
+        await shot("history", CGSize(width: 620, height: 440)) { PrintHistoryView() }
+        await shot("designer-compact", CGSize(width: 860, height: 520)) { m.pendingTemplate = "wifi-qr"; return DesignerView() }
         await shot("designer", CGSize(width: 1200, height: 640)) { m.pendingTemplate = "wifi-qr"; return DesignerView() }
         await shot("quick-label", CGSize(width: 620, height: 340)) { QuickLabelView(close: {}) }
         await shot("menu-bar", CGSize(width: 280, height: 300)) {
