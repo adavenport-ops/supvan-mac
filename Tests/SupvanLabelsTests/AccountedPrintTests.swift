@@ -60,6 +60,40 @@ final class AccountedPrintTests: XCTestCase {
         XCTAssertEqual(result.remaining(for: roll, printer: id), 5)
     }
 
+    func testMixedLengthCommandReportsPriorGroupsAndOnlyConfirmedCopiesInFailingGroup() async throws {
+        for failAtPreflight in [true, false] {
+            let ledger = try store(), id = UUID(), device = Device()
+            var first = job()
+            first.copies = 1 // two 40 mm labels
+            let second = PrintJob(pages: [TestPattern.borderAndGrid(lengthMM: 50)], copies: 3,
+                                  density: 4, tape: .continuous, labelLengthMM: 50)
+            let last = PrintJob(pages: [TestPattern.borderAndGrid(lengthMM: 60)], copies: 1,
+                                density: 4, tape: .continuous, labelLengthMM: 60)
+            let start = Frames.command(Cmd.startPrint)
+            let faultCommand = failAtPreflight ? Frames.command(Cmd.returnMaterial) : start
+            let startsBeforeFault = failAtPreflight ? 2 : 3
+            device.beforeWrite = { bytes, emu in
+                if bytes == faultCommand, emu.writes.filter({ $0 == start }).count == startsBeforeFault {
+                    emu.extra[2] = 0x08 // Cover opens before the second group or as its second copy starts.
+                }
+            }
+            let expected = failAtPreflight ? 2 : 3
+            do {
+                try await AccountedPrint.sendGroups([first, second, last], using: driver(device, .eSeries), printer: id, store: ledger)
+                XCTFail("The command must stop in the second group")
+            } catch let failure as AccountedPrintFailure {
+                XCTAssertEqual(failure.confirmed, expected)
+                XCTAssertEqual(failure.total, 6)
+                XCTAssertEqual(failure.groupLengthMM, 50)
+                XCTAssertTrue(String(describing: failure.underlying).localizedCaseInsensitiveContains("cover"))
+                XCTAssertTrue(failure.description.contains("50 mm group"))
+                XCTAssertTrue(failure.description.contains("Confirmed \(expected) of 6"))
+            }
+            XCTAssertEqual(try ledger.load().confirmed(for: id), expected)
+            XCTAssertEqual(device.emulator.writes.filter { $0 == start }.count, failAtPreflight ? 2 : 4)
+        }
+    }
+
     func testG15ChargesTheCompleteGroupOnlyAfterCleanIdle() async throws {
         let id = UUID(), store = try store(), device = Device()
         let roll = UsageRoll(kind: .continuous, tag: nil)

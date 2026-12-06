@@ -5,13 +5,40 @@ public struct AccountedPrintFailure: Error, CustomStringConvertible {
     public let confirmed: Int
     public let total: Int
     public let underlying: Error
+    public let groupLengthMM: Int?
 
     public var description: String {
-        "\(underlying) This job confirmed \(confirmed) of \(total) labels. Check the output before reprinting."
+        if let groupLengthMM {
+            return "Stopped at the \(groupLengthMM) mm group. Confirmed \(confirmed) of \(total) labels across this print command.\n\(underlying)\nCheck the output before reprinting."
+        }
+        return "This job confirmed \(confirmed) of \(total) labels. Check the output before reprinting.\n\(underlying)"
     }
 }
 
 public enum AccountedPrint {
+    /// Each length uses its own driver job. Report confirmed copies against the whole command on any failure.
+    @discardableResult
+    public static func sendGroups(_ jobs: [PrintJob], using driver: E11Driver, printer: UUID?,
+                                  store: PrintUsageStore = .applicationDefault, warning: (String) -> Void = { _ in },
+                                  sending: (@Sendable (_ label: Int, _ total: Int) -> Void)? = nil) async throws -> Int {
+        let total = jobs.reduce(0) { $0 + $1.pages.count * max(1, $1.copies) }
+        var completed = 0
+        for job in jobs {
+            let previous = completed
+            do {
+                completed += try await send(job, using: driver, printer: printer, store: store, warning: warning) { progress in
+                    if progress.phase == .sending { sending?(previous + progress.label, total) }
+                }
+            } catch {
+                // Stock preflight errors happen before START_PRINT and add zero copies.
+                let groupError = error as? AccountedPrintFailure
+                throw AccountedPrintFailure(confirmed: previous + (groupError?.confirmed ?? 0), total: total,
+                                            underlying: groupError?.underlying ?? error, groupLengthMM: job.labelLengthMM)
+            }
+        }
+        return completed
+    }
+
     /// Pass the live physical peripheral ID, or nil for a simulated job. The caller
     /// owns staging/confirmation. Each invocation executes the supplied job once.
     /// Storage errors go to the warning channel, independently of the print result.
@@ -63,7 +90,7 @@ public enum AccountedPrint {
                 checkpoint(total)
             }
         } catch {
-            throw AccountedPrintFailure(confirmed: confirmed, total: total, underlying: error)
+            throw AccountedPrintFailure(confirmed: confirmed, total: total, underlying: error, groupLengthMM: nil)
         }
         return confirmed
     }

@@ -320,16 +320,13 @@ func run() async throws {
         for w in st.displayWarnings { print("Warning: \(w)") }
         if let e = st.errors.first { fail(e) }
         // One job per distinct length so mixed folders still print 1:1.
-        var n = 0
-        for (len, group) in Dictionary(grouping: ls, by: \.lengthMM).sorted(by: { $0.key < $1.key }) {
-            let job = PrintJob(pages: group.map(\.page), copies: o.copies, density: o.density, tape: o.tape, labelLengthMM: len)
-            let base = n
-            try await AccountedPrint.send(job, using: d, printer: printerID, warning: { warning in
-                FileHandle.standardError.write(Data("e11print: \(warning)\n".utf8))
-            }) { p in
-                if p.phase == .sending { print("  label \(base + p.label)/\(total)") }
-            }
-            n += group.count * o.copies
+        let jobs = Dictionary(grouping: ls, by: \.lengthMM).sorted(by: { $0.key < $1.key }).map { length, labels in
+            PrintJob(pages: labels.map(\.page), copies: o.copies, density: o.density, tape: o.tape, labelLengthMM: length)
+        }
+        try await AccountedPrint.sendGroups(jobs, using: d, printer: printerID, warning: { warning in
+            FileHandle.standardError.write(Data("e11print: \(warning)\n".utf8))
+        }) { label, total in
+            print("  label \(label)/\(total)")
         }
         print("Done. Frame log: \(log)")
     }

@@ -111,8 +111,8 @@ final class BluetoothInspection {
     private var discovered: [CBService] = []
     private var services: ArraySlice<CBService> = []
     private var currentService: CBService?
-    private var reads: ArraySlice<CBCharacteristic> = []
-    private var currentRead: CBCharacteristic?
+    private var characteristics: ArraySlice<CBCharacteristic> = []
+    private var currentCharacteristic: CBCharacteristic?
     private var readResults: [ObjectIdentifier: String] = [:]
     private var discoveredDescriptors: [ObjectIdentifier: [CBDescriptor]] = [:]
     private var descriptorIssues: [ObjectIdentifier: String] = [:]
@@ -161,27 +161,44 @@ final class BluetoothInspection {
         progress += 1
         if let error {
             report.inspectionNotes.append("\(service.uuid.uuidString): \(error.localizedDescription)")
-            reads = []
+            characteristics = []
         } else {
-            reads = (service.characteristics ?? []).filter { skipReason(for: $0, service: service) == nil }[...]
+            characteristics = (service.characteristics ?? []).filter { characteristic in
+                if scope == .allReadable { return !isReserved(characteristic, in: service) }
+                return valueSkipReason(for: characteristic, service: service) == nil
+            }[...]
         }
-        nextRead()
+        nextCharacteristic()
     }
 
-    private func skipReason(for characteristic: CBCharacteristic, service: CBService) -> String? {
-        let key = BluetoothAttribute(service: service.uuid.uuidString, characteristic: characteristic.uuid.uuidString)
-        if reserved.contains(key) { return "Reserved for the print connection" }
+    private func isReserved(_ characteristic: CBCharacteristic, in service: CBService) -> Bool {
+        reserved.contains(BluetoothAttribute(service: service.uuid.uuidString, characteristic: characteristic.uuid.uuidString))
+    }
+
+    private func valueSkipReason(for characteristic: CBCharacteristic, service: CBService) -> String? {
+        if isReserved(characteristic, in: service) { return "Reserved for the print connection" }
         guard characteristic.properties.contains(.read) else { return "Read unavailable" }
-        if scope == .standardInformation, StandardBluetoothField.name(service: key.service, characteristic: key.characteristic) == nil {
+        if scope == .standardInformation, StandardBluetoothField.name(service: service.uuid.uuidString, characteristic: characteristic.uuid.uuidString) == nil {
             return "Value not requested"
         }
         return nil
     }
 
-    private func nextRead() {
-        currentRead = reads.popFirst()
-        if let currentRead { phase = .value; read(currentRead); return }
-        nextService()
+    private func nextCharacteristic() {
+        currentCharacteristic = characteristics.popFirst()
+        guard let currentCharacteristic else { nextService(); return }
+        if currentCharacteristic.properties.contains(.read) {
+            phase = .value
+            read(currentCharacteristic)
+        } else {
+            // A descriptor has its own permissions, independently of its characteristic value.
+            beginDescriptors(for: currentCharacteristic)
+        }
+    }
+
+    private func beginDescriptors(for characteristic: CBCharacteristic) {
+        phase = .descriptors
+        discoverDescriptors(characteristic)
     }
 
     private func finish() {
@@ -193,13 +210,13 @@ final class BluetoothInspection {
                 let name = StandardBluetoothField.name(service: service.uuid.uuidString, characteristic: id).map { "\($0) (\(id))" } ?? id
                 let capabilities = StandardBluetoothField.properties(c.properties)
                 let key = ObjectIdentifier(c)
-                let skipped = skipReason(for: c, service: service)
+                let skipped = valueSkipReason(for: c, service: service)
                 let result = readResults[key] ?? skipped ?? "Read incomplete"
                 let children = (discoveredDescriptors[key] ?? []).map { d in
                     BluetoothField(name: d.uuid.uuidString, value: descriptorResults[ObjectIdentifier(d)] ?? "Read incomplete")
                 }
                 var issue = descriptorIssues[key]
-                if issue == nil, scope == .allReadable, skipped == nil, discoveredDescriptors[key] == nil {
+                if issue == nil, scope == .allReadable, !isReserved(c, in: service), discoveredDescriptors[key] == nil {
                     issue = "Descriptor discovery incomplete"
                 }
                 return BluetoothCharacteristic(name: name, value: "\(result) · \(capabilities)", descriptors: children, descriptorIssue: issue)
@@ -210,7 +227,7 @@ final class BluetoothInspection {
     }
 
     func didRead(_ c: CBCharacteristic, error: Error?) {
-        guard phase == .value, c === currentRead, let service = currentService else { return }
+        guard phase == .value, c === currentCharacteristic, let service = currentService else { return }
         progress += 1
         let isStandard = StandardBluetoothField.name(service: service.uuid.uuidString, characteristic: c.uuid.uuidString) != nil
         let value = c.value.map { data in
@@ -219,17 +236,16 @@ final class BluetoothInspection {
         } ?? "No value returned"
         readResults[ObjectIdentifier(c)] = error.map { "Read failed: \($0.localizedDescription)" } ?? value
         if scope == .allReadable {
-            phase = .descriptors
-            discoverDescriptors(c)
-        } else { nextRead() }
+            beginDescriptors(for: c)
+        } else { nextCharacteristic() }
     }
 
     func didFindDescriptors(for c: CBCharacteristic, error: Error?) {
-        guard phase == .descriptors, c === currentRead else { return }
+        guard phase == .descriptors, c === currentCharacteristic else { return }
         progress += 1
         if let error {
             descriptorIssues[ObjectIdentifier(c)] = "Descriptor discovery failed: \(error.localizedDescription)"
-            nextRead()
+            nextCharacteristic()
             return
         }
         let found = c.descriptors ?? []
@@ -240,7 +256,7 @@ final class BluetoothInspection {
 
     private func nextDescriptor() {
         currentDescriptor = descriptors.popFirst()
-        guard let currentDescriptor else { nextRead(); return }
+        guard let currentDescriptor else { nextCharacteristic(); return }
         phase = .descriptorValue
         readDescriptor(currentDescriptor)
     }
