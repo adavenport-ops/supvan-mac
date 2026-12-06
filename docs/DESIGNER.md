@@ -14,6 +14,8 @@ The **3 mL vial** example uses a 17 mm outside diameter. Its 40 mm package dimen
 
 You can leave the straight-wall height blank to size the wrap. The sheet then marks the tape height unchecked. A measured wall shorter than the tape blocks applying the change. **Apply Length** resizes the canvas in one undoable step. The sheet counts layers that would run off the proposed canvas. Reposition or shorten those layers in the designer. For die-cut stock, also match the physical die length.
 
+The **Wrap preview** projects the current cut onto the straight cylindrical body using your field values, physical tape width and selected print profile. **Front** faces the centre of the flat artwork. Use the slider to turn the vial, or choose **Back** to inspect the seam. Blue-grey shows exposed glass and amber edges mark the trailing tape over the start of an overlapping strip. With no wall measurement, the preview shows only the tape band. With a measured wall it clips at the straight-wall edges. Use the paper cutout to check the physical fit.
+
 **Save Fit Proof…** exports the current canvas at its current cut length. Apply any length change first, then reopen the sheet for the revised proof. Print the PDF at 100%, check the scale mark, cut out the physical tape outline and wrap it around the vial to confirm the fit.
 
 ## Editing
