@@ -81,10 +81,14 @@ final class DesignerModel: ObservableObject {
         fileURL = url
     }
 
-    func add(_ kind: String) {
+    func add(_ kind: String, iconName: String? = nil) {
         let b = editor.selection.map { bounds(at: $0) }
         let x = min(max(0, (b.map { $0.x + 8 } ?? 8)), max(0, template.widthDots - 40))
-        guard let e = Template.Element.new(kind, x: x, y: b.map { min($0.y + 8, 48) } ?? 8) else { return }
+        guard var e = Template.Element.new(kind, x: x, y: b.map { min($0.y + 8, 48) } ?? 8) else { return }
+        if let iconName, case .icon(var icon) = e {
+            icon.name = iconName
+            e = .icon(icon)
+        }
         editor.add(e)
     }
 
@@ -175,6 +179,11 @@ struct DesignerView: View {
     @State private var spreadsheetReview: SpreadsheetReview?
     @FocusState private var canvasFocused: Bool
 
+    private func addLayer(_ kind: String) {
+        m.add(kind)
+        canvasFocused = true
+    }
+
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
@@ -183,7 +192,7 @@ struct DesignerView: View {
                 ProblemBar(problems: m.problems)
             }
             .frame(minWidth: 520)
-            Inspector(m: m, showIcons: $showIcons, focusCanvas: { canvasFocused = true })
+            Inspector(m: m, focusCanvas: { canvasFocused = true })
                 .frame(minWidth: 280, idealWidth: 300, maxWidth: 380)
         }
         .defaultFocus($canvasFocused, true)
@@ -197,24 +206,34 @@ struct DesignerView: View {
                     ForEach(StarterTemplates.all, id: \.id) { s in
                         Button(s.template.name) { m.load(s.template) }
                     }
-                } label: { Label("Templates", systemImage: "square.grid.2x2") }
+                } label: { Label("Templates", systemImage: "square.grid.2x2").labelStyle(.titleAndIcon) }
+                .accessibilityLabel("Templates")
                 Button { m.open() } label: { Label("Open", systemImage: "folder") }
                 Button { m.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
                     .keyboardShortcut("s")
             }
             ToolbarItemGroup {
-                Button { m.add("text") } label: { Label("Text", systemImage: "textformat") }
-                Button { m.add("box") } label: { Label("Box", systemImage: "rectangle") }
-                Button { m.add("line") } label: { Label("Line", systemImage: "line.diagonal") }
-                Button { m.add("barcode") } label: { Label("Barcode", systemImage: "barcode") }
-                Button { m.add("qr") } label: { Label("QR", systemImage: "qrcode") }
-                Button { m.importImage(threshold: app.threshold) } label: { Label("Add image", systemImage: "photo") }
-                Button { showIcons = true } label: { Label("Icon", systemImage: "star.square") }
-                    .popover(isPresented: $showIcons) { IconPicker { name in
-                        if case .icon(var i) = m.editor.selected { i.name = name; m.editor.update(.icon(i)) }
-                        else { m.add("icon"); if case .icon(var i) = m.editor.selected { i.name = name; m.editor.update(.icon(i)) } }
+                Menu {
+                    Button { addLayer("text") } label: { Label("Text", systemImage: "textformat") }
+                    Button { m.importImage(threshold: app.threshold); canvasFocused = true } label: { Label("Image…", systemImage: "photo") }
+                    Button { showIcons = true } label: { Label("Icon…", systemImage: "star.square") }
+                    Divider()
+                    Button { addLayer("qr") } label: { Label("QR Code", systemImage: "qrcode") }
+                    Button { addLayer("barcode") } label: { Label("Barcode", systemImage: "barcode") }
+                    Divider()
+                    Button { addLayer("box") } label: { Label("Box", systemImage: "rectangle") }
+                    Button { addLayer("line") } label: { Label("Line", systemImage: "line.diagonal") }
+                } label: {
+                    Label("Add Layer", systemImage: "plus").labelStyle(.titleAndIcon)
+                }
+                .help("Add a layer to the label")
+                .popover(isPresented: $showIcons) {
+                    IconPicker { name in
+                        m.add("icon", iconName: name)
                         showIcons = false
-                    } }
+                        canvasFocused = true
+                    }
+                }
                 Divider()
                 Button { m.editor.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
                     .keyboardShortcut("z").disabled(!m.editor.canUndo)
@@ -227,7 +246,8 @@ struct DesignerView: View {
                         guard let file = m.chooseSpreadsheet() else { return }
                         spreadsheetReview = SpreadsheetReview(file: file, template: m.template, values: m.values, profile: m.profile)
                     }
-                } label: { Label("Add to queue", systemImage: "tray.and.arrow.down") }
+                } label: { Label("Add to Queue", systemImage: "tray.and.arrow.down").labelStyle(.titleAndIcon) }
+                .accessibilityLabel("Add to Queue")
             }
         }
         .sheet(item: $spreadsheetReview) { request in
@@ -444,6 +464,7 @@ struct IconPicker: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(Text(id))
                         .help(h.tags.first.map { "\(id) (\($0))" } ?? id)
                     }
                 }
