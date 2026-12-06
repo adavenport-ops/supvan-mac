@@ -14,7 +14,7 @@ Thanks for helping. Hardware reports, bug fixes, docs and tests are all welcome.
 3. **Never skip, disable or loosen a test** to get CI green.
 4. **Protocol changes need an ADR** in `docs/adr/`, plus a frame log
    (`~/Library/Logs/SupvanMac/`) from a real print that shows the effect.
-5. **No resampling or dithering**, anywhere. 1:1 is the point of the project.
+5. Preserve native dots in the print path. Use the explicit [artwork preparation workflow](docs/ARTWORK.md) to convert high-resolution originals into a new label.
 6. Keep `SupvanCore` free of Apple frameworks so it keeps building on Linux.
 
 ## Getting started
@@ -37,7 +37,9 @@ against the emulated printer.
    `fix(ble): retry notify subscription`, `docs: add die-cut photos`.
 4. Add or update tests. Run `swift test` locally.
 5. Update `CHANGELOG.md` under Unreleased.
-6. Open a PR using the template. CI must pass. One approving review from a code owner merges it.
+6. Open a PR using the template. Outside contributions need passing macOS and Linux CI, an approving code-owner review and a completed CodeRabbit review with all findings resolved.
+
+The sole maintainer, `@adavenport-ops`, may merge his own tested changes or direct an agent to merge work prepared for him. Additional reviews are optional on that path.
 
 ## Reporting a hardware result
 
