@@ -109,6 +109,32 @@ final class LayerClipboardTests: XCTestCase {
     }
 
     @MainActor
+    func testPasteChecksResolvedTextAgainstDestinationValueBeforeEditing() async {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let m = DesignerModel()
+        let name = String(repeating: "{{part}} ", count: 9)
+        let layer = Template.Element.text(.init(x: 4, y: 4, w: 320, h: 24, text: name, size: 12))
+        m.load(Template(name: "Source", lengthMM: 50, elements: [], sample: ["part": "Item"]))
+        m.editor.add(layer)
+        m.copyLayers(to: board)
+
+        let destination = Template(name: "Destination", lengthMM: 50, elements: [])
+        m.load(destination)
+        m.values["part"] = String(repeating: "A", count: 1024)
+        m.pasteLayers(from: board)
+        XCTAssertEqual(m.template, destination)
+        XCTAssertTrue(m.editor.selectedIndices.isEmpty)
+        XCTAssertFalse(m.editor.canUndo)
+        XCTAssertTrue(m.problems.contains("These layers are too large to render together."))
+
+        m.values["part"] = "Short part"
+        m.pasteLayers(from: board)
+        XCTAssertEqual(m.template.elements, [layer])
+        XCTAssertEqual(m.previewRecord["part"], "Short part")
+    }
+
+    @MainActor
     func testMalformedOrUnsupportedPasteLeavesDocumentAndHistoryIntact() async throws {
         let m = DesignerModel()
         let target = Template(name: "Blank", lengthMM: 50, elements: [])

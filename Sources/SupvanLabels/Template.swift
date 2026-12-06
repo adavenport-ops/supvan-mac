@@ -315,26 +315,52 @@ public struct Template: Codable, Equatable, Sendable {
         return seen
     }
 
-    static func placeholders(in s: String) -> [String] {
-        var out: [String] = []
-        var rest = Substring(s)
+    @discardableResult
+    private static func visitFields(in text: String, _ visit: (Substring, String) throws -> Void) rethrows -> Substring {
+        var rest = Substring(text)
         while let open = rest.range(of: "{{"), let close = rest[open.upperBound...].range(of: "}}") {
-            out.append(rest[open.upperBound..<close.lowerBound].trimmingCharacters(in: .whitespaces))
+            let key = rest[open.upperBound..<close.lowerBound].trimmingCharacters(in: .whitespaces)
+            try visit(rest[..<open.lowerBound], key)
             rest = rest[close.upperBound...]
         }
-        return out
+        return rest
+    }
+
+    static func placeholders(in s: String) -> [String] {
+        var fields: [String] = []
+        visitFields(in: s) { _, key in fields.append(key) }
+        return fields
     }
 
     static func fill(_ s: String, _ record: [String: String]) -> String {
         var out = ""
-        var rest = Substring(s)
-        while let open = rest.range(of: "{{"), let close = rest[open.upperBound...].range(of: "}}") {
-            out += rest[..<open.lowerBound]
-            let key = rest[open.upperBound..<close.lowerBound].trimmingCharacters(in: .whitespaces)
+        let tail = visitFields(in: s) { prefix, key in
+            out += prefix
             out += record[key] ?? ""
-            rest = rest[close.upperBound...]
         }
-        return out + rest
+        return out + tail
+    }
+
+    /// Measure the UTF-8 size after field substitution, stopping at the limit
+    /// without building the substituted string.
+    public static func resolvedUTF8Count(of text: String, upTo limit: Int, fieldUTF8Count: (String) -> Int?) -> Int? {
+        enum Limit: Error { case exceeded }
+        var remaining = limit
+        func charge(_ bytes: Int) throws {
+            guard bytes >= 0, bytes <= remaining else { throw Limit.exceeded }
+            remaining -= bytes
+        }
+        do {
+            let tail = try visitFields(in: text) { prefix, key in
+                try charge(prefix.utf8.count)
+                guard let bytes = fieldUTF8Count(key) else { throw Limit.exceeded }
+                try charge(bytes)
+            }
+            try charge(tail.utf8.count)
+            return limit - remaining
+        } catch {
+            return nil
+        }
     }
 
     /// The template with every placeholder replaced. Throws if any field is missing from `record`.
