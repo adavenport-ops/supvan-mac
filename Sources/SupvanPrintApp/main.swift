@@ -63,6 +63,7 @@ struct SupvanPrintApp: App {
             }
             CommandGroup(after: .newItem) {
                 Button("Add Images…") { model.openPanel() }.keyboardShortcut("o")
+                Button("Prepare Artwork…") { model.openArtworkPanel() }
                 DesignerMenuItem()
                 Button("Quick Label…") { QuickLabelController.shared.show() }
                     .keyboardShortcut("l", modifiers: [.command, .option])

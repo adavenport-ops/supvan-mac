@@ -202,7 +202,7 @@ struct DesignCanvas: View {
             ScrollView([.horizontal, .vertical]) {
                 ZStack(alignment: .topLeading) {
                     DotsImage(bitmap: m.bitmap, pointsPerDot: z)
-                    UnprintableBands(widthDots: m.bitmap.width, profile: m.profile, zoom: z)
+                    UnprintableBands(profile: m.profile, zoom: z)
                     if m.zoom >= 6 { DotGrid(widthDots: m.bitmap.width, heightDots: m.bitmap.height, zoom: z) }
                     ForEach(m.editor.outOfBounds, id: \.self) { i in
                         outline(m.template.elements[i].bounds, z: z).stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
@@ -268,24 +268,21 @@ struct DesignCanvas: View {
     }
 }
 
-/// Columns (and on g15, rows) the head never prints, tinted red.
+/// Tinted bands follow the measured printable area of the selected profile.
 struct UnprintableBands: View {
-    let widthDots: Int
     let profile: ProtocolProfile
     let zoom: CGFloat
 
     var body: some View {
         SwiftUI.Canvas { ctx, size in
-            let ends = profile == .g15 ? profile.endTrimDots : ESeriesEncoder.marginDots
-            let rows = (headDots - profile.inkRows) / 2
+            let loss = profile.edgeLoss
             let red = GraphicsContext.Shading.color(.red.opacity(0.25))
-            let e = CGFloat(ends) * zoom, r = CGFloat(rows) * zoom
-            ctx.fill(Path(CGRect(x: 0, y: 0, width: e, height: size.height)), with: red)
-            ctx.fill(Path(CGRect(x: size.width - e, y: 0, width: e, height: size.height)), with: red)
-            if rows > 0 {
-                ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: r)), with: red)
-                ctx.fill(Path(CGRect(x: 0, y: size.height - r, width: size.width, height: r)), with: red)
-            }
+            let left = CGFloat(loss.left) * zoom, right = CGFloat(loss.right) * zoom
+            let top = CGFloat(loss.top) * zoom, bottom = CGFloat(loss.bottom) * zoom
+            ctx.fill(Path(CGRect(x: 0, y: 0, width: left, height: size.height)), with: red)
+            ctx.fill(Path(CGRect(x: size.width - right, y: 0, width: right, height: size.height)), with: red)
+            ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: top)), with: red)
+            ctx.fill(Path(CGRect(x: 0, y: size.height - bottom, width: size.width, height: bottom)), with: red)
         }
         .allowsHitTesting(false)
     }
