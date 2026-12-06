@@ -254,8 +254,10 @@ func run() async throws {
         guard !q.isEmpty else { fail("icons needs search words, e.g. `e11print icons battery`") }
         let hits = Icons.search(q, limit: 40)
         if hits.isEmpty { print("No icons match \"\(q)\"."); return }
-        for h in hits { print("\(h.name.padding(toLength: 28, withPad: " ", startingAt: 0)) \(h.tags.prefix(6).joined(separator: ", "))") }
-        print("Use in a template: { \"type\": \"icon\", \"x\": 4, \"y\": 4, \"size\": 88, \"name\": \"\(hits[0].name)\" }")
+        func id(_ h: IconMatch) -> String { h.set == "lucide" ? h.name : "\(h.set):\(h.name)" }
+        for h in hits { print("\(id(h).padding(toLength: 30, withPad: " ", startingAt: 0)) \(h.tags.prefix(6).joined(separator: ", "))") }
+        print("Use in a template: { \"type\": \"icon\", \"x\": 4, \"y\": 4, \"size\": 88, \"name\": \"\(id(hits[0]))\" }")
+        if hits.contains(where: { $0.set == "brands" }) { print(Icons.trademarkNote) }
     case "templates":
         for s in StarterTemplates.all {
             let t = s.template

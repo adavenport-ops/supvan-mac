@@ -69,6 +69,16 @@ final class IconTests: XCTestCase {
         }
     }
 
+    func testBrands() throws {
+        let brands = try XCTUnwrap(Icons.sets.first { $0.id == "brands" })
+        XCTAssertGreaterThan(brands.names.count, 3000)
+        XCTAssertNotNil(Icons.find("brands:raspberrypi"))
+        XCTAssertTrue(Icons.search("raspberry pi").prefix(3).contains { $0.set == "brands" && $0.name == "raspberrypi" })
+        XCTAssertEqual(Icons.search("github").first { $0.set == "brands" }?.name, "github")
+        let r = try Renderer.render(Template(name: "b", lengthMM: 12, elements: [.icon(.init(x: 4, y: 4, size: 88, name: "brands:github"))]))
+        XCTAssertEqual(r.warnings, [])
+    }
+
     func testSearch() {
         XCTAssertEqual(Icons.search("wifi").first?.name, "wifi")
         XCTAssertTrue(Icons.search("guitar").contains { $0.name == "guitar" })
@@ -79,6 +89,7 @@ final class IconTests: XCTestCase {
     }
 
     func testSearchIsFast() {
+        _ = Icons.sets   // load and inflate first: this measures typing, not the one-time load
         let start = Date()
         for q in ["w", "wi", "wif", "wifi", "b", "ba", "bat", "batt", "battery", "g", "gu", "guitar"] { _ = Icons.search(q) }
         let perKeystroke = Date().timeIntervalSince(start) / 12

@@ -18,6 +18,7 @@ Versioning: [SemVer](https://semver.org/).
 - Starter templates: 13 bundled layouts (asset tags with QR or barcode, cable flag, bin label, gear, return address, Wi-Fi QR, link QR, die-cut 40 x 12, food date, caution, folder tab, name tag), each with sample values and a gallery preview. `e11print templates`, MCP `list_templates`, and template ids accepted wherever a template path is. Templates gain optional `summary`, `tape` and `sample`.
 - Excel: `--data` and MCP `data` read `.xlsx` (and `.tsv`), with `--sheet`/`sheet`. Zero-dependency reader (raw DEFLATE, ZIP, a small XML tokenizer): shared and inline strings, cached formula values, dates as ISO 8601 including the 1904 system. Checked against zlib at levels 0, 1 and 9 and against openpyxl and hand-built workbooks.
 - Icons: 2,506 Lucide icons (ISC) as 1-bit bitmaps at 16 to 88 dots, a template `icon` element (name can be a `{{field}}`), search by name and tag (`e11print icons <words>`, MCP `search_icons` with a preview sheet), and an `icon-label` starter. docs/ICONS.md.
+- Brand marks: 3,263 Simple Icons logos (CC0 entries only) as `brands:<slug>`, searchable with the icons by brand name and alias, with a trademark note wherever they are offered. TRADEMARKS.md.
 - ROADMAP.md: milestones M0 to M6, with hardware validation as the gate.
 - `Family.Support.experimental` for drivers checked only against reference vectors.
 - `SupvanPrintApp`: SwiftUI app with queue, true-dot preview, remembered settings, debug panel.

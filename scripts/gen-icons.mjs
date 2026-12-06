@@ -1,6 +1,12 @@
 // Rasterise an SVG icon set to the 1-bit SIF1 table used by SupvanLabels.
 //
-//   node scripts/gen-icons.mjs <lucide-static/package> <out.sif.z>
+//   node scripts/gen-icons.mjs lucide <lucide-static/package> <out.sif.z>
+//   node scripts/gen-icons.mjs simple-icons <simple-icons/package> <out.sif.z>
+//
+// simple-icons: brand marks, filled shapes. Only icons with no per-icon licence
+// (covered by the project's CC0) or an explicit CC0-1.0 are included; the rest
+// carry their own terms (CC-BY-SA, custom) that don't fit an MIT repo. Tags are
+// the brand title first, then its aliases.
 //
 // Uses the Chromium that Playwright drives, so anti-aliased coverage is the
 // browser's; we threshold it at 50 % with no dithering. Strokes are widened at
@@ -16,11 +22,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-const [src, out] = process.argv.slice(2);
-if (!src || !out) { console.error('usage: gen-icons.mjs <lucide-static/package> <out.sif.z>'); process.exit(1); }
+const [kind, src, out] = process.argv.slice(2);
+if (!['lucide', 'simple-icons'].includes(kind) || !src || !out) {
+  console.error('usage: gen-icons.mjs lucide|simple-icons <package dir> <out.sif.z>'); process.exit(1);
+}
 const SIZES = [16, 24, 32, 48, 64, 88];
-const tags = JSON.parse(fs.readFileSync(path.join(src, 'tags.json'), 'utf8'));
-const names = fs.readdirSync(path.join(src, 'icons')).filter(f => f.endsWith('.svg')).map(f => f.slice(0, -4)).sort();
+let tags = {}, names = [];
+if (kind === 'lucide') {
+  tags = JSON.parse(fs.readFileSync(path.join(src, 'tags.json'), 'utf8'));
+  names = fs.readdirSync(path.join(src, 'icons')).filter(f => f.endsWith('.svg')).map(f => f.slice(0, -4)).sort();
+} else {
+  const data = JSON.parse(fs.readFileSync(path.join(src, 'data', 'simple-icons.json'), 'utf8'));
+  const ok = data.filter(d => !d.license || d.license.type === 'CC0-1.0');
+  console.error(`simple-icons: ${ok.length} of ${data.length} are CC0; skipping ${data.length - ok.length} with other licences`);
+  for (const d of ok) {
+    const a = d.aliases || {};
+    const extra = [...(a.aka || []), ...Object.values(a.loc || {}), ...((a.dup || []).map(x => x.title))];
+    tags[d.slug] = [d.title, ...extra].map(t => t.toLowerCase().replace(/,/g, ' '));
+    names.push(d.slug);
+  }
+  names.sort();
+}
+const isLogo = kind === 'simple-icons';
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
@@ -35,7 +58,7 @@ chunks.push(head);
 
 for (let i = 0; i < names.length; i += 100) {
   const batch = names.slice(i, i + 100).map(n => [n, fs.readFileSync(path.join(src, 'icons', n + '.svg'), 'utf8')]);
-  const result = await page.evaluate(async ({ batch, SIZES }) => {
+  const result = await page.evaluate(async ({ batch, SIZES, isLogo }) => {
     const c = document.getElementById('c');
     const ctx = c.getContext('2d', { willReadFrequently: true });
     const out = [];
@@ -43,7 +66,7 @@ for (let i = 0; i < names.length; i += 100) {
       const bitmaps = [];
       for (const size of SIZES) {
         const sw = Math.max(2, 48 / size);   // >= 2 dots on the head
-        const s = svg.replace(/width="\d+"/, `width="${size}"`).replace(/height="\d+"/, `height="${size}"`)
+        const s = isLogo ? svg.replace('<svg ', `<svg width="${size}" height="${size}" fill="#000" `) : svg.replace(/width="\d+"/, `width="${size}"`).replace(/height="\d+"/, `height="${size}"`)
                      .replace(/stroke-width="[\d.]+"/, `stroke-width="${sw}"`).replace(/currentColor/g, '#000');
         const img = new Image();
         img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(s)));
@@ -59,7 +82,7 @@ for (let i = 0; i < names.length; i += 100) {
       out.push([name, bitmaps]);
     }
     return out;
-  }, { batch, SIZES });
+  }, { batch, SIZES, isLogo });
   for (const [name, bitmaps] of result) {
     const n = Buffer.from(name, 'utf8');
     const t = Buffer.from((tags[name] || []).join(','), 'utf8');
