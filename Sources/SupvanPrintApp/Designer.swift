@@ -79,6 +79,10 @@ final class DesignerModel: ObservableObject {
         load(StarterTemplates.named("asset-tag-qr") ?? editor.template)
     }
 
+    var designValues: [String: String] {
+        (template.sample ?? [:]).merging(template.savedValues ?? [:]) { _, saved in saved }.merging(values) { _, typed in typed }
+    }
+
     /// Preview fields use typed values, then saved values, then examples.
     var previewRecord: [String: String] {
         let t = template
@@ -223,8 +227,7 @@ final class DesignerModel: ObservableObject {
     /// Stage the approved canvas render once all required fields have values.
     func addToQueue(_ app: AppModel) {
         let template = template
-        var rec = (template.sample ?? [:]).merging(template.savedValues ?? [:]) { _, saved in saved }
-        rec.merge(values) { _, typed in typed }
+        let rec = designValues
         do {
             let missing = template.fields.filter { rec[$0] == nil }
             guard missing.isEmpty else { throw LabelError.missingFields(missing) }
@@ -257,6 +260,7 @@ struct DesignerView: View {
 
     @ObservedObject var m: DesignerModel
     @State private var showIcons = false
+    @State private var showSeries = false
     @State private var spreadsheetReview: SpreadsheetReview?
     @FocusState private var canvasFocused: Bool
 
@@ -323,6 +327,7 @@ struct DesignerView: View {
                 Divider()
                 Menu {
                     Button("This label") { m.addToQueue(app) }
+                    Button("Numbered series…") { showSeries = true }
                     Button("One per row of a CSV or Excel file…") {
                         guard let file = m.chooseSpreadsheet() else { return }
                         let templateID = m.fileURL?.standardizedFileURL.path
@@ -341,10 +346,16 @@ struct DesignerView: View {
                 canvasFocused = true
             }
         }
+        .sheet(isPresented: $showSeries) {
+            NumberedLabelsView(template: m.template, values: m.designValues, profile: m.profile, gapMM: app.estimatedGapMM) { labels in
+                app.add(rendered: labels, requiredTape: m.template.tapeHint)
+                app.workspacePage = .queue
+            }
+        }
         .sheet(item: $spreadsheetReview) { request in
             BatchImportView(url: request.file, templateID: request.templateID, template: request.template, values: request.values,
                             profile: request.profile, dateContext: request.dateContext, defaultCopies: app.copies, gapMM: app.estimatedGapMM) { labels in
-                app.add(spreadsheet: labels, requiredTape: request.template.tapeHint)
+                app.add(rendered: labels, requiredTape: request.template.tapeHint)
                 app.workspacePage = .queue
             }
         }

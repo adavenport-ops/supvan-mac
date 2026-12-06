@@ -105,3 +105,9 @@ Choose **Create Draft** to see the printer-dot preview at the current label dime
 All drafting happens on the Mac. On a compatible Mac, Apple’s on-device Foundation Models framework can identify verbatim text and QR data, and suggest a border and text alignment. The built-in layout interpreter also works on macOS 14 and when Apple Intelligence is unavailable.
 
 To illustrate a draft, ask for `a cat icon` or `an icon of a turtle`. For example, `Make a label for Spare keys with a cat icon` works offline. **Choose Icon** searches the bundled Lucide catalogue. Select a different icon or choose **Remove** to update the preview. The designer creates a separate, editable icon layer at its native dot size and reserves clear space for any QR code.
+
+## Numbered labels
+
+Choose **Numbered storage** in the template gallery for a 45 mm bin or box label. In the Designer, open **Add to Queue → Numbered series…**, choose the field to number, enter the first value and select a count from 1 to 200. Starting at `BIN-001` with a count of six produces `BIN-001` through `BIN-006` and estimates 270 mm of continuous tape. Use **Last** to check the longest identifier before queueing.
+
+To number your own design, use the same field (for example `{{number}}`) in any text, QR or barcode layers that should change together. The trailing digits increment and keep their original minimum width. Every other field keeps its Designer value. The queue receives one copy of each identifier, in order, ready for the usual cut and print controls.

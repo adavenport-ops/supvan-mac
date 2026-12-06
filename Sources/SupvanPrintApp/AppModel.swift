@@ -470,12 +470,12 @@ final class AppModel: ObservableObject {
     func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String], copies: Int?)], requiredTape: TapeKind? = nil) {
         queue.append(contentsOf: bitmaps.map { b in
             QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings,
-                      designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width), requiredTape: requiredTape, copies: b.copies)
+                      designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width), requiredTape: requiredTape, copies: b.copies, batchName: b.name)
         })
         selection = queue.last?.id
     }
 
-    func add(spreadsheet labels: [LabelBatch.Label], requiredTape: TapeKind?) {
+    func add(rendered labels: [LabelBatch.Label], requiredTape: TapeKind?) {
         add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings, $0.copies) }, requiredTape: requiredTape)
     }
 

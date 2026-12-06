@@ -129,6 +129,13 @@ public final class PrinterTools: @unchecked Sendable {
     }
 
     func labels(from a: JSON, s: Settings, preview: Bool) throws -> [Prepared] {
+        if a["series"] != nil {
+            let templates = ["template", "template_json"].filter { a[$0] != nil }
+            let incompatible = ["description", "path", "paths", "folder", "data", "records", "sheet"]
+            guard templates.count == 1, !incompatible.contains(where: { a[$0] != nil }) else {
+                throw ToolError("Use series with one template and optional fixed fields.")
+            }
+        }
         if let input = a["description"] {
             let otherInputs = ["path", "paths", "folder", "template", "template_json", "data", "fields", "records", "sheet"]
             guard !otherInputs.contains(where: { a[$0] != nil }), let prompt = input.string else {
@@ -174,6 +181,19 @@ public final class PrinterTools: @unchecked Sendable {
             }
         }
         let fields = a["fields"].map(strings) ?? [:]
+        var s2 = s
+        s2.lengthMM = t.lengthMM
+        if let request = a["series"] {
+            guard let field = request["field"]?.string, let first = request["first"]?.string,
+                  let count = request["count"]?.int else {
+                throw ToolError("A series needs field, first and an integer count.")
+            }
+            let series = try NumberedLabelSeries(template: t, field: field, first: first, count: count, values: fields)
+            return try series.identifiers.indices.map { index in
+                let label = try series.render(at: index)
+                return try prepare(label.bitmap, name: label.name, extraWarnings: label.warnings, s: s2)
+            }
+        }
         // A preview with no values uses the template's samples; staging a print never does.
         let noInput = fields.isEmpty && a["data"] == nil && a["records"] == nil
         var records: [[String: String]] = [preview && noInput ? t.sample ?? [:] : fields]
@@ -185,8 +205,6 @@ public final class PrinterTools: @unchecked Sendable {
         }
         guard !records.isEmpty else { throw ToolError("no rows to print") }
         guard records.count <= 200 else { throw ToolError("at most 200 labels per job") }
-        var s2 = s
-        s2.lengthMM = t.lengthMM
         let dateContext = LabelDateContext()
         return try records.enumerated().map { n, rec in
             let r = try Renderer.render(t, record: rec, dateContext: dateContext)
@@ -258,6 +276,10 @@ public final class PrinterTools: @unchecked Sendable {
         imageProps["template_json"] = ["type": "object", "description": "An inline template object, same schema as the file."]
         imageProps["data"] = ["type": "string", "description": "With a template: absolute path to a .csv, .tsv or .xlsx; one label per row, header columns fill {{fields}}."]
         imageProps["sheet"] = ["type": "string", "description": "With an .xlsx data file: sheet name or 1-based number. Default the first sheet."]
+        imageProps["series"] = ["type": "object", "description": "Number one template field per label. Other fields stay fixed. Example: BIN-001 through BIN-006.",
+                                "required": ["field", "first", "count"],
+                                "properties": ["field": ["type": "string"], "first": ["type": "string"],
+                                               "count": ["type": "integer", "minimum": 1, "maximum": 200]]]
         imageProps["records"] = ["type": "array", "items": ["type": "object"], "description": "With a template: one label per object of field values."]
         imageProps["fields"] = ["type": "object", "description": "With a template: field values for a single label (also overrides data columns)."]
         imageProps["threshold"] = ["type": "integer", "minimum": 1, "maximum": 254, "description": "Luma below this is ink. Default 144. No dithering."]
