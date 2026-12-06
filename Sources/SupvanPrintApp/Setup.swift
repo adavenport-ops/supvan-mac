@@ -347,8 +347,7 @@ private struct PatternImage: View {
     let bitmap: Bitmap
     let scale: CGFloat
     var body: some View {
-        Image(nsImage: nsImage(bitmap)).interpolation(.none).resizable()
-            .frame(width: CGFloat(bitmap.width) * scale, height: CGFloat(bitmap.height) * scale)
+        DotsImage(bitmap: bitmap, pointsPerDot: scale)
             .padding(3)
             .background(Color.white)
             .border(.separator)

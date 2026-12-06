@@ -109,8 +109,7 @@ struct QuickLabelView: View {
                 RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .underPageBackgroundColor))
                 if let bitmap, !text.isEmpty {
                     let scale = min(3, 560 / CGFloat(max(1, bitmap.width)))
-                    Image(nsImage: nsImage(bitmap)).interpolation(.none).resizable()
-                        .frame(width: CGFloat(bitmap.width) * scale, height: CGFloat(bitmap.height) * scale)
+                    DotsImage(bitmap: bitmap, pointsPerDot: scale)
                         .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
                         .accessibilityLabel("Preview of the label: \(text)")
                 } else {
