@@ -22,6 +22,7 @@ if CommandLine.arguments.contains("--self-test") {
 }
 
 struct SupvanPrintApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model: AppModel
 
     init() {

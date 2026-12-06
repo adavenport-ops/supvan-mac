@@ -80,7 +80,10 @@ final class QuickLabelController {
 struct QuickLabelView: View {
     @EnvironmentObject var app: AppModel
     let close: () -> Void
-    @State private var text = ""
+    private var text: String {
+        get { app.quickText }
+        nonmutating set { app.quickText = newValue }
+    }
     @State private var recentIndex: Int?
     @State private var state: PrintState = .idle
     @FocusState private var focused: Bool
@@ -88,19 +91,19 @@ struct QuickLabelView: View {
     enum PrintState: Equatable { case idle, printing, done, failed(String) }
 
     var body: some View {
-        let t = QuickLabel.template(text.isEmpty ? " " : text)
+        let t = QuickLabel.template(text.isEmpty ? " " : text, icon: app.quickIcon)
         let bitmap = (try? Renderer.render(t))?.bitmap
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(systemName: "tag").font(.title2).foregroundStyle(.secondary)
-                TextField("Type a label, press Return to print", text: $text)
+                TextField("Type a label, press Return to print", text: $app.quickText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 24, weight: .medium))
                     .focused($focused)
                     .onSubmit(print)
                     .onKeyPress(.upArrow) { step(1) }
                     .onKeyPress(.downArrow) { step(-1) }
-                    .onChange(of: text) { if state != .printing { state = .idle } }
+                    .onChange(of: app.quickText) { if state != .printing { state = .idle } }
             }
             ZStack {
                 RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .underPageBackgroundColor))
@@ -118,6 +121,11 @@ struct QuickLabelView: View {
             HStack {
                 statusLine
                 Spacer()
+                if let icon = app.quickIcon {
+                    Button { app.quickIcon = nil } label: { Label(icon, systemImage: "xmark.circle.fill") }
+                        .buttonStyle(.borderless)
+                        .help("Remove the icon")
+                }
                 if !text.isEmpty { Text("\(t.lengthMM) mm").monospacedDigit().foregroundStyle(.secondary) }
             }
             .font(.callout)
@@ -171,6 +179,7 @@ struct QuickLabelView: View {
             else {
                 state = .done
                 text = ""
+                app.quickIcon = nil
                 recentIndex = nil
             }
         }

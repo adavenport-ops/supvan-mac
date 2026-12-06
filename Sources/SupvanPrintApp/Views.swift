@@ -58,6 +58,11 @@ struct ContentView: View {
         }
         .overlay { if dropping { RoundedRectangle(cornerRadius: 8).stroke(.tint, lineWidth: 3).padding(4) } }
         .onAppear { if !setupDone { openWindow(id: "setup") } }
+        .onChange(of: m.windowRequest) { _, id in
+            guard let id else { return }
+            openWindow(id: id)
+            m.windowRequest = nil
+        }
         .onPasteCommand(of: [.png, .tiff, .plainText]) { _ in m.paste() }
         .toolbar {
             ToolbarItemGroup {
