@@ -3,15 +3,24 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
-## 0. Latest status (2026-12-06)
+## 0. Latest status (2026-12-06, through PR #43)
 
-- `SupvanCore` builds and all tests pass on Linux (Swift 6.2): 30/30 golden E11
-  scenarios byte for byte, a negative control, unit vectors from marco308 and
-  khromov, LZMA round trips, lineup routing.
-- `SupvanMac`, the `e11print` CLI and the SwiftUI app are written. Their first
-  macOS compile is the next step; until it has happened, treat them as untested.
-- No print on real hardware yet. Next: `docs/HARDWARE-TEST.md` on an E11 with
-  both profiles, then settle ADR 0001's default.
+- **CI:** green on macOS 15 (Xcode 16.4) and Linux on every merge.
+  - The macOS job builds, tests, bundles and codesign-verifies the app, then runs `SupvanPrint --self-test`.
+  - Linux runs 88 tests, including 30/30 golden E11 scenarios byte for byte.
+- **Built and merged:**
+  - CLI and MCP server.
+  - Templates: 15 starters, CSV/TSV/XLSX, QR, Code 128.
+  - Icons: Lucide and CC0 Simple Icons.
+  - Designer.
+  - Quick Label (Option-Command-L) and the menu bar extra.
+  - First-run Printer Setup.
+  - Opt-in image edits (ADR 0003).
+  - Queue v2, with a saved queue and History.
+  - Services, `supvanprint://` links, Open With.
+  - Preview polish.
+- **Not yet clicked through by a person on a Mac:** the UI from #37 onwards (designer, Quick Label, setup, edits, queue v2, Services). A screenshot pass against the HIG is part of #30.
+- **No print on real hardware yet.** Next: Printer Setup (or `docs/HARDWARE-TEST.md`) on an E11 with both profiles, then settle ADR 0001's default.
 
 ## 1. Open questions
 
@@ -21,8 +30,10 @@ status section at the end of each working session.
 
 ## 2. Next work, in order
 
-1. macOS compile, `swift test` on macOS, `make app`.
-2. First hardware test, bring-up report, ADR 0001 update.
-3. App polish from real use (40-label batches).
-4. Next family: E12 or E10/T10 (BLE, references with golden fixtures exist).
-5. USB HID transport, then T50/T80 and G series.
+1. First hardware test through Printer Setup, then a bring-up report and an ADR 0001 update (#5).
+2. A Mac click-through of the new UI, with fixes from real use (40-label batches).
+3. The rest of #25: a Share extension and App Intents, which need an Xcode target.
+4. The rest of #26: a split view of the original against the printed dots, and a threshold per item.
+5. The rest of #30: a HIG screenshot pass, 1:1 Retina zoom, and a keyboard audit.
+6. Icons: Tabler and Material sets, plus an original 1-bit set (#16).
+7. Next family: E12 into the CLI and app (#18), then t15 (#19) and t5080 (#20).
