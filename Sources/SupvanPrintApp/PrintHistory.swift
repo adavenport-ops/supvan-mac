@@ -70,17 +70,31 @@ struct PrintHistoryMenu: View {
     }
 }
 
+/// Owned by the workspace so a trip to another page keeps the repeat target.
+struct HistoryBrowserState {
+    var query = ""
+    var selection: HistoryLabel.ID? {
+        didSet {
+            if selection != oldValue { copies = 1 }
+        }
+    }
+    var copies = 1
+
+    mutating func reconcileSelection(with visibleIDs: [HistoryLabel.ID]) {
+        if let selection, visibleIDs.contains(selection) { return }
+        selection = visibleIDs.first
+    }
+}
+
 struct PrintHistoryView: View {
     @EnvironmentObject var model: AppModel
-    @Binding var query: String
-    @State private var selection: HistoryLabel.ID?
-    @State private var copies = 1
+    @Binding var browser: HistoryBrowserState
     @State private var feedback: String?
 
     var body: some View {
-        let groups = HistoryGroup.matching(model.history, query: query)
+        let groups = HistoryGroup.matching(model.history, query: browser.query)
         let entries = groups.flatMap(\.labels)
-        let selected = entries.first { $0.id == selection }
+        let selected = entries.first { $0.id == browser.selection }
         NavigationStack {
             VStack(spacing: 0) {
                 if groups.isEmpty {
@@ -88,7 +102,7 @@ struct PrintHistoryView: View {
                         ContentUnavailableView("No print history", systemImage: "clock",
                                                description: Text("Completed print batches appear here."))
                     } else {
-                        ContentUnavailableView.search(text: query)
+                        ContentUnavailableView.search(text: browser.query)
                     }
                 } else {
                     labelList(groups)
@@ -100,20 +114,16 @@ struct PrintHistoryView: View {
                 }
             }
             .navigationTitle("Print History")
-            .searchable(text: $query, prompt: "Search label names")
+            .searchable(text: $browser.query, prompt: "Search label names")
             .onChange(of: entries.map(\.id), initial: true) { _, ids in
-                if let selection, ids.contains(selection) { return }
-                selection = ids.first
+                browser.reconcileSelection(with: ids)
             }
-            .onChange(of: selection) { _, _ in
-                feedback = nil
-                copies = 1
-            }
+            .onChange(of: browser.selection) { _, _ in feedback = nil }
         }
         .frame(minWidth: 420, minHeight: 300)
     }
     private func labelList(_ groups: [HistoryGroup]) -> some View {
-        List(selection: $selection) {
+        List(selection: $browser.selection) {
             ForEach(groups) { group in
                 Section(historyDate(group.date)) {
                     ForEach(group.labels) { entry in
@@ -141,11 +151,12 @@ struct PrintHistoryView: View {
                 Text(feedback).font(.callout)
             }
             HStack {
-                Stepper("Copies: \(copies)", value: $copies, in: 1...99)
+                Stepper("Copies: \(browser.copies)", value: $browser.copies, in: 1...99)
                     .fixedSize().monospacedDigit()
                 Spacer()
                 Button("Add to Queue") {
                     let result: String
+                    let copies = browser.copies
                     if model.queueHistoryLabel(label, copies: copies) {
                         result = "Added \(copies) \(copies == 1 ? "copy" : "copies") of \(label.name) to the queue."
                     } else {

@@ -78,6 +78,36 @@ final class WorkspaceNavigationTests: XCTestCase {
         XCTAssertEqual(model.designer.template, template)
     }
 
+    func testReenteringHistoryKeepsRepeatTargetAndCopiesUntilSelectionChanges() throws {
+        let labels = ["Wrap A", "Wrap B", "Tag"].map { SavedLabel(path: "/\($0)", name: $0) }
+        let batch = PrintBatch(labels: labels)
+        var browser = HistoryBrowserState()
+        browser.query = "Wrap"
+        let matches = HistoryGroup.matching([batch], query: browser.query).flatMap(\.labels).map(\.id)
+        XCTAssertEqual(matches.count, 2)
+        browser.reconcileSelection(with: matches)
+        browser.selection = matches[1]
+        browser.copies = 3
+
+        // The history List reappears after a trip through Queue or Designer.
+        browser.reconcileSelection(with: matches)
+        XCTAssertEqual(browser.selection, matches[1])
+        XCTAssertEqual(browser.copies, 3)
+        browser.selection = matches[1]
+        XCTAssertEqual(browser.copies, 3)
+
+        browser.selection = matches[0]
+        XCTAssertEqual(browser.copies, 1)
+        browser.copies = 5
+        browser.query = "Wrap B"
+        let newer = HistoryGroup.matching([batch], query: browser.query).flatMap(\.labels).map(\.id)
+        browser.reconcileSelection(with: newer)
+        XCTAssertEqual(browser.selection, matches[1])
+        XCTAssertEqual(browser.copies, 1)
+        browser.reconcileSelection(with: [])
+        XCTAssertNil(browser.selection)
+    }
+
     func testAddToQueueReturnsToReviewWithoutResettingDraft() async throws {
         let model = AppModel(persist: false)
         model.workspacePage = .designer

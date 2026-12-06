@@ -80,7 +80,7 @@ struct DotsImage: View {
 struct ContentView: View {
     @EnvironmentObject var m: AppModel
     @AppStorage("setupDone") private var setupDone = false
-    @State private var historyQuery = ""
+    @State private var historyBrowser = HistoryBrowserState()
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -105,7 +105,7 @@ struct ContentView: View {
             switch m.workspacePage {
             case .queue: QueueWorkspace()
             case .designer: DesignerView(m: m.designer)
-            case .history: PrintHistoryView(query: $historyQuery)
+            case .history: PrintHistoryView(browser: $historyBrowser)
             }
             if m.workspacePage != .queue {
                 if m.busy {
@@ -201,7 +201,7 @@ struct QueueList: View {
                     .labelStyle(.iconOnly).help("Queue actions")
                 }
                 Picker("Show labels", selection: Binding(get: { m.showingPrinted }, set: m.showPrinted)) {
-                    Text("Queue").tag(false)
+                    Text("Pending").tag(false)
                     Text("Printed").tag(true)
                 }
                 .pickerStyle(.segmented).labelsHidden()
@@ -303,7 +303,7 @@ struct QueueRow: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(item.displayName), \(m.layout(for: item).labelLengthMM) millimetres, \(m.copies(for: item)) copies\(item.skip ? ", skipped" : "")")
+        .accessibilityLabel("\(item.displayName), \(m.layout(for: item).labelLengthMM) millimetres, \(m.copies(for: item)) \(m.copies(for: item) == 1 ? "copy" : "copies")\(item.skip ? ", skipped" : "")")
         .accessibilityValue([stateText, item.requiredTape.map { "Requires \(TapePreflight.name(of: $0)) tape" }]
             .compactMap { $0 }.joined(separator: ", "))
     }
