@@ -57,6 +57,16 @@ struct ContainerMeasurements {
         return CylinderFit(measurement: kind, millimetres: measured, seamGapMM: gap)
     }
 
+    func wrap(for length: Int) -> CylinderWrap? {
+        let body = kind == .diameter ? diameter : circumference
+        guard let measured = number(body), let width = physicalTapeWidth,
+              let container = CylinderFit(measurement: kind, millimetres: measured, seamGapMM: 0) else { return nil }
+        let wall = number(straightWall)
+        guard wallHeightIsBlank || wall != nil else { return nil }
+        return CylinderWrap(circumferenceMM: container.circumferenceMM, lengthMM: length,
+                            tapeWidthMM: width, wallHeightMM: wall)
+    }
+
     var wallClearance: Double? {
         guard let wall = number(straightWall), let width = physicalTapeWidth else { return nil }
         return CylinderFit.wallClearanceMM(straightWallMM: wall, tapeWidthMM: width)
@@ -88,32 +98,22 @@ private struct ContainerFitSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Fit to Container").font(.title2.bold())
             Text("The current cut is \(m.template.lengthMM) mm. Measure where the label will sit on the vial.")
-            Form {
-                Picker("Measure around the vial", selection: $values.kind) {
-                    Text("Outside diameter").tag(CylinderFit.Measurement.diameter)
-                    Text("Circumference").tag(CylinderFit.Measurement.circumference)
+            ScrollView {
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        measurements
+                        Divider()
+                        results
+                    }
+                    .frame(width: 328, alignment: .leading)
+                    Divider()
+                    CylinderPreview(m: m, wrap: values.wrap(for: m.template.lengthMM))
+                        .frame(width: 272, alignment: .leading)
                 }
-                .pickerStyle(.segmented)
-                if values.kind == .diameter {
-                    entry("Outside diameter", $values.diameter)
-                } else {
-                    entry("Measured circumference", $values.circumference)
-                }
-                Button("Use 3 mL vial diameter (17 mm)") {
-                    values.useThreeMillilitreVial()
-                }
-                Text("The 3 mL example is 40 mm tall including the neck. Measure its straight wall separately.")
-                    .font(.caption).foregroundStyle(.secondary)
-                entry("Minimum seam gap", $values.seamGap)
-                entry("Straight-wall height", $values.straightWall)
-                entry("Physical tape width", $values.tapeWidth)
+                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(values.proofTapeWidth == nil
-                    ? "The fit proof needs a tape width of at least 12 mm to hold the full E11 print head."
-                    : "Measure the whole tape. On the 15 mm E11 roll, artwork may occupy only 11 mm.")
-                .font(.caption).foregroundStyle(.secondary)
             Divider()
-            results
             HStack {
                 Button("Save Fit Proof…") { saveProof() }
                     .disabled(values.proofTapeWidth == nil)
@@ -128,7 +128,7 @@ private struct ContainerFitSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 460)
+        .frame(width: 694, height: 516)
         .alert("Couldn’t save the fit proof", isPresented: Binding(
             get: { proofError != nil }, set: { if !$0 { proofError = nil } }
         )) {
@@ -138,14 +138,40 @@ private struct ContainerFitSheet: View {
         }
     }
 
+    @ViewBuilder private var measurements: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Vial measurement", selection: $values.kind) {
+                Text("Outside diameter").tag(CylinderFit.Measurement.diameter)
+                Text("Circumference").tag(CylinderFit.Measurement.circumference)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityLabel("Vial measurement")
+            if values.kind == .diameter {
+                entry("Outside diameter", $values.diameter)
+            } else {
+                entry("Measured circumference", $values.circumference)
+            }
+            Button("Use 3 mL vial diameter (17 mm)") {
+                values.useThreeMillilitreVial()
+            }
+            Text("The 3 mL example is 40 mm tall including the neck. Measure its straight wall separately.")
+                .font(.caption).foregroundStyle(.secondary)
+            entry("Minimum seam gap", $values.seamGap)
+            entry("Straight-wall height", $values.straightWall)
+            entry("Physical tape width", $values.tapeWidth)
+        }
+        Text(values.proofTapeWidth == nil
+                ? "The fit proof needs a tape width of at least 12 mm to hold the full E11 print head."
+                : "Measure the whole tape. On the 15 mm E11 roll, artwork may occupy only 11 mm.")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+
     private func saveProof() {
         guard let width = values.proofTapeWidth else { return }
         do {
-            let template = m.template
-            let rendered = try Renderer.render(template, record: m.previewRecord)
-            let layout = LabelLayout(labelLengthMM: template.lengthMM, profile: m.profile)
-            let printed = try layout.printedDots(for: rendered.bitmap)
-            try ContainerFitProof.save(bitmap: printed, lengthMm: template.lengthMM, tapeWidthMm: width)
+            let printed = try m.containerPrintedDots()
+            try ContainerFitProof.save(bitmap: printed, lengthMm: m.template.lengthMM, tapeWidthMm: width)
         } catch let error as LabelError {
             proofError = error.description
         } catch {
@@ -154,7 +180,9 @@ private struct ContainerFitSheet: View {
     }
 
     private func entry(_ title: String, _ text: Binding<String>) -> some View {
-        LabeledContent(title) {
+        HStack(spacing: 6) {
+            Text(title)
+            Spacer()
             TextField(title, text: text).labelsHidden().frame(width: 78)
                 .accessibilityLabel("\(title) in millimetres")
             Text("mm").foregroundStyle(.secondary).accessibilityHidden(true)
