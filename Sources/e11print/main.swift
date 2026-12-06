@@ -5,6 +5,7 @@
 //   e11print test-pattern [--length 50] [--tape continuous]
 //   e11print [print] <file.png | folder/> [options]
 //   e11print [print] --template <t.json> [--data rows.csv|.xlsx | --field name=value ...] [options]
+//   e11print quick "Line one" ["Line two"] [--icon name] [--length mm] [options]
 //   e11print templates
 //   e11print icons <search words>
 //   e11print render --template <t.json> [--data rows.csv|.xlsx | --field ...] --out <folder> [--scale 1]
@@ -24,6 +25,7 @@
 //   --data <file.csv|.xlsx>     one label per row; columns fill {{fields}}
 //   --sheet <name|n>            .xlsx sheet (default the first)
 //   --field name=value          fill one field (repeatable); one label
+//   --icon <name>               `quick`: icon at the left (`e11print icons <words>`)
 //   --out <folder>              `render`: where to write the PNG previews
 //   --scale <n>                 `render`: whole-number zoom for the PNGs (default 1)
 
@@ -54,6 +56,7 @@ struct Options {
     var fields: [String: String] = [:]
     var out: String?
     var scale = 1
+    var icon: String?
 }
 
 func fail(_ msg: String) -> Never {
@@ -77,7 +80,7 @@ func parse(_ args: [String]) -> Options {
     while i < args.count {
         let a = args[i]
         switch a {
-        case "scan", "status", "test-pattern", "print", "render", "templates", "icons":
+        case "scan", "status", "test-pattern", "print", "render", "templates", "icons", "quick":
             if o.paths.isEmpty && o.command == "print" { o.command = a } else { o.paths.append(a) }
         case "--tape":
             o.tapeSet = true
@@ -101,6 +104,7 @@ func parse(_ args: [String]) -> Options {
         case "--log": o.logPath = value()
         case "--yes", "-y": o.yes = true
         case "--template": o.template = value()
+        case "--icon": o.icon = value()
         case "--data": o.data = value()
         case "--sheet": o.sheet = value()
         case "--field":
@@ -122,6 +126,7 @@ func parse(_ args: [String]) -> Options {
 
 let usage = """
 usage: e11print scan | status | test-pattern [options] | [print] <file.png|folder> [options]
+       e11print quick "line one" ["line two"] [--icon name] [options]
        e11print templates | icons <search words>
        e11print [print|render] --template t.json [--data rows.csv|.xlsx | --field k=v ...] [options]
 see the top of Sources/e11print/main.swift or README.md for options
@@ -148,6 +153,14 @@ func labels(_ o: Options) throws -> [Label] {
         let b = TestPattern.borderAndGrid(lengthMM: len)
         let layout = LabelLayout(labelLengthMM: len, profile: o.profile)
         return [Label(name: "test pattern \(len) mm", page: b, lengthMM: len, warnings: layout.warnings(for: b))]
+    }
+    if o.command == "quick" {
+        guard !o.paths.isEmpty else { fail("quick needs text, e.g. `e11print quick \"Spare cables\"`") }
+        if let i = o.icon, Icons.find(i) == nil { fail("no icon named \(i); try `e11print icons \(i)`") }
+        let t = QuickLabel.template(o.paths.prefix(3).joined(separator: "\n"), lengthMM: o.lengthMM, icon: o.icon)
+        let r = try Renderer.render(t)
+        let layout = LabelLayout(labelLengthMM: t.lengthMM, profile: o.profile)
+        return [Label(name: "quick label", page: layout.page(for: r.bitmap), lengthMM: t.lengthMM, warnings: r.warnings + layout.warnings(for: r.bitmap))]
     }
     if let path = o.template {
         let t = try Template.load(path)

@@ -1,5 +1,6 @@
 import XCTest
 @testable import SupvanLabels
+import SupvanCore
 
 final class EditorTests: XCTestCase {
     func editor() -> TemplateEditor {
@@ -81,5 +82,33 @@ final class EditorTests: XCTestCase {
             let r = try Renderer.render(Template(name: k, lengthMM: 40, elements: [el]))
             XCTAssertEqual(r.warnings, [], k)
         }
+    }
+}
+
+final class QuickLabelTests: XCTestCase {
+    func testShortTextGetsBigTypeAndMinimumLength() throws {
+        let t = QuickLabel.template("Spices")
+        let biggest = BitmapFont.bold.faces.last { $0.lineHeight <= headDots - 2 * QuickLabel.margin }!
+        guard case .text(let tx) = t.elements[0] else { return XCTFail() }
+        XCTAssertEqual(tx.size, biggest.pixelSize, "the largest face whose line fits 88 dots")
+        let need = biggest.width(of: "Spices") + 4 * QuickLabel.margin
+        XCTAssertEqual(t.lengthMM, max(20, (need + 7) / 8), "just long enough, in whole mm")
+        let r = try Renderer.render(t)
+        XCTAssertEqual(r.warnings, [])
+        XCTAssertEqual(LabelLayout(labelLengthMM: t.lengthMM, profile: .eSeries).warnings(for: r.bitmap), [])
+    }
+
+    func testLongTextShrinksWithinMaximum() throws {
+        let t = QuickLabel.template("Cable: rack A, switch 1, port 7 to NAS-01 eth0", maxMM: 80)
+        XCTAssertLessThanOrEqual(t.lengthMM, 80)
+        XCTAssertEqual(try Renderer.render(t).warnings, [])
+    }
+
+    func testFixedLengthAndLinesAndIcon() throws {
+        let t = QuickLabel.template("Amp\nStage left", lengthMM: 50, icon: "plug")
+        XCTAssertEqual(t.lengthMM, 50)
+        XCTAssertEqual(t.elements.count, 2)
+        XCTAssertEqual(try Renderer.render(t).warnings, [])
+        XCTAssertEqual(QuickLabel.template("x").lengthMM, 20, "minimum length")
     }
 }

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Contact QR",
+  "summary": "Scan to save a contact: phones read the QR as a MECARD (name, phone, email)",
+  "lengthMM": 70,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "name": "Sam Rivera", "phone": "+1 555 0100", "email": "sam@example.com" },
+  "elements": [
+    { "type": "qr", "x": 4, "y": 4, "size": 88, "data": "MECARD:N:{{name}};TEL:{{phone}};EMAIL:{{email}};;", "ecc": "L" },
+    { "type": "text", "x": 102, "y": 4, "w": 452, "h": 38, "text": "{{name}}", "size": 32, "fit": true },
+    { "type": "text", "x": 102, "y": 44, "w": 452, "h": 24, "text": "{{phone}}", "size": 20, "weight": "regular", "fit": true },
+    { "type": "text", "x": 102, "y": 68, "w": 452, "h": 24, "text": "{{email}}", "size": 20, "weight": "regular", "fit": true }
+  ]
+}

@@ -22,7 +22,13 @@ if CommandLine.arguments.contains("--self-test") {
 }
 
 struct SupvanPrintApp: App {
-    @StateObject private var model = AppModel()
+    @StateObject private var model: AppModel
+
+    init() {
+        let m = AppModel()
+        _model = StateObject(wrappedValue: m)
+        QuickLabelController.shared.install(app: m)
+    }
 
     var body: some Scene {
         WindowGroup("Supvan Print") {
@@ -34,12 +40,17 @@ struct SupvanPrintApp: App {
             CommandGroup(after: .newItem) {
                 Button("Add Images…") { model.openPanel() }.keyboardShortcut("o")
                 DesignerMenuItem()
+                Button("Quick Label…") { QuickLabelController.shared.show() }
+                    .keyboardShortcut("l", modifiers: [.command, .option])
             }
         }
         Window("Label Designer", id: "designer") {
             DesignerView()
                 .environmentObject(model)
                 .frame(minWidth: 860, minHeight: 520)
+        }
+        MenuBarExtra("Supvan Print", systemImage: "printer") {
+            StatusMenu().environmentObject(model)
         }
     }
 }
