@@ -262,10 +262,13 @@ struct LabelPaper: View {
     var body: some View {
         let w = CGFloat(page.width * zoom), h = CGFloat(page.height * zoom)
         let shape = RoundedRectangle(cornerRadius: dieCut ? CGFloat(2 * dotsPerMM * zoom) / 2 : 0)
+        // A margin of bare tape round the dots, so a border at the edge stays visible on a dark background.
         Image(nsImage: nsImage(page, printed: printed))
             .interpolation(.none)
             .resizable()
             .frame(width: w, height: h)
+            .padding(CGFloat(2 * zoom))
+            .background(Color.white)
             .clipShape(shape)
             .overlay(shape.stroke(Color.black.opacity(0.15), lineWidth: 1))
             .shadow(color: .black.opacity(0.25), radius: 4, y: 2)

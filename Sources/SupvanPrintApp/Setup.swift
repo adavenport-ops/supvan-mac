@@ -14,7 +14,9 @@ struct SetupView: View {
     @EnvironmentObject var m: AppModel
     @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("setupDone") private var setupDone = false
-    @State private var step: Step = .welcome
+    @State private var step: Step
+
+    init(start: Step = .welcome) { _step = State(initialValue: start) }
     @State private var passed: Set<String> = []
     @State private var printError: String?
     @State private var printing = false
@@ -76,7 +78,7 @@ struct SetupView: View {
         HStack {
             if step != .welcome { Button("Back") { go(-1) } }
             Spacer()
-            Button("Skip setup") { finish() }.buttonStyle(.link)
+            if step != .report { Button("Skip setup") { finish() }.buttonStyle(.link) }
             if step == .report {
                 Button("Done") { finish() }.keyboardShortcut(.defaultAction)
             } else {
@@ -121,8 +123,8 @@ private struct WelcomeStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("A few minutes and about 10 cm of tape. At the end you will know the printer and this Mac agree on every dot.")
-            Row(ok: true, "Load 15 mm continuous tape", detail: "Any length works; the test pattern is 50 mm.")
-            Row(ok: true, "Close the Katasymbol phone app", detail: "The printer takes one Bluetooth connection at a time. Turning off the phone's Bluetooth works too.")
+            Row(ok: nil, "Load 15 mm continuous tape", detail: "Any length works; the test pattern is 50 mm.")
+            Row(ok: nil, "Close the Katasymbol phone app", detail: "The printer takes one Bluetooth connection at a time. Turning off the phone's Bluetooth works too.")
             switch auth {
             case .allowedAlways:
                 Row(ok: true, "Bluetooth is allowed", detail: nil)
@@ -196,7 +198,7 @@ private struct CheckStep: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Row(ok: m.model != nil, "Model", detail: m.model ?? "Not reported")
+            Row(ok: m.connected, "Printer", detail: [m.printerName, m.model.map { "reports \($0)" }].compactMap { $0 }.joined(separator: ", "))
             if let t = m.tape {
                 Row(ok: true, "Tape", detail: "\(t.kind == .dieCut ? "Die-cut" : "Continuous") \(t.widthMM) x \(t.lengthMM) mm")
             } else {
@@ -236,7 +238,7 @@ private struct PrintStep: View {
             HStack {
                 Button(printing ? "Printing…" : printed ? "Print again" : "Print test pattern") { print() }
                     .disabled(printing || m.busy || !m.connected)
-                Text("50 mm, density \(m.density), \(m.profile.rawValue)\(m.simulate ? ", simulator" : "")").foregroundStyle(.secondary)
+                Text("50 mm, density \(m.density), \(m.profile.formName)\(m.simulate || m.forceSimulator ? ", simulator" : "")").foregroundStyle(.secondary)
             }
             if let error { Row(ok: false, "Did not print", detail: error) }
             if printed { Row(ok: true, m.simulate ? "Sent to the simulator" : "Sent. Tear off the strip and write the profile on it.", detail: nil) }
@@ -254,7 +256,7 @@ private struct ReadStep: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(c.title).bold()
                         Text(c.pass).foregroundStyle(.secondary)
-                        if !passed.contains(c.id) { Text("If not: \(c.failMeans)").font(.callout).foregroundStyle(.orange) }
+                        if !passed.contains(c.id) { Label(c.failMeans, systemImage: "arrow.turn.down.right").font(.callout).foregroundStyle(.orange) }
                     }
                 }
                 .toggleStyle(.checkbox)
@@ -306,7 +308,7 @@ private struct ReportStep: View {
                 Button("Open bring-up report on GitHub") {
                     let tape = m.tape.map { "\($0.widthMM) mm \($0.kind == .dieCut ? "die-cut" : "continuous")" } ?? "15 mm continuous"
                     NSWorkspace.shared.open(BringUp.reportURL(model: [m.printerName, m.model].compactMap { $0 }.joined(separator: ", "),
-                                                              profile: m.profile.rawValue, tape: tape, passed: passed, notes: notes))
+                                                              profile: m.profile.formName, tape: tape, passed: passed, notes: notes))
                 }
                 Text("Opens a prefilled issue in your browser; nothing is sent until you submit it there. Paste the frame log into its Frame log box and drag in a photo of the strip.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -316,6 +318,11 @@ private struct ReportStep: View {
 }
 
 // MARK: Pieces
+
+extension ProtocolProfile {
+    /// The name the CLI, docs and the bring-up issue form use.
+    var formName: String { self == .eSeries ? "e-series" : "g15" }
+}
 
 private struct Row: View {
     let ok: Bool?
@@ -342,6 +349,8 @@ private struct PatternImage: View {
     var body: some View {
         Image(nsImage: nsImage(bitmap)).interpolation(.none).resizable()
             .frame(width: CGFloat(bitmap.width) * scale, height: CGFloat(bitmap.height) * scale)
+            .padding(3)
+            .background(Color.white)
             .border(.separator)
             .accessibilityLabel("Test pattern")
     }

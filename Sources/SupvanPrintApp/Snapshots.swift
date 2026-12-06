@@ -1,0 +1,71 @@
+#if os(macOS)
+import AppKit
+import SupvanCore
+import SupvanLabels
+import SwiftUI
+
+// `SupvanPrint --snapshots <folder>`: draw every main screen offscreen, light
+// and dark, with sample labels and the simulated printer, and write PNGs.
+// For docs and review without clicking through. Touches no saved queue,
+// history or settings, and opens no Bluetooth.
+
+@MainActor
+enum Snapshots {
+    static func run(to dir: URL) async {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let m = AppModel(persist: false)
+        m.forceSimulator = true
+        await m.connect()
+        m.addTestPattern()
+        for id in ["asset-tag-qr", "cable-flag", "wifi-qr", "food-date"] {
+            guard let t = StarterTemplates.named(id), let r = try? Renderer.render(t, record: t.sample ?? [:]) else { continue }
+            m.add(designed: [(name: "\(id).json", bitmap: r.bitmap, warnings: r.warnings)])
+        }
+        if m.queue.count > 2 {
+            m.queue[1].copies = 3
+            m.queue[2].state = .done
+            m.selection = m.queue[1].id
+        }
+        m.quickText = "Spare cables"
+        m.quickIcon = "cable"
+
+        var written: [String] = []
+        func shot<V: View>(_ name: String, _ size: CGSize, _ view: @escaping () -> V) async {
+            for dark in [false, true] {
+                let file = dir.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png")
+                if await render(view().environmentObject(m), size: size, dark: dark, to: file) { written.append(file.lastPathComponent) }
+            }
+        }
+        await shot("main", CGSize(width: 1200, height: 720)) { ContentView() }
+        await shot("designer", CGSize(width: 1200, height: 640)) { m.pendingTemplate = "wifi-qr"; return DesignerView() }
+        await shot("quick-label", CGSize(width: 620, height: 340)) { QuickLabelView(close: {}) }
+        await shot("menu-bar", CGSize(width: 280, height: 300)) {
+            VStack(alignment: .leading, spacing: 6) { StatusMenu() }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        for step in SetupView.Step.allCases {
+            await shot("setup-\(step.rawValue + 1)-\(step)", CGSize(width: 820, height: 560)) { SetupView(start: step) }
+        }
+        print("snapshots: \(written.count) files in \(dir.path)")
+        for w in written { print("  \(w)") }
+    }
+
+    /// Hosts the view in an offscreen window so AppKit controls draw, then caches its display.
+    static func render<V: View>(_ view: V, size: CGSize, dark: Bool, to url: URL) async -> Bool {
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        host.frame = CGRect(origin: .zero, size: size)
+        let win = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        win.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        win.contentView = host
+        win.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+        win.orderBack(nil)
+        try? await Task.sleep(nanoseconds: 700_000_000)   // let onAppear, async state and layout settle
+        host.layoutSubtreeIfNeeded()
+        defer { win.orderOut(nil) }
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return false }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else { return false }
+        return (try? png.write(to: url)) != nil
+    }
+}
+#endif

@@ -77,10 +77,18 @@ final class AppModel: ObservableObject {
         set { profileRaw = newValue.rawValue; driver?.profile = newValue; density = min(density, newValue.densityRange.upperBound) }
     }
 
-    init() {
-        defer { restored = true }
-        history = store.loadHistory()
-        restore(store.loadQueue(), asDone: false)
+    /// `persist: false` (snapshots) neither reads nor writes the saved queue and history.
+    let persist: Bool
+    /// Use the simulated printer without touching the remembered Simulator setting.
+    var forceSimulator = false
+
+    init(persist: Bool = true) {
+        self.persist = persist
+        defer { restored = persist }
+        if persist {
+            history = store.loadHistory()
+            restore(store.loadQueue(), asDone: false)
+        }
         log.onLine = { [weak self] line in
             Task { @MainActor in
                 guard let self else { return }
@@ -217,7 +225,7 @@ final class AppModel: ObservableObject {
         connecting = true
         defer { connecting = false }
         let channel: FrameChannel
-        if simulate {
+        if simulate || forceSimulator {
             channel = FrameChannel(transport: SimulatedPrinter())
             printerName = "Simulated printer"
         } else {
