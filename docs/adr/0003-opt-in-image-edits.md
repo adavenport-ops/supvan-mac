@@ -1,6 +1,6 @@
 # ADR 0003: Opt-in edits on imported images
 
-- Status: Proposed (needs the owner's sign-off: it reads AGENTS.md section 1 narrowly)
+- Status: Accepted (owner, 2026-12-06)
 - Date: 2026-12-06
 - Issue: #26
 
