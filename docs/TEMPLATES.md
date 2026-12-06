@@ -43,3 +43,16 @@ Label Sans comes in bold and regular at 12, 16, 20, 24, 32, 40, 48, 56, 64, 80 a
 ## Data
 
 Use `CSVTable.parse` and `Renderer.render(template, record:)` to print one label per row. A row that lacks a field the template uses is an error, so it never prints a blank label. Rendering warns when text is clipped or a barcode doesn't fit.
+
+From the command line:
+
+```sh
+# preview every row as PNG, nothing sent to the printer
+e11print render --template asset-tag.json --data assets.csv --out previews --scale 4
+# one label from fields on the command line
+e11print --template asset-tag.json --field tag=A-0042 --field name="MacBook Pro" --simulate
+# print the batch
+e11print --template asset-tag.json --data assets.csv
+```
+
+`--field` values override the same column in every CSV row. Over MCP, pass `template` (a path) or `template_json` (the object), plus `data` (a CSV path), `records` (an array of objects) or `fields` (one object) to `preview_label` or `print_labels`.

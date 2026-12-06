@@ -4,6 +4,8 @@
 //   e11print status
 //   e11print test-pattern [--length 50] [--tape continuous]
 //   e11print [print] <file.png | folder/> [options]
+//   e11print [print] --template <t.json> [--data rows.csv | --field name=value ...] [options]
+//   e11print render --template <t.json> [--data rows.csv | --field ...] --out <folder> [--scale 1]
 //
 // Options:
 //   --tape continuous|die-cut   (default continuous)
@@ -16,8 +18,14 @@
 //   --simulate                  print to the built-in simulated printer, no Bluetooth
 //   --log <path>                frame log (default ~/Library/Logs/SupvanMac/frames-<date>.log)
 //   --yes                       do not ask before printing
+//   --template <file.json>      render labels from a template (docs/TEMPLATES.md)
+//   --data <file.csv>           one label per CSV row; columns fill {{fields}}
+//   --field name=value          fill one field (repeatable); one label
+//   --out <folder>              `render`: where to write the PNG previews
+//   --scale <n>                 `render`: whole-number zoom for the PNGs (default 1)
 
 import SupvanCore
+import SupvanLabels
 import Foundation
 #if os(macOS)
 import SupvanMac
@@ -36,6 +44,11 @@ struct Options {
     var simulate = false
     var logPath: String?
     var yes = false
+    var template: String?
+    var data: String?
+    var fields: [String: String] = [:]
+    var out: String?
+    var scale = 1
 }
 
 func fail(_ msg: String) -> Never {
@@ -59,7 +72,7 @@ func parse(_ args: [String]) -> Options {
     while i < args.count {
         let a = args[i]
         switch a {
-        case "scan", "status", "test-pattern", "print":
+        case "scan", "status", "test-pattern", "print", "render":
             if o.paths.isEmpty && o.command == "print" { o.command = a } else { o.paths.append(a) }
         case "--tape":
             switch value() {
@@ -81,6 +94,14 @@ func parse(_ args: [String]) -> Options {
         case "--simulate": o.simulate = true
         case "--log": o.logPath = value()
         case "--yes", "-y": o.yes = true
+        case "--template": o.template = value()
+        case "--data": o.data = value()
+        case "--field":
+            let kv = value()
+            guard let eq = kv.firstIndex(of: "=") else { fail("--field needs name=value") }
+            o.fields[String(kv[..<eq])] = String(kv[kv.index(after: eq)...])
+        case "--out": o.out = value()
+        case "--scale": o.scale = max(1, min(16, need(Int(value()), "--scale needs a whole number")))
         case "-h", "--help":
             print(usage); exit(0)
         default:
@@ -94,6 +115,7 @@ func parse(_ args: [String]) -> Options {
 
 let usage = """
 usage: e11print scan | status | test-pattern [options] | [print] <file.png|folder> [options]
+       e11print [print|render] --template t.json [--data rows.csv | --field k=v ...] [options]
 see the top of Sources/e11print/main.swift or README.md for options
 """
 
@@ -118,6 +140,21 @@ func labels(_ o: Options) throws -> [Label] {
         let b = TestPattern.borderAndGrid(lengthMM: len)
         let layout = LabelLayout(labelLengthMM: len, profile: o.profile)
         return [Label(name: "test pattern \(len) mm", page: b, lengthMM: len, warnings: layout.warnings(for: b))]
+    }
+    if let path = o.template {
+        let t = try Template.decode(try Data(contentsOf: URL(fileURLWithPath: (path as NSString).expandingTildeInPath)))
+        var records: [[String: String]] = [o.fields]
+        if let d = o.data {
+            let csv = try CSVTable.parse(try String(contentsOfFile: (d as NSString).expandingTildeInPath, encoding: .utf8))
+            records = csv.records.map { $0.merging(o.fields) { _, cli in cli } }
+            guard !records.isEmpty else { fail("\(d) has a header but no rows") }
+        }
+        let layout = LabelLayout(labelLengthMM: t.lengthMM, profile: o.profile)
+        return try records.enumerated().map { n, rec in
+            let r = try Renderer.render(t, record: rec)
+            let name = records.count == 1 ? t.name : "\(t.name) row \(n + 1)"
+            return Label(name: name, page: layout.page(for: r.bitmap), lengthMM: t.lengthMM, warnings: r.warnings + layout.warnings(for: r.bitmap))
+        }
     }
     #if os(macOS)
     var urls: [URL] = []
@@ -200,6 +237,16 @@ func run() async throws {
             for w in s.displayWarnings { print("Warning: \(w)") }
         }
         print("Frame log: \(log)")
+    case "render":
+        guard o.template != nil else { fail("render needs --template") }
+        let dir = URL(fileURLWithPath: ((o.out ?? ".") as NSString).expandingTildeInPath)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for (n, l) in try labels(o).enumerated() {
+            let url = dir.appendingPathComponent(String(format: "label-%03d.png", n + 1))
+            try PNG.encode(l.page, scale: o.scale).write(to: url)
+            print("\(url.path): \(l.name), \(l.page.width) x \(l.page.height) dots")
+            for w in l.warnings { print("  warning: \(w)") }
+        }
     default:
         let ls = try labels(o)
         for l in ls {

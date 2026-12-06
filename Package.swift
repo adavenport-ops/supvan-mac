@@ -19,7 +19,7 @@ let package = Package(
         .target(name: "SupvanMac", dependencies: ["SupvanCore"]),
         .executableTarget(
             name: "e11print",
-            dependencies: ["SupvanCore", "SupvanMac"],
+            dependencies: ["SupvanCore", "SupvanLabels", "SupvanMac"],
             linkerSettings: [
                 // Embeds Info.plist (NSBluetoothAlwaysUsageDescription) so macOS lets the CLI use Bluetooth.
                 .unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
@@ -30,10 +30,10 @@ let package = Package(
         // Templates, text, barcodes, CSV: everything above the encoder. Linux-testable.
         .target(name: "SupvanLabels", dependencies: ["SupvanCore"], resources: [.copy("Resources")]),
         // MCP protocol and printer tools, zero dependencies. Builds and tests on Linux (ADR 0002).
-        .target(name: "SupvanMCP", dependencies: ["SupvanCore"]),
+        .target(name: "SupvanMCP", dependencies: ["SupvanCore", "SupvanLabels"]),
         .executableTarget(
             name: "supvan-mcp",
-            dependencies: ["SupvanCore", "SupvanMCP", "SupvanMac"],
+            dependencies: ["SupvanCore", "SupvanLabels", "SupvanMCP", "SupvanMac"],
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
                               "-Xlinker", "Resources/MCP-Info.plist"], .when(platforms: [.macOS])),
@@ -41,6 +41,6 @@ let package = Package(
         ),
         .testTarget(name: "SupvanCoreTests", dependencies: ["SupvanCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SupvanLabelsTests", dependencies: ["SupvanLabels", "SupvanCore"]),
-        .testTarget(name: "SupvanMCPTests", dependencies: ["SupvanMCP", "SupvanCore"]),
+        .testTarget(name: "SupvanMCPTests", dependencies: ["SupvanMCP", "SupvanCore", "SupvanLabels"]),
     ]
 )

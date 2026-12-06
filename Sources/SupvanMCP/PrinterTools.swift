@@ -5,6 +5,7 @@
 
 import Foundation
 import SupvanCore
+import SupvanLabels
 
 /// What the tools need from the host: a connected driver and an image loader.
 /// The executable supplies CoreBluetooth and ImageIO on macOS, or the simulator.
@@ -94,6 +95,7 @@ public final class PrinterTools: @unchecked Sendable {
     }
 
     func labels(from a: JSON, s: Settings) throws -> [Prepared] {
+        if a["template"] != nil || a["template_json"] != nil { return try templateLabels(a, s: s) }
         var paths: [String] = []
         if let p = a["path"]?.string { paths.append(p) }
         if let ps = a["paths"]?.array { paths += ps.compactMap(\.string) }
@@ -103,6 +105,44 @@ public final class PrinterTools: @unchecked Sendable {
         return try paths.map { p in
             let (b, w) = try backend.loadImage(path: p, threshold: s.threshold)
             return try prepare(b, name: (p as NSString).lastPathComponent, extraWarnings: w, s: s)
+        }
+    }
+
+    /// Template from a file (`template`) or inline (`template_json`), filled from
+    /// `data` (CSV path), `records` (array of objects) or `fields` (one object).
+    func templateLabels(_ a: JSON, s: Settings) throws -> [Prepared] {
+        let t: Template
+        if let path = a["template"]?.string {
+            t = try Template.decode(try Data(contentsOf: URL(fileURLWithPath: (path as NSString).expandingTildeInPath)))
+        } else if let inline = a["template_json"] {
+            t = try Template.decode(inline.serialized())
+        } else { throw ToolError("template must be a path; use template_json for an inline template") }
+        func strings(_ j: JSON) -> [String: String] {
+            guard case .object(let o) = j else { return [:] }
+            return o.compactMapValues { v in
+                switch v {
+                case .string(let s): return s
+                case .number(let n): return n == n.rounded() ? String(Int(n)) : String(n)
+                case .bool(let b): return String(b)
+                default: return nil
+                }
+            }
+        }
+        let fields = a["fields"].map(strings) ?? [:]
+        var records: [[String: String]] = [fields]
+        if let d = a["data"]?.string {
+            let csv = try CSVTable.parse(try String(contentsOfFile: (d as NSString).expandingTildeInPath, encoding: .utf8))
+            records = csv.records.map { $0.merging(fields) { _, f in f } }
+        } else if let rs = a["records"]?.array {
+            records = rs.map { strings($0).merging(fields) { _, f in f } }
+        }
+        guard !records.isEmpty else { throw ToolError("no rows to print") }
+        guard records.count <= 200 else { throw ToolError("at most 200 labels per job") }
+        var s2 = s
+        s2.lengthMM = t.lengthMM
+        return try records.enumerated().map { n, rec in
+            let r = try Renderer.render(t, record: rec)
+            return try prepare(r.bitmap, name: records.count == 1 ? t.name : "\(t.name) row \(n + 1)", extraWarnings: r.warnings, s: s2)
         }
     }
 
@@ -151,6 +191,11 @@ public final class PrinterTools: @unchecked Sendable {
         imageProps["path"] = ["type": "string", "description": "Absolute path to one PNG."]
         imageProps["paths"] = ["type": "array", "items": ["type": "string"], "description": "Absolute paths to PNGs."]
         imageProps["folder"] = ["type": "string", "description": "Folder of PNGs, printed in name order."]
+        imageProps["template"] = ["type": "string", "description": "Absolute path to a template JSON (docs/TEMPLATES.md). Use instead of path/paths/folder."]
+        imageProps["template_json"] = ["type": "object", "description": "An inline template object, same schema as the file."]
+        imageProps["data"] = ["type": "string", "description": "With a template: absolute path to a CSV; one label per row, columns fill {{fields}}."]
+        imageProps["records"] = ["type": "array", "items": ["type": "object"], "description": "With a template: one label per object of field values."]
+        imageProps["fields"] = ["type": "object", "description": "With a template: field values for a single label (also overrides data columns)."]
         imageProps["threshold"] = ["type": "integer", "minimum": 1, "maximum": 254, "description": "Luma below this is ink. Default 144. No dithering."]
         var patternProps = common
         patternProps["print"] = ["type": "boolean", "description": "Stage a print job (still needs confirm_print). Default false: preview only."]
@@ -173,14 +218,14 @@ public final class PrinterTools: @unchecked Sendable {
                 return .text(lines.joined(separator: "\n"))
             },
             Tool(name: "preview_label",
-                 description: "Render PNG label(s) exactly as they would print (1-bit, true dots, unprintable ends removed) and return the preview images and warnings. Never prints.",
+                 description: "Render PNG label(s), or a template filled from CSV rows or field values, exactly as they would print (1-bit, true dots, unprintable ends removed) and return the preview images and warnings. Never prints.",
                  inputSchema: ["type": "object", "properties": .object(imageProps)]) { [self] a in
                 let s = try settings(a)
                 let ls = try labels(from: a, s: s)
                 return ToolResult([.text(describe(ls, s: s))] + previews(ls))
             },
             Tool(name: "print_labels",
-                 description: "Stage PNG label(s) for printing. Returns a preview and a job_id; nothing prints until confirm_print is called with that job_id and confirm: true. Show the preview to the user first.",
+                 description: "Stage PNG label(s), or a template with data, for printing. Returns a preview and a job_id; nothing prints until confirm_print is called with that job_id and confirm: true. Show the preview to the user first.",
                  inputSchema: ["type": "object", "properties": .object(imageProps)]) { [self] a in
                 let s = try settings(a)
                 return try stage(try labels(from: a, s: s), s: s)

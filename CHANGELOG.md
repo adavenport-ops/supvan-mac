@@ -14,6 +14,7 @@ Versioning: [SemVer](https://semver.org/).
 - `supvan-mcp` (experimental): zero-dependency MCP server over stdio with `printer_status`, `preview_label`, `print_labels`, `test_pattern` and `confirm_print`. Printing always takes two calls (stage, then confirm). ADR 0002, docs/MCP.md.
 - `SupvanLabels`: label templates (versioned JSON: text, box, line, Code 128 barcode, `{{field}}` placeholders), a deterministic 1-bit renderer with fit-to-box text and wrap, Inter-derived bitmap fonts in 11 sizes (no anti-aliasing, identical on macOS and Linux), and an RFC 4180 CSV reader for one-label-per-row printing. docs/TEMPLATES.md.
 - QR codes: `QRCode` (port of Nayuki's QR Code generator, all versions and error-correction levels; matches the reference on 6 golden vectors) and a `qr` template element with whole-dot modules.
+- Template printing: `e11print --template t.json --data rows.csv` (and `--field k=v`), `e11print render` writes PNG previews without touching the printer; `preview_label` and `print_labels` in the MCP server take `template`/`template_json` with `data`, `records` or `fields`. `PNG` moved to `SupvanLabels`.
 - ROADMAP.md: milestones M0 to M6, with hardware validation as the gate.
 - `Family.Support.experimental` for drivers checked only against reference vectors.
 - `SupvanPrintApp`: SwiftUI app with queue, true-dot preview, remembered settings, debug panel.
