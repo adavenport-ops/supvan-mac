@@ -8,6 +8,12 @@ Updated 2026-12-06 against `supvan-mac` through [#53][pr53] and SUPVAN's publish
 - Both E11 profiles printed on one physical unit from the Mac CLI using 15 mm continuous stock. A 55 mm continuous-stock artwork calibration job at density 5 also printed. A photograph confirms correct orientation and legible small type. The nominal 20 mm ruler spacing still needs a physical measurement. A separate 41-image batch passed simulation. [ADR 0004](adr/0004-e11-bring-up-results.md) · [ADR 0005](adr/0005-artwork-preparation.md) · [Artwork PR][pr50]
 - On 2026-12-06, Apple Vision (`VNDetectBarcodesRequest`, QR symbology) recovered the exact `https://example.com/e11` payload from a 4× PNG exported by `e11print render` using `url-qr`. The QR reference vectors pass. Scanning a label printed on E11 stock is an open device trial. [QR vectors](../Tests/SupvanLabelsTests/QRTests.swift) · [CLI render](../Sources/e11print/main.swift)
 
+## Designing for curved containers
+
+Brother P-touch Editor lets the user start from the object's purpose and choose tape size. Brady distinguishes a free-standing vial label that leaves a viewing window from one that overlaps. These are reasons to expose the body diameter, tape width and seam gap as separate choices in **Fit to Container**. A volume designation alone cannot determine wrap length. [Brother wrap templates](https://help.brother-usa.com/app/answers/detail/a_id/62949/~/label-templates-to-wrap-around-a-cable-or-wire---p-touch-editor-5.x) · [Brady vial installation styles, p. 14](https://cdn-01-artemis.media-brady.com/Assets/ImageRoot/WPSAmericasPDF_Name/25/54/BMP51_and_BMP53_Brochure_dam_4892554.pdf#page=14)
+
+ZebraDesigner previews the current design and variable values before printing. The Mac designer uses the active values and printer profile to export a paper cutout of the current design. Its 20 mm ruler checks the desktop printer's scale before the user tries the strip on the container. [ZebraDesigner printing procedure, p. 119](https://www.zebra.com/content/dam/support-dam/en/documentation/unrestricted/guide/software/zdesigner3pro-ug-en.pdf#page=119) · [Designer guide](DESIGNER.md)
+
 ## Mac app
 
 P0 blocks the E11 replacement claim. P1 covers everyday authoring and repeatable jobs. P2 covers workflows whose precise vendor behaviour or demand needs verification.
