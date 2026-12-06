@@ -71,3 +71,11 @@ Hard rules:
 - Protocol changes also need an ADR and a frame log (CONTRIBUTING.md).
 - Agents draft; they do not merge, release, tag, or change repository settings
   unless the owner asks in the current session.
+
+## 4. Local Mac installation
+
+After landing a stack of app changes on the maintainer's Mac, build from the
+merged revision, verify the signed bundle and run its packaged self-test.
+Gracefully quit the running copy and install it at `~/Applications/Supvan Print.app`.
+Relaunch that bundle and verify its executable path and embedded revision.
+Preserve the saved queue and history across the update.
