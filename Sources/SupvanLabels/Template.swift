@@ -38,7 +38,7 @@ public struct Template: Codable, Equatable, Sendable {
     public var elements: [Element]
     /// One line on what the label is for. Optional.
     public var summary: String?
-    /// Tape the layout is meant for: "continuous" or "die-cut". A hint only; the print settings decide.
+    /// Tape the layout is meant for: "continuous" or "die-cut".
     public var tape: String?
     /// Example values for every field, used for previews and the gallery. Optional.
     public var sample: [String: String]?
@@ -49,6 +49,14 @@ public struct Template: Codable, Equatable, Sendable {
                 summary: String? = nil, tape: String? = nil, sample: [String: String]? = nil) {
         version = Self.currentVersion; self.name = name; self.lengthMM = lengthMM; self.heightDots = heightDots; self.elements = elements
         self.summary = summary; self.tape = tape; self.sample = sample
+    }
+
+    public var tapeHint: TapeKind? {
+        switch tape {
+        case "continuous": return .continuous
+        case "die-cut": return .dieCut
+        default: return nil
+        }
     }
 
     public var widthDots: Int { lengthMM * SupvanCore.dotsPerMM }

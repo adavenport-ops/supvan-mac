@@ -127,7 +127,7 @@ final class DesignerModel: ObservableObject {
         rec.merge(values) { _, typed in typed }
         do {
             let r = try Renderer.render(template, record: rec)
-            app.add(designed: [(name: template.name, bitmap: r.bitmap, warnings: r.warnings)])
+            app.add(designed: [(name: template.name, bitmap: r.bitmap, warnings: r.warnings)], requiredTape: template.tapeHint)
         } catch { problems = ["\(error)"] }
     }
 
@@ -219,7 +219,7 @@ struct DesignerView: View {
         }
         .sheet(item: $spreadsheetReview) { request in
             BatchImportView(url: request.file, template: request.template, values: request.values, profile: request.profile) { labels in
-                app.add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings) })
+                app.add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings) }, requiredTape: request.template.tapeHint)
             }
         }
         .navigationTitle(m.fileURL?.lastPathComponent ?? m.template.name)

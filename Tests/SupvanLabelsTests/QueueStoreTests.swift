@@ -39,6 +39,18 @@ final class QueueStoreTests: XCTestCase {
         XCTAssertEqual(back[1].dots?.bitmap, TestPattern.borderAndGrid(lengthMM: 20))
     }
 
+    func testTemplateTapeSurvivesQueueAndHistoryAndOldRowsStillDecode() throws {
+        let store = QueueStore(directory: dir)
+        let label = SavedLabel(path: "/designer/die-cut", name: "Die-cut", lengthMM: 40, requiredTape: .dieCut)
+        try store.saveQueue([label])
+        XCTAssertEqual(store.loadQueue().first?.requiredTape, .dieCut)
+        try store.record(PrintBatch(labels: [label]))
+        XCTAssertEqual(store.loadHistory().first?.labels.first?.requiredTape, .dieCut)
+
+        let oldLabel = Data(#"{"path":"/old.png","name":"Old","edits":{"crop":false,"dilate":false,"invert":false,"scale":1},"skip":false,"done":false}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(SavedLabel.self, from: oldLabel).requiredTape)
+    }
+
     func testHistoryNewestFirstAndCapped() throws {
         let s = QueueStore(directory: dir)
         for i in 0..<(QueueStore.historyLimit + 5) {

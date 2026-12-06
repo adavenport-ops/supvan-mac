@@ -7,6 +7,7 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Added
 - Prepare high-resolution photos and illustrations at a chosen physical height, proof a batch in the Mac app, or export native PNGs with `e11print prepare`. [Artwork guide](docs/ARTWORK.md).
+- Template tape preflight in the app. Queue rows and reprints retain their tape requirement. The app blocks a mismatched batch and lets you recheck the tape after changing the roll.
 - Preview look: **Ink** (default) draws labels with smoothed edges, as the tape looks; **Dots** shows every dot as a square. Applies to the main preview, designer, Quick Label and Printer Setup, and fixes the uneven, grainy dots at non-whole zoom factors. Screen only: what prints is unchanged.
 - First E11 hardware bring-up ([ADR 0004](docs/adr/0004-e11-bring-up-results.md)): e-series confirmed as the default. `ProtocolProfile.edgeLoss` and printable-area warnings for the top 2 rows and the label ends that did not print. Five starter templates moved 2 dots in from the edge.
 - `SupvanCore`: pure-Swift protocol, LZMA encoder (port of the vendor-patched LZMA-JS) and decoder, both print profiles, simulated printer.

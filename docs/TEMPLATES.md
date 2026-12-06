@@ -139,7 +139,7 @@ Scan to save a contact: phones read the QR as a MECARD (iOS Camera and Android b
 
 ## Optional metadata
 
-`summary` (one line), `tape` (`continuous` or `die-cut`, a hint) and `sample` (an object of example values) are optional. Templates without them still load.
+`summary` (one line), `tape` (`continuous` or `die-cut`, a hint) and `sample` (an object of example values) are optional. The app checks queued templates against the detected or selected tape. Templates without these optional fields still load.
 
 The optional `savedValues` object stores field values explicitly saved in the designer. The designer and its spreadsheet importer can reuse these values. CLI and MCP print jobs still take field values from their explicit inputs.
 

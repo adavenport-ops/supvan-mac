@@ -12,17 +12,20 @@ public struct SavedLabel: Codable, Equatable, Sendable {
     /// Dots for labels with no file (designer, Quick Label, paste of text); nil for files.
     public var dots: PackedBitmap?
     public var lengthMM: Int?
+    public var requiredTape: TapeKind?
     public var edits: ImageEdits
     public var copies: Int?
     public var skip: Bool
     public var done: Bool
 
-    public init(path: String, name: String, dots: Bitmap? = nil, lengthMM: Int? = nil, edits: ImageEdits = ImageEdits(),
+    public init(path: String, name: String, dots: Bitmap? = nil, lengthMM: Int? = nil, requiredTape: TapeKind? = nil,
+                edits: ImageEdits = ImageEdits(),
                 copies: Int? = nil, skip: Bool = false, done: Bool = false) {
         self.path = path
         self.name = name
         self.dots = dots.map(PackedBitmap.init)
         self.lengthMM = lengthMM
+        self.requiredTape = requiredTape
         self.edits = edits
         self.copies = copies
         self.skip = skip
