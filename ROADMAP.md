@@ -1,16 +1,18 @@
 # Roadmap
 
-Tracked as [milestones](https://github.com/adavenport-ops/supvan-mac/milestones) and issues; this page is the summary. **M0 gates everything**: every feature builds on the encoder, so nothing ships to users until real prints confirm it.
+Tracked as [milestones](https://github.com/adavenport-ops/supvan-mac/milestones) and issues. The first E11 continuous-stock CLI runs are recorded in [ADR 0004](docs/adr/0004-e11-bring-up-results.md). Printer capabilities graduate after the corresponding offline and hardware checks.
 
 | Milestone | Goal | Issues |
 |---|---|---|
-| **M0 Hardware validation (gate)** | First real E11 prints; verify the density and paper bytes; settle ADR 0001 | #5, #6, #7 |
+| **M0 Hardware validation (gate)** | E11 CLI prints confirmed e-series as the default. Verify the Mac app on both stock types, check die-cut feed and repeat edge measurements on another unit | #5, #6, #7 |
 | M1 MCP server | Print and automate from Claude, no app needed ([docs/MCP.md](docs/MCP.md)) | #8, #9, #10 |
 | M2 Data-driven printing | One label per CSV or Excel row | #11, #12 |
 | M3 Label templates | Text, icons, barcodes, QR, fields; starter set | #13, #14 |
 | M4 Label designer | True-dot SwiftUI canvas that saves templates | #15 |
 | M5 Icon and logo library | Fast search; Lucide, Tabler and Material plus original 1-bit glyphs; Simple Icons logos with a trademark notice | #16, #17 |
 | M6 Lineup | E12 in the CLI and app, then E10/T10, T50/T80, the USB families | #18, #19, #20 |
+| Feature parity | Close Mac print and import gaps first, then expand label authoring. The [feature parity matrix](docs/FEATURE-PARITY.md) records vendor evidence and acceptance tests | |
+| iOS and Android | Bring up the E11 on each platform, then add quick labels, queues, templates and spreadsheet batches. See the [mobile plan](docs/MOBILE-PLAN.md) for graduation gates | |
 
 ## Licensing rules for assets
 
