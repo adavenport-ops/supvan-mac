@@ -279,6 +279,10 @@ public struct Template: Codable, Equatable, Sendable {
         guard (5...maximumLengthMM).contains(t.lengthMM) else { throw LabelError.template("lengthMM must be 5 to \(maximumLengthMM)") }
         guard (8...SupvanCore.headDots).contains(t.heightDots) else { throw LabelError.template("heightDots must be 8 to \(SupvanCore.headDots)") }
         if let tape = t.tape, !["continuous", "die-cut"].contains(tape) { throw LabelError.template("tape must be continuous or die-cut") }
+        // Validate stored coordinates without requiring input for dynamic fields.
+        for (index, element) in t.elements.enumerated() where !element.hasValidGeometry {
+            throw LabelError.template("\(element.kindName) \(index + 1) geometry is out of range")
+        }
         return t
     }
 

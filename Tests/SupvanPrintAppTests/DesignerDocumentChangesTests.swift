@@ -103,6 +103,53 @@ final class DesignerDocumentChangesTests: XCTestCase {
         XCTAssertTrue(model.problems.contains { $0.contains("Could not open") })
     }
 
+    func testMalformedArtworkAndIllegalGeometryCannotReplaceDraft() async throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = DesignerModel(confirmReplacement: { _ in XCTFail("Invalid layers must not prompt"); return .discard })
+        model.load(original)
+        model.editor.select(0)
+        model.editor.nudge(dx: 1, dy: 0)
+        model.values["name"] = "Keep this"
+        let id = model.documentID
+        let draft = model.template
+
+        let inputs: [(Template.Element, String)] = [
+            (.image(.init(x: 0, y: 0, bitmap: PackedBitmap(width: 3, height: 2, bits: "!!!!"))), "bitmap"),
+            (.box(.init(x: Int(Int32.max) + 1, y: 0, w: 8, h: 8)), "geometry")
+        ]
+        for (layer, expectedProblem) in inputs {
+            let invalid = Template(name: "Valid header", lengthMM: 50, elements: [layer])
+            try invalid.encoded().write(to: url)
+            model.openTemplate(url.path)
+            XCTAssertEqual(model.documentID, id)
+            XCTAssertEqual(model.template, draft)
+            XCTAssertEqual(model.values["name"], "Keep this")
+            XCTAssertTrue(model.editor.canUndo)
+            XCTAssertTrue(model.hasUnsavedChanges)
+            XCTAssertTrue(model.problems.contains { $0.localizedCaseInsensitiveContains(expectedProblem) })
+        }
+    }
+
+    func testFileCanOpenBeforeItsRequiredFieldsAreFilled() async throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let needsInput = Template(name: "Choose an icon", lengthMM: 50, elements: [
+            .icon(.init(x: 4, y: 4, size: 24, name: "{{icon}}"))
+        ])
+        try needsInput.encoded().write(to: url)
+        let model = DesignerModel(confirmReplacement: { _ in .discard })
+        model.load(original)
+        model.values["name"] = "Edited"
+        model.openTemplate(url.path)
+        XCTAssertEqual(model.template, needsInput)
+        XCTAssertEqual(model.fileURL, url)
+        XCTAssertFalse(model.hasUnsavedChanges)
+        model.values["icon"] = "check"
+        XCTAssertEqual(model.previewRecord["icon"], "check")
+        XCTAssertTrue(model.problems.isEmpty)
+    }
+
     func testSavingUpdatesBaselineAndReopeningSameFileUsesJustSavedContent() async throws {
         let url = temporaryURL()
         defer { try? FileManager.default.removeItem(at: url) }
