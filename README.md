@@ -90,6 +90,8 @@ macOS asks for Bluetooth permission the first time (for the CLI, it asks on beha
 
 From other apps: Services > Print as Label, `supvanprint://quick?text=...` links for Shortcuts, and dropping images on the Dock icon. [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
 
+For high-resolution photos or illustrations, choose **File → Prepare Artwork…** to fit the source to the tape and compare the printer dots before queueing. [Artwork guide](docs/ARTWORK.md).
+
 Paste an image or text with Command-V. Imported images print 1:1; the preview offers opt-in crop, thicken, invert and whole-number scale (ADR 0003).
 
 On first launch, Printer Setup walks through Bluetooth, finding the printer, a status check, the 50 mm test pattern, reading the strip (with illustrations of common faults) and an optional prefilled bring-up report. Reopen it from the app menu.

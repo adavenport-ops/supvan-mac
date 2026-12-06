@@ -40,6 +40,11 @@ let package = Package(
             ]
         ),
         .testTarget(name: "SupvanCoreTests", dependencies: ["SupvanCore"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "SupvanMacTests", dependencies: ["SupvanMac", "SupvanCore"]),
+        .testTarget(name: "SupvanPrintAppTests", dependencies: [
+            .target(name: "SupvanPrintApp", condition: .when(platforms: [.macOS])),
+            "SupvanCore", "SupvanLabels", "SupvanMac",
+        ]),
         .testTarget(name: "SupvanLabelsTests", dependencies: ["SupvanLabels", "SupvanCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SupvanMCPTests", dependencies: ["SupvanMCP", "SupvanCore", "SupvanLabels"]),
     ]

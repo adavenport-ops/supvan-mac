@@ -113,10 +113,13 @@ struct ContentView: View {
             openWindow(id: id)
             m.windowRequest = nil
         }
+        .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
         .onPasteCommand(of: [.png, .tiff, .plainText]) { _ in m.paste() }
         .toolbar {
             ToolbarItemGroup {
                 Button { m.openPanel() } label: { Label("Add images", systemImage: "plus") }
+                Button { m.openArtworkPanel() } label: { Label("Prepare Artwork", systemImage: "photo.on.rectangle") }
+                    .help("Fit photos or illustrations to the tape and preview the printer dots")
                 Button { m.paste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
                     .help("Paste an image, or text as a quick label")
                 Button { m.addTestPattern() } label: { Label("Test pattern", systemImage: "squareshape.split.3x3") }
@@ -178,7 +181,7 @@ struct QueueRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading) {
-                Text(item.url.lastPathComponent).lineLimit(1).strikethrough(item.skip)
+                Text(item.displayName).lineLimit(1).strikethrough(item.skip)
                 Text("\(item.image.width) x \(item.image.height) px, \(m.layout(for: item).labelLengthMM) mm")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -199,7 +202,7 @@ struct QueueRow: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(item.url.lastPathComponent), \(m.layout(for: item).labelLengthMM) millimetres, \(m.copies(for: item)) copies\(item.skip ? ", skipped" : "")")
+        .accessibilityLabel("\(item.displayName), \(m.layout(for: item).labelLengthMM) millimetres, \(m.copies(for: item)) copies\(item.skip ? ", skipped" : "")")
         .accessibilityValue(stateText)
     }
 
@@ -276,7 +279,7 @@ struct PreviewPane: View {
                         .padding(24)
                         .accessibilityElement()
                         .accessibilityLabel("Label preview, \(layout.labelLengthMM) millimetres")
-                        .accessibilityValue(item.url.lastPathComponent)
+                        .accessibilityValue(item.displayName)
                 }
                 .background(Color(nsColor: .underPageBackgroundColor))
                 HStack {
@@ -289,7 +292,14 @@ struct PreviewPane: View {
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                if !item.designed { EditsBar(item: item) }
+                if !item.designed {
+                    EditsBar(item: item)
+                    if (item.original ?? item.image).height > headDots {
+                        Button("Fit Artwork to Tape…") {
+                            m.artworkRequest = ArtworkRequest(urls: [item.url], replacing: item.id)
+                        }.disabled(m.busy)
+                    }
+                }
                 ForEach(item.warnings + layout.warnings(for: item.image), id: \.self) {
                     Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.caption)
                 }
@@ -374,6 +384,7 @@ struct EditsBar: View {
 
 struct SettingsBar: View {
     @EnvironmentObject var m: AppModel
+    @State private var confirmCropping = false
     var body: some View {
         HStack(spacing: 16) {
             Picker("Tape", selection: Binding(get: { m.tapeKind }, set: { m.tapeKind = $0 })) {
@@ -393,13 +404,27 @@ struct SettingsBar: View {
                     .help("Stop after the label printing now")
                 Button("Cancel") { m.cancel() }
             } else {
-                Button("Print \(m.estimate.labels)") { m.printAll() }
+                Button("Print \(m.estimate.labels)") {
+                    if m.pending.contains(where: { !$0.designed && $0.image.height > headDots }) {
+                        confirmCropping = true
+                    } else {
+                        m.printAll()
+                    }
+                }
                     .keyboardShortcut("p")
                     .buttonStyle(.borderedProminent)
                     .disabled(!m.connected || m.pending.isEmpty)
             }
         }
         .padding(10)
+        .alert("Print cropped artwork?", isPresented: $confirmCropping) {
+            Button("Review Queue", role: .cancel) {
+                m.selection = m.pending.first { !$0.designed && $0.image.height > headDots }?.id
+            }
+            Button("Print at Native Size") { m.printAll() }
+        } message: {
+            Text("At least one image exceeds the 96-dot head. Printing at native size keeps only its middle rows. Choose Fit Artwork to Tape in the preview to keep the whole image.")
+        }
     }
 }
 

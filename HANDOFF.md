@@ -3,6 +3,10 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
+## Artwork preparation (2026-12-06)
+
+The app and CLI can prepare a folder of high-resolution masters as native E11 bitmaps. A 41-image batch passed simulation. One 55 mm calibration job completed on a physical E11 using 15 mm continuous stock at density 5. See [the artwork guide](docs/ARTWORK.md) and [ADR 0005](docs/adr/0005-artwork-preparation.md).
+
 ## 0. Latest status (2026-12-06, through PR #43)
 
 - **CI:** green on macOS 15 (Xcode 16.4) and Linux on every merge.
