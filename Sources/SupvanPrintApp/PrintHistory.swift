@@ -42,16 +42,16 @@ private func historyDate(_ date: Date) -> String {
 
 struct PrintHistoryMenu: View {
     @ObservedObject var model: AppModel
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Browse Print History…") { openWindow(id: "history") }
+        Button("Browse Print History…") { model.showWorkspace(.history) }
         if !model.history.isEmpty {
             Menu("Add Recent Batch to Queue") {
                 ForEach(model.history.prefix(15)) { batch in
                     let names = batch.labels.prefix(2).map(\.name).joined(separator: ", ")
                     Button("\(historyDate(batch.date)) · \(batch.count) \(batch.count == 1 ? "label" : "labels") · \(names)\(batch.labels.count > 2 ? "…" : "")") {
                         model.reprint(batch)
+                        model.showWorkspace(.queue)
                     }
                 }
             }
@@ -72,7 +72,7 @@ struct PrintHistoryMenu: View {
 
 struct PrintHistoryView: View {
     @EnvironmentObject var model: AppModel
-    @State private var query = ""
+    @Binding var query: String
     @State private var selection: HistoryLabel.ID?
     @State private var copies = 1
     @State private var feedback: String?

@@ -1,6 +1,6 @@
 # Label designer
 
-Open it from the app's toolbar (Designer) or with Shift-Command-D.
+Choose **Designer** in the main window or press Shift-Command-D. You can visit Queue or History and return to your current label and undo history.
 
 ## What you see is the dots
 
@@ -62,7 +62,7 @@ Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes
 
 ## Files and printing
 
-Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any bundled starter. Choose **Add to queue → This label** to send the current label to the main window. Printing starts from the queue.
+Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any bundled starter. Choose **Add to queue → This label** to stage the current label in Queue. Start printing when you are ready.
 
 ### Tape preflight
 
@@ -85,7 +85,7 @@ Selection, hit testing, snapping, undo and the rest are in `SupvanLabels/Templat
 
 ## Draft a label from a description
 
-Open **Templates → Describe a Label**. Try `A framed label reading “Spare keys” with “Drawer 2” below and a QR code for “bin:07”.` A single unquoted title also works, for example `Make a label that says Cable kit`. With Apple Intelligence available, ordinary phrasing such as `Make a label for Spare keys with a subtitle Drawer 2 and a QR code for bin:07` also works. Quotes are the most precise option and work on every supported Mac. The QR layer encodes the exact characters inside its quotes.
+Open **Describe a Label…** at the top of the workspace. Try `A framed label reading “Spare keys” with “Drawer 2” below and a QR code for “bin:07”.` A single unquoted title also works, for example `Make a label that says Cable kit`. With Apple Intelligence available, ordinary phrasing such as `Make a label for Spare keys with a subtitle Drawer 2 and a QR code for bin:07` also works. Quotes are the most precise option and work on every supported Mac. The QR layer encodes the exact characters inside its quotes.
 
 Choose **Create Draft** to see the printer-dot preview at the current label dimensions. To revise it, enter a change such as `Change the subtitle to “Shelf B”` or `Remove the border`, then choose **Revise**. You can also edit the text, QR data, border and alignment directly. A fit warning explains when text would clip or a QR code needs more room.
 

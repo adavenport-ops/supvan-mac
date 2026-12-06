@@ -36,6 +36,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshots") {
 struct SupvanPrintApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     init() {
         let m = AppModel()
@@ -44,10 +45,16 @@ struct SupvanPrintApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("Supvan Print") {
+        Window("Supvan Print", id: WindowRequest.Scene.workspace.rawValue) {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: 900, minHeight: 560)
+        }
+        .defaultSize(width: 1100, height: 700)
+        .onChange(of: model.windowRequest, initial: true) { _, request in
+            guard let request else { return }
+            NSApp.activate()
+            openWindow(id: request.scene.rawValue)
         }
         .commands {
             CommandGroup(after: .appSettings) { SetupMenuItem() }
@@ -55,39 +62,33 @@ struct SupvanPrintApp: App {
                 PrintHistoryMenu(model: model)
             }
             CommandGroup(after: .newItem) {
-                Button("Add Images…") { model.openPanel() }.keyboardShortcut("o")
-                Button("Print Image Batch…") { model.openImageBatch() }
+                Button("Add Images…") {
+                    model.showWorkspace(.queue)
+                    model.openPanel()
+                }.keyboardShortcut("o")
+                Button("Print Image Batch…") {
+                    model.showWorkspace(.queue)
+                    model.openImageBatch()
+                }
                     .disabled(!model.connected || model.busy || model.recheckingTape)
-                Button("Prepare Artwork…") { model.openArtworkPanel() }
-                DesignerMenuItem()
+                Button("Prepare Artwork…") {
+                    model.showWorkspace(.queue)
+                    model.openArtworkPanel()
+                }
+                Button("Label Designer") { model.showWorkspace(.designer) }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("Describe a Label…") { model.describeLabel() }
                 Button("Quick Label…") { QuickLabelController.shared.show() }
                     .keyboardShortcut("l", modifiers: [.command, .option])
             }
         }
-        Window("Label Designer", id: "designer") {
-            DesignerView()
-                .environmentObject(model)
-                .frame(minWidth: 860, minHeight: 520)
-        }
-        Window("Print History", id: "history") {
-            PrintHistoryView()
-                .environmentObject(model)
-        }
-        .defaultSize(width: 580, height: 460)
-        Window("Printer Setup", id: "setup") {
+        Window("Printer Setup", id: WindowRequest.Scene.setup.rawValue) {
             SetupView().environmentObject(model)
         }
         .windowResizability(.contentSize)
         MenuBarExtra("Supvan Print", systemImage: "printer") {
             StatusMenu().environmentObject(model)
         }
-    }
-}
-
-struct DesignerMenuItem: View {
-    @Environment(\.openWindow) private var openWindow
-    var body: some View {
-        Button("Label Designer") { openWindow(id: "designer") }.keyboardShortcut("d", modifiers: [.command, .shift])
     }
 }
 

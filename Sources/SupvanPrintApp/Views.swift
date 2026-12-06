@@ -79,10 +79,64 @@ struct DotsImage: View {
 
 struct ContentView: View {
     @EnvironmentObject var m: AppModel
+    @AppStorage("setupDone") private var setupDone = false
+    @State private var historyQuery = ""
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 16) {
+                Picker("Workspace", selection: $m.workspacePage) {
+                    ForEach(WorkspacePage.allCases) { page in
+                        Text(page.rawValue).tag(page)
+                    }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .accessibilityLabel("Workspace")
+                Spacer()
+                Button { m.describeLabel() } label: {
+                    Label("Describe a Label…", systemImage: "text.bubble")
+                }
+                .buttonStyle(.borderedProminent)
+                .help("Draft a label from a description")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 9)
+            Divider()
+            switch m.workspacePage {
+            case .queue: QueueWorkspace()
+            case .designer: DesignerView(m: m.designer)
+            case .history: PrintHistoryView(query: $historyQuery)
+            }
+            if m.workspacePage != .queue {
+                if m.busy {
+                    Divider()
+                    SettingsBar()
+                } else if m.batchOutcome != nil {
+                    Divider()
+                    BatchResultBanner().padding(10)
+                }
+            }
+        }
+        .background { WorkspaceEditedIndicator(designer: m.designer) }
+        .onAppear { if !setupDone { openWindow(id: "setup") } }
+        .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
+    }
+}
+
+private struct WorkspaceEditedIndicator: View {
+    @ObservedObject var designer: DesignerModel
+
+    var body: some View {
+        DesignerEditedIndicator(edited: designer.hasUnsavedChanges)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct QueueWorkspace: View {
+    @EnvironmentObject var m: AppModel
     @State private var showDebug = false
     @State private var dropping = false
-    @AppStorage("setupDone") private var setupDone = false
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         NavigationSplitView {
@@ -107,20 +161,11 @@ struct ContentView: View {
             return true
         }
         .overlay { if dropping { RoundedRectangle(cornerRadius: 8).stroke(.tint, lineWidth: 3).padding(4) } }
-        .onAppear { if !setupDone { openWindow(id: "setup") } }
-        .onChange(of: m.windowRequest) { _, id in
-            guard let id else { return }
-            openWindow(id: id)
-            m.windowRequest = nil
-        }
-        .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
         .onPasteCommand(of: [.png, .tiff, .plainText]) { _ in m.paste() }
         .toolbar {
             ToolbarItemGroup {
                 Button { m.openPanel() } label: { Label("Add Images", systemImage: "photo.badge.plus") }
                     .help("Add images to the queue")
-                Button { openWindow(id: "designer") } label: { Label("Label Designer", systemImage: "pencil.and.ruler") }
-                    .help("Open Label Designer")
                 Menu {
                     Button("Prepare Artwork…") { m.openArtworkPanel() }
                     Button("Paste") { m.paste() }
@@ -138,7 +183,6 @@ struct ContentView: View {
 
 struct QueueList: View {
     @EnvironmentObject var m: AppModel
-    @Environment(\.openWindow) private var openWindow
     @State private var confirmClear = false
 
     var body: some View {
@@ -202,18 +246,13 @@ struct QueueList: View {
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
                 }
             }
-            Divider()
-            VStack(alignment: .leading, spacing: 8) {
-                if !m.showingPrinted && !m.pending.isEmpty {
-                    let e = m.estimate
-                    Text("\(e.labels) label\(e.labels == 1 ? "" : "s") · \(e.tapeMM) mm\(e.seconds.map { " · about \(QueuePlan.duration($0))" } ?? "")")
-                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                }
-                Button { openWindow(id: "history") } label: {
-                    Label("Print History", systemImage: "clock.arrow.circlepath")
-                }
-                .buttonStyle(.link)
-            }.padding(12)
+            if !m.showingPrinted && !m.pending.isEmpty {
+                Divider()
+                let e = m.estimate
+                Text("\(e.labels) label\(e.labels == 1 ? "" : "s") · \(e.tapeMM) mm\(e.seconds.map { " · about \(QueuePlan.duration($0))" } ?? "")")
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .padding(12)
+            }
         }
         .alert("Clear the print queue?", isPresented: $confirmClear) {
             Button("Cancel", role: .cancel) {}
@@ -323,7 +362,7 @@ struct PrinterBar: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(m.status?.errors ?? [], id: \.self) { Text($0).foregroundStyle(.red) }
                 ForEach(m.status?.displayWarnings ?? [], id: \.self) { Text($0).foregroundStyle(.orange) }
-                if let msg = m.message { Text(msg).foregroundStyle(.secondary) }
+                if let msg = m.message, msg != m.batchOutcome?.reason { Text(msg).foregroundStyle(.secondary) }
             }
             .font(.caption)
             if m.connected, !m.busy, !m.recheckingTape, let problem = m.queueStockProblem {
@@ -354,7 +393,6 @@ struct PrinterBar: View {
 
 struct PreviewPane: View {
     @EnvironmentObject var m: AppModel
-    @Environment(\.openWindow) private var openWindow
     @AppStorage("previewLook") private var look: PreviewLook = .ink
     @State private var hover: (x: Int, y: Int)?
 
@@ -436,16 +474,13 @@ struct PreviewPane: View {
                     if hasRows {
                         Text("Choose a label in the sidebar to preview its printed dots.")
                     } else if !m.showingPrinted {
-                        Text("Drop an image here or start in the designer.")
+                        Text("Drop an image here, describe a label, or build one in Designer.")
                     }
                 } actions: {
                     if m.showingPrinted {
-                        Button("Browse Print History") { openWindow(id: "history") }
+                        Button("Browse Print History") { m.workspacePage = .history }
                     } else {
-                        HStack {
-                            Button("Add Images…") { m.openPanel() }
-                            Button("Open Designer") { openWindow(id: "designer") }
-                        }
+                        Button("Add Images…") { m.openPanel() }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -530,6 +565,35 @@ struct EditsBar: View {
     }
 }
 
+struct BatchResultBanner: View {
+    @EnvironmentObject var m: AppModel
+
+    var body: some View {
+        if let outcome = m.batchOutcome {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: outcome.result == .completed ? "checkmark.circle" : "exclamationmark.circle")
+                    .foregroundStyle(outcome.result == .completed ? Color.secondary : Color.orange)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(outcome.title).font(.callout.weight(.semibold))
+                    if let detail = outcome.detail {
+                        Text(detail).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 4)
+                Button { m.dismissBatchOutcome() } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss batch result")
+                .help("Dismiss batch result")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct SettingsBar: View {
     @EnvironmentObject var m: AppModel
     @State private var confirmCropping = false
@@ -537,6 +601,7 @@ struct SettingsBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !m.busy { BatchResultBanner() }
             if let prompt = m.cutPrompt {
                 VStack(alignment: .leading, spacing: 2) {
                     if let seconds = prompt.secondsRemaining {
@@ -561,8 +626,13 @@ struct SettingsBar: View {
                 }
                 Spacer()
                 if m.busy {
-                    ProgressView(value: Double(m.progress.done), total: Double(max(1, m.progress.total))).frame(width: 120)
-                    Text("\(m.progress.done)/\(m.progress.total)")
+                    if m.progress.total > 0 {
+                        ProgressView(value: Double(m.progress.done), total: Double(m.progress.total)).frame(width: 120)
+                        Text("\(m.progress.done)/\(m.progress.total)")
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text("Printing…")
+                    }
                     if m.cutBatchActive {
                         if let prompt = m.cutPrompt {
                             if prompt.timedInterval == nil {
@@ -578,7 +648,7 @@ struct SettingsBar: View {
                         Button(m.pauseRequested ? "Stopping…" : "End Batch") { m.pause() }
                             .disabled(m.pauseRequested)
                             .help("Keep the remaining copies in the queue and finish the current label, if printing.")
-                    } else {
+                    } else if m.progress.total > 0 {
                         Button(m.pauseRequested ? "Pausing…" : "Pause") { m.pause() }.disabled(m.pauseRequested)
                         Button("Cancel") { m.cancel() }
                     }

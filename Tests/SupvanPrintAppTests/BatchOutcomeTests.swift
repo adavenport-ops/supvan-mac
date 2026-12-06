@@ -1,0 +1,145 @@
+#if os(macOS)
+import Foundation
+import SupvanCore
+import SupvanLabels
+import SupvanMac
+@testable import SupvanPrintApp
+import XCTest
+
+@MainActor
+final class BatchOutcomeTests: XCTestCase {
+    private func setupBatch() async throws -> (AppModel, SimulatedPrinter, [URL]) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        let printer = SimulatedPrinter()
+        let model = AppModel(persist: false, log: FrameLogFile(url: directory.appendingPathComponent("frames.log")),
+                             store: QueueStore(directory: directory))
+        model.forceSimulator = true
+        await model.connect(simulator: printer)
+        let files = ["First.png", "Second.png"].map { directory.appendingPathComponent($0) }
+        let dots = Bitmap(width: 80, height: 12) { x, y in x == y + 24 }
+        for file in files { try PNG.encode(dots).write(to: file) }
+        return (model, printer, files)
+    }
+
+    private func wait(until predicate: () -> Bool) async throws {
+        let clock = SuspendingClock()
+        let deadline = clock.now.advanced(by: .seconds(12))
+        while !predicate() {
+            guard clock.now < deadline else { throw WaitFailure.timeout }
+            try await clock.sleep(for: .milliseconds(20))
+        }
+    }
+    private enum WaitFailure: Error { case timeout }
+
+    private func starts(_ printer: SimulatedPrinter) -> Int {
+        printer.writes.filter { $0 == Frames.command(Cmd.startPrint) }.count
+    }
+
+    func testBlockedBeforeSecondStartNamesLabelAndKeepsConfirmedCount() async throws {
+        let (model, printer, files) = try await setupBatch()
+        defer { model.disconnect() }
+        model.printImageBatch(files, cutMode: .manual)
+        try await wait { model.cutPrompt != nil }
+        printer.extra[2] = 0x08 // Cover open before the second job's stock check.
+        model.printNextLabel(after: try XCTUnwrap(model.cutPrompt).id)
+        try await wait { !model.busy }
+        let outcome = try XCTUnwrap(model.batchOutcome)
+        guard case .blocked(let label, let reason) = outcome.result else { return XCTFail("Expected preflight stop") }
+        XCTAssertEqual(label, "Second.png")
+        XCTAssertTrue(reason.contains("Cover is open"))
+        XCTAssertEqual(outcome.finished, 1)
+        XCTAssertEqual(outcome.total, 2)
+        XCTAssertTrue(outcome.checkedEachCopy)
+        XCTAssertTrue(outcome.detail?.contains("1 of 2 confirmed") == true)
+        XCTAssertEqual(model.pending.map(\.displayName), ["Second.png"])
+        XCTAssertEqual(starts(printer), 1)
+    }
+
+    func testErrorAfterSecondStartLeavesUnconfirmedLabelQueuedWithoutResending() async throws {
+        let (model, printer, files) = try await setupBatch()
+        defer { model.disconnect() }
+        model.printImageBatch(files, cutMode: .timed, cutIntervalSeconds: 2)
+        try await wait { model.cutPrompt != nil }
+        let receive = printer.onReceive
+        printer.onReceive = { [weak printer] reply in
+            if reply.count > 7, reply[7] == Cmd.startPrint {
+                // The printer has received START, then detects a fault.
+                printer?.extra[2] = 0x08
+            }
+            receive?(reply)
+        }
+        try await wait { !model.busy }
+        let outcome = try XCTUnwrap(model.batchOutcome)
+        guard case .unconfirmed(let label, _) = outcome.result else { return XCTFail("Expected uncertain output") }
+        XCTAssertEqual(label, "Second.png")
+        XCTAssertEqual(outcome.finished, 1)
+        XCTAssertEqual(outcome.total, 2)
+        XCTAssertTrue(outcome.detail?.contains("Check the last label and tape before retrying.") == true)
+        XCTAssertEqual(model.pending.map(\.displayName), ["Second.png"])
+        XCTAssertEqual(model.pending.first?.copies, 1)
+        XCTAssertEqual(starts(printer), 2)
+        XCTAssertNil(model.cutPrompt)
+        XCTAssertTrue(model.history.isEmpty)
+    }
+
+    func testThreeCopyRowKeepsTwoRemainingWhenSecondCopyFailsInsideDriverChecks() async throws {
+        let (model, printer, _) = try await setupBatch()
+        defer { model.disconnect() }
+        let defaults = UserDefaults.standard
+        let prior = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defaults.setVolatileDomain(prior.merging(["cutMode": "manual"]) { _, new in new }, forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(prior, forName: UserDefaults.argumentDomain) }
+        model.addTestPattern()
+        model.queue[0].copies = 3
+        model.printAll()
+        try await wait { model.cutPrompt != nil }
+        let receive = printer.onReceive
+        printer.onReceive = { [weak printer] reply in
+            if reply.count > 7, reply[7] == Cmd.checkDevice {
+                // Driver-level ready check, after app preflight but before START.
+                printer?.extra[2] = 0x08
+            }
+            receive?(reply)
+        }
+        model.printNextLabel(after: try XCTUnwrap(model.cutPrompt).id)
+        try await wait { !model.busy }
+        let outcome = try XCTUnwrap(model.batchOutcome)
+        guard case .blocked(let label, _) = outcome.result else { return XCTFail("Expected stop before START") }
+        XCTAssertEqual(label, model.queue[0].displayName)
+        XCTAssertEqual(outcome.finished, 1)
+        XCTAssertEqual(outcome.total, 3)
+        XCTAssertEqual(model.pending.first?.copies, 2)
+        XCTAssertEqual(starts(printer), 1)
+    }
+
+    func testOperatorStopThenFreshBatchReplacesOutcomeAndResetsProgress() async throws {
+        let (model, printer, files) = try await setupBatch()
+        defer { model.disconnect() }
+        model.printImageBatch(files, cutMode: .manual)
+        try await wait { model.cutPrompt != nil }
+        model.pause()
+        try await wait { !model.busy }
+        let stopped = try XCTUnwrap(model.batchOutcome)
+        XCTAssertEqual(stopped.result, .stopped(before: "Second.png"))
+        XCTAssertEqual(stopped.finished, 1)
+        XCTAssertEqual(starts(printer), 1)
+
+        model.printImageBatch([files[0]], cutMode: .manual)
+        XCTAssertNil(model.batchOutcome)
+        XCTAssertEqual(model.progress.done, 0)
+        XCTAssertEqual(model.progress.total, 1)
+        try await wait { !model.busy }
+        let complete = try XCTUnwrap(model.batchOutcome)
+        XCTAssertEqual(complete.result, .completed)
+        XCTAssertEqual(complete.title, "Simulated 1 label")
+        XCTAssertEqual(starts(printer), 2)
+        XCTAssertEqual(model.pending.map(\.displayName), ["Second.png"])
+        model.printImageBatch([], cutMode: .timed)
+        XCTAssertNil(model.batchOutcome)
+        XCTAssertEqual(model.progress.total, 0)
+        XCTAssertEqual(starts(printer), 2)
+    }
+}
+#endif

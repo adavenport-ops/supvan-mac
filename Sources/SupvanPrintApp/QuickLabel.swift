@@ -188,7 +188,6 @@ struct QuickLabelView: View {
 /// Menu bar extra (#24): status at a glance and the quick actions.
 struct StatusMenu: View {
     @EnvironmentObject var app: AppModel
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         if let name = app.printerName {
@@ -207,8 +206,9 @@ struct StatusMenu: View {
         Button("Reprint Last") { app.reprintLast() }.disabled(app.lastPrinted == nil || app.busy || app.recheckingTape)
         Button("Feed") { app.feed() }.disabled(app.printerName == nil || app.busy || app.recheckingTape)
         Divider()
-        Button("Label Designer…") { openWindow(id: "designer") }
-        Button("Open Supvan Print") { NSApp.activate(ignoringOtherApps: true) }
+        Button("Describe a Label…") { app.describeLabel() }
+        Button("Label Designer") { app.showWorkspace(.designer) }
+        Button("Open Supvan Print") { app.showWorkspace(app.workspacePage) }
     }
 }
 #endif

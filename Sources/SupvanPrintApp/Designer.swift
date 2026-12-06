@@ -19,6 +19,18 @@ final class DesignerModel: ObservableObject {
     @Published private(set) var problems: [String] = []
     @Published var fileURL: URL?
     private(set) var documentID = UUID()
+    struct DraftRequest: Identifiable {
+        let id: UUID
+        let original: Template
+        let profile: ProtocolProfile
+    }
+    @Published var draftRequest: DraftRequest?
+
+    func beginDescription() {
+        guard draftRequest == nil else { return }
+        draftRequest = DraftRequest(id: documentID, original: template, profile: profile)
+    }
+
     private var baseline: Template?
     private let confirmReplacement: @MainActor (String) -> DesignerSwitchChoice
     private let chooseSaveURL: @MainActor (String) -> URL?
@@ -197,6 +209,7 @@ final class DesignerModel: ObservableObject {
         do {
             let r = try Renderer.render(template, record: rec)
             app.add(designed: [(name: template.name, bitmap: r.bitmap, warnings: r.warnings)], requiredTape: template.tapeHint)
+            app.workspacePage = .queue
         } catch { problems = ["\(error)"] }
     }
 
@@ -209,12 +222,6 @@ final class DesignerModel: ObservableObject {
 }
 
 struct DesignerView: View {
-    private struct DraftRequest: Identifiable {
-        let id: UUID
-        let original: Template
-        let profile: ProtocolProfile
-    }
-
     private struct SpreadsheetReview: Identifiable {
         let id = UUID()
         let file: URL
@@ -225,16 +232,9 @@ struct DesignerView: View {
 
     @EnvironmentObject var app: AppModel
 
-    /// A template asked for by a link or an opened file.
-    func openPending() {
-        guard let t = app.pendingTemplate else { return }
-        app.pendingTemplate = nil
-        m.openTemplate(t)
-    }
-    @StateObject private var m = DesignerModel()
+    @ObservedObject var m: DesignerModel
     @State private var showIcons = false
     @State private var spreadsheetReview: SpreadsheetReview?
-    @State private var draftRequest: DraftRequest?
     @FocusState private var canvasFocused: Bool
 
     private func addLayer(_ kind: String) {
@@ -254,14 +254,10 @@ struct DesignerView: View {
                 .frame(minWidth: 280, idealWidth: 300, maxWidth: 380)
         }
         .defaultFocus($canvasFocused, true)
-        .onAppear(perform: openPending)
-        .onChange(of: app.pendingTemplate) { openPending() }
+        .onChange(of: app.pendingTemplate, initial: true) { _, _ in app.openPendingTemplate() }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Menu {
-                    Button("Describe a Label…") {
-                        draftRequest = DraftRequest(id: m.documentID, original: m.template, profile: m.profile)
-                    }
                     Button("New 50 mm label") { m.replace(with: Template(name: "Untitled", lengthMM: 50, elements: [])) }
                     Divider()
                     ForEach(StarterTemplates.all, id: \.id) { s in
@@ -311,7 +307,7 @@ struct DesignerView: View {
                 .accessibilityLabel("Add to Queue")
             }
         }
-        .sheet(item: $draftRequest) { request in
+        .sheet(item: $m.draftRequest) { request in
             DescribeLabelView(original: request.original, profile: request.profile) { draft in
                 try m.applyDescription(draft, replacing: request.original, document: request.id)
                 canvasFocused = true
@@ -320,14 +316,11 @@ struct DesignerView: View {
         .sheet(item: $spreadsheetReview) { request in
             BatchImportView(url: request.file, template: request.template, values: request.values, profile: request.profile) { labels in
                 app.add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings) }, requiredTape: request.template.tapeHint)
+                app.workspacePage = .queue
             }
         }
         .navigationTitle(m.fileURL?.lastPathComponent ?? m.template.name)
-        .background {
-            DesignerEditedIndicator(edited: m.hasUnsavedChanges)
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
-        }
+
     }
 }
 
