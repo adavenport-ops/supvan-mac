@@ -5,7 +5,7 @@ status section at the end of each working session.
 
 ## Spreadsheet batch review
 
-The Designer's spreadsheet importer supports column matching, reuse after column reordering, per-row print proofs and individual exclusions. The queue receives a complete rendered selection in source order. See [spreadsheet batches](docs/DESIGNER.md#spreadsheet-batches).
+The Designer's spreadsheet importer supports column matching, reuse after column reordering, per-row print proofs and individual exclusions. An optional quantity column supplies per-row copies, with a live label count and tape estimate. The queue receives a complete rendered selection in source order. See [spreadsheet batches](docs/DESIGNER.md#spreadsheet-batches).
 
 ## Printer workspace and repeat printing
 

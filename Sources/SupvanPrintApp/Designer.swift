@@ -229,7 +229,7 @@ final class DesignerModel: ObservableObject {
             let missing = template.fields.filter { rec[$0] == nil }
             guard missing.isEmpty else { throw LabelError.missingFields(missing) }
             let r = try renderedPreview()
-            app.add(designed: [(name: template.name, bitmap: r.bitmap, warnings: r.warnings)], requiredTape: template.tapeHint)
+            app.add(designed: [(name: template.name, bitmap: r.bitmap, warnings: r.warnings, copies: nil)], requiredTape: template.tapeHint)
             app.workspacePage = .queue
         } catch { problems = ["\(error)"] }
     }
@@ -343,8 +343,8 @@ struct DesignerView: View {
         }
         .sheet(item: $spreadsheetReview) { request in
             BatchImportView(url: request.file, templateID: request.templateID, template: request.template, values: request.values,
-                            profile: request.profile, dateContext: request.dateContext) { labels in
-                app.add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings) }, requiredTape: request.template.tapeHint)
+                            profile: request.profile, dateContext: request.dateContext, defaultCopies: app.copies, gapMM: app.estimatedGapMM) { labels in
+                app.add(spreadsheet: labels, requiredTape: request.template.tapeHint)
                 app.workspacePage = .queue
             }
         }

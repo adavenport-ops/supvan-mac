@@ -12,10 +12,13 @@ struct BatchReviewModel {
     private(set) var batch: LabelBatch
     var firstRow = "1"
     var lastRow: String
+    let defaultCopies: Int
+    var quantityColumn: Int?
     var excluded: Set<Int> = []
 
     init(template: Template, table: SpreadsheetTable, values: [String: String], templateID: String,
-         dateContext: LabelDateContext = .init(), preferences: UserDefaults = .standard) {
+         dateContext: LabelDateContext = .init(), defaultCopies: Int = 1, preferences: UserDefaults = .standard) {
+        self.defaultCopies = defaultCopies
         self.dateContext = dateContext
         self.template = template
         self.table = table
@@ -23,6 +26,7 @@ struct BatchReviewModel {
         self.templateID = templateID
         let key = SavedSpreadsheetMapping.key(templateID: templateID, template: template, table: table)
         let saved = Self.saved(in: preferences).first { $0.key == key }
+        quantityColumn = saved?.quantityHeader.flatMap { header in table.columns.first { $0.header == header }?.id }
         var initial = saved?.restored(templateID: templateID, template: template, table: table)
             ?? .suggested(template: template, table: table, values: values)
         let defaults = (template.savedValues ?? [:]).merging(values) { _, typed in typed }
@@ -59,18 +63,43 @@ struct BatchReviewModel {
         let detail: String
     }
 
+    func copies(for row: Int) throws -> Int {
+        guard let quantityColumn else { return defaultCopies }
+        let raw = table.cell(row: row, column: quantityColumn)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let raw, !raw.isEmpty, raw.utf8.allSatisfy({ (48...57).contains($0) }),
+              let count = Int(raw), (1...99).contains(count) else {
+            throw RowProblem(row: row, detail: "Row \(row) needs a whole quantity from 1 to 99. Change the column or untick this row.")
+        }
+        return count
+    }
+
+    func estimate(gapMM: Int) throws -> QueuePlan.Estimate {
+        var total = 0
+        if quantityColumn == nil {
+            total = selectedCount * defaultCopies
+        } else if let range {
+            for row in range where !excluded.contains(row) { total += try copies(for: row) }
+        }
+        return QueuePlan.estimate([.init(lengthMM: template.lengthMM, copies: total)], gapMM: gapMM)
+    }
+
     func labels() throws -> [LabelBatch.Label] {
         guard let range, selectedCount > 0 else { throw LabelError.template("Include at least one data row.") }
         return try range.compactMap { row in
             guard !excluded.contains(row) else { return nil }
             try Task.checkCancellation()
-            do { return try batch.render(row: row) }
+            let quantity = try copies(for: row)
+            do {
+                var label = try batch.render(row: row)
+                label.copies = quantity
+                return label
+            }
             catch { throw RowProblem(row: row, detail: String(describing: error)) }
         }
     }
 
     var reusableMapping: SavedSpreadsheetMapping? {
-        SavedSpreadsheetMapping(templateID: templateID, template: template, table: table, mapping: mapping)
+        SavedSpreadsheetMapping(templateID: templateID, template: template, table: table, mapping: mapping, quantityColumn: quantityColumn)
     }
 
     private static let preferencesKey = "spreadsheetColumnMappings.v1"

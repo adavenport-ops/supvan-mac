@@ -51,6 +51,7 @@ public struct LabelBatch: Sendable {
         public let name: String
         public let bitmap: Bitmap
         public let warnings: [String]
+        public var copies = 1
 
         /// The same centred head layout used when the bitmap is queued.
         public func preview(for profile: ProtocolProfile) -> (page: Bitmap, printed: Bitmap?, warnings: [String]) {

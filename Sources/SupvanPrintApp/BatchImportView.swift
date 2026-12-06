@@ -10,6 +10,8 @@ struct BatchImportView: View {
     let values: [String: String]
     let profile: ProtocolProfile
     let dateContext: LabelDateContext
+    var defaultCopies = 1
+    var gapMM = 0
     let enqueue: ([LabelBatch.Label]) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -38,7 +40,7 @@ struct BatchImportView: View {
             .padding(16)
             Divider()
             if let review {
-                BatchRowsView(initial: review, profile: profile, isRendering: $isRendering, enqueue: enqueue)
+                BatchRowsView(initial: review, profile: profile, gapMM: gapMM, isRendering: $isRendering, enqueue: enqueue)
                     .id(sheet)
             } else {
                 VStack {
@@ -78,7 +80,7 @@ struct BatchImportView: View {
         do {
             let table = try await Task.detached(priority: .userInitiated) { try source.mappingTable(sheet: sheet) }.value
             guard !Task.isCancelled, self.sheet == sheet else { return }
-            review = BatchReviewModel(template: template, table: table, values: values, templateID: templateID, dateContext: dateContext)
+            review = BatchReviewModel(template: template, table: table, values: values, templateID: templateID, dateContext: dateContext, defaultCopies: defaultCopies)
         } catch {
             if !Task.isCancelled, self.sheet == sheet { loadError = String(describing: error) }
         }
@@ -88,6 +90,7 @@ struct BatchImportView: View {
 struct BatchRowsView: View {
     @State private var model: BatchReviewModel
     let profile: ProtocolProfile
+    let gapMM: Int
     @Binding var isRendering: Bool
     let enqueue: ([LabelBatch.Label]) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -95,14 +98,16 @@ struct BatchRowsView: View {
     @State private var errorMessage: String?
     @State private var failedRow: Int?
 
-    init(initial: BatchReviewModel, profile: ProtocolProfile, isRendering: Binding<Bool>, enqueue: @escaping ([LabelBatch.Label]) -> Void) {
+    init(initial: BatchReviewModel, profile: ProtocolProfile, gapMM: Int, isRendering: Binding<Bool>, enqueue: @escaping ([LabelBatch.Label]) -> Void) {
         _model = State(initialValue: initial)
+        self.gapMM = gapMM
         self.profile = profile
         _isRendering = isRendering
         self.enqueue = enqueue
     }
 
     var body: some View {
+        let totals = Result { try model.estimate(gapMM: gapMM) }
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ScrollView {
@@ -110,6 +115,17 @@ struct BatchRowsView: View {
                         if !model.template.fields.isEmpty {
                             Text("Match columns").font(.headline)
                             ForEach(model.template.fields, id: \.self) { field in mappingPicker(field) }
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Copies per row")
+                            Picker("Quantity column", selection: $model.quantityColumn) {
+                                Text("Default (\(model.defaultCopies))").tag(Int?.none)
+                                ForEach(model.table.columns, id: \.id) { column in
+                                    Text(column.title).tag(Optional(column.id))
+                                }
+                            }.labelsHidden()
+                        }
+                        if !model.template.fields.isEmpty || model.quantityColumn != nil {
                             if model.batch.missingBindings.isEmpty {
                                 if model.reusableMapping != nil {
                                     Toggle("Remember these matches", isOn: $remember)
@@ -147,13 +163,21 @@ struct BatchRowsView: View {
             Divider()
             HStack {
                 if isRendering { ProgressView().controlSize(.small) }
+                switch totals {
+                case .success(let estimate):
+                    Text("\(estimate.labels) \(estimate.labels == 1 ? "label" : "labels") · est. \(estimate.tapeMM) mm of tape")
+                        .monospacedDigit()
+                case .failure(let error):
+                    Text((error as? BatchReviewModel.RowProblem)?.detail ?? error.localizedDescription)
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(isRendering)
-                Button(isRendering ? "Preparing labels…" : "Add \(model.selectedCount) \(model.selectedCount == 1 ? "label" : "labels") to queue") {
+                Button(isRendering ? "Preparing labels…" : "Add to Queue") {
                     confirm()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(isRendering || model.selectedCount == 0 || !model.batch.missingBindings.isEmpty)
+                .disabled(isRendering || ((try? totals.get().labels) ?? 0) == 0 || !model.batch.missingBindings.isEmpty)
             }
             .padding(12)
         }
@@ -194,7 +218,7 @@ struct BatchRowsView: View {
                         LazyVStack(alignment: .leading, spacing: 10) {
                             ForEach(range, id: \.self) { row in
                                 SpreadsheetRowProof(batch: model.batch, row: row, mapping: model.mapping, profile: profile,
-                                                    summary: model.rowSummary(row), included: Binding(get: {
+                                                    summary: model.rowSummary(row), copies: try? model.copies(for: row), included: Binding(get: {
                                     !model.excluded.contains(row)
                                 }, set: { included in
                                     if included { model.excluded.remove(row) } else { model.excluded.insert(row) }
@@ -256,6 +280,7 @@ private struct SpreadsheetRowProof: View {
     let mapping: SpreadsheetMapping
     let profile: ProtocolProfile
     let summary: String
+    let copies: Int?
     @Binding var included: Bool
     @State private var rendered: (mapping: SpreadsheetMapping, result: Result<LabelBatch.Label, Error>)?
 
@@ -266,6 +291,11 @@ private struct SpreadsheetRowProof: View {
                     .accessibilityLabel("Include data row \(row)")
                 Text(summary).lineLimit(1).foregroundStyle(.secondary)
                 Spacer()
+                if let copies {
+                    Text("\(copies) \(copies == 1 ? "copy" : "copies")").font(.caption)
+                } else {
+                    Text("Invalid quantity").font(.caption).foregroundStyle(.orange)
+                }
             }
             if let rendered, rendered.mapping == mapping {
                 switch rendered.result {

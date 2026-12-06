@@ -19,7 +19,7 @@ enum Snapshots {
         m.addTestPattern()
         for id in ["asset-tag-qr", "cable-flag", "wifi-qr", "food-date"] {
             guard let t = StarterTemplates.named(id), let r = try? Renderer.render(t, record: t.sample ?? [:]) else { continue }
-            m.add(designed: [(name: "\(id).json", bitmap: r.bitmap, warnings: r.warnings)])
+            m.add(designed: [(name: "\(id).json", bitmap: r.bitmap, warnings: r.warnings, copies: nil)])
         }
         if m.queue.count > 2 {
             m.queue[1].copies = 3
