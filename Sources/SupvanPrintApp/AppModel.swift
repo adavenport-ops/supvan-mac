@@ -16,6 +16,9 @@ struct QueueItem: Identifiable {
     var designed = false
     /// Label length the item was designed for; nil uses the app's length setting.
     var lengthMM: Int?
+    /// Opt-in edits (ADR 0003) and the thresholded bitmap they apply to.
+    var edits = ImageEdits()
+    var original: Bitmap?
 }
 
 @MainActor
@@ -108,10 +111,56 @@ final class AppModel: ObservableObject {
     }
 
     func reloadThreshold() {
-        let urls = queue.filter { !$0.designed }.map(\.url)
+        let files = queue.filter { !$0.designed }
         queue.removeAll { !$0.designed }
         selection = nil
-        add(urls: urls)
+        add(urls: files.map(\.url))
+        // Keep each file's edits across the reload.
+        for f in files where !f.edits.isIdentity {
+            if let i = queue.firstIndex(where: { $0.url == f.url && $0.edits.isIdentity && $0.original == nil }) { setEdits(f.edits, at: i) }
+        }
+    }
+
+    /// Apply opt-in edits to an imported item; ImageEdits() puts it back as loaded.
+    func setEdits(_ e: ImageEdits, for id: QueueItem.ID) {
+        if let i = queue.firstIndex(where: { $0.id == id }) { setEdits(e, at: i) }
+    }
+
+    private func setEdits(_ e: ImageEdits, at i: Int) {
+        let base = queue[i].original ?? queue[i].image
+        queue[i].original = base
+        queue[i].edits = e
+        queue[i].image = e.apply(base)
+        queue[i].warnings = ImageLoader.warnings(for: queue[i].image)
+    }
+
+    /// Paste: image data becomes a queue item, text becomes a Quick Label.
+    func paste() {
+        let pb = NSPasteboard.general
+        for (type, ext) in [(NSPasteboard.PasteboardType.png, "png"), (.tiff, "tiff")] {
+            guard let data = pb.data(forType: type) else { continue }
+            // Written as the clipboard holds it, then loaded like any file: same threshold, no resampling.
+            let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("SupvanMac/Pasted", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let f = DateFormatter()
+            f.dateFormat = "yyyy-MM-dd'T'HHmmss"
+            let url = dir.appendingPathComponent("pasted-\(f.string(from: Date()))-\(queue.count + 1).\(ext)")
+            do { try data.write(to: url) } catch { message = "\(error)"; return }
+            add(urls: [url])
+            selection = queue.last?.id
+            return
+        }
+        if let text = pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            let t = QuickLabel.template(String(text.prefix(200)))
+            do {
+                let r = try Renderer.render(t)
+                queue.append(QueueItem(url: URL(fileURLWithPath: "/pasted/\(text.prefix(40))"), image: r.bitmap, warnings: r.warnings,
+                                       designed: true, lengthMM: t.lengthMM))
+                selection = queue.last?.id
+            } catch { message = "\(error)" }
+            return
+        }
+        message = "Nothing to paste: copy an image or some text."
     }
 
     /// Labels rendered by the designer go straight into the print queue.

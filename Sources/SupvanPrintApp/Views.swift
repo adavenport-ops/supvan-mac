@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SupvanCore
+import SupvanLabels
 import SupvanMac
 import SwiftUI
 import UniformTypeIdentifiers
@@ -57,9 +58,12 @@ struct ContentView: View {
         }
         .overlay { if dropping { RoundedRectangle(cornerRadius: 8).stroke(.tint, lineWidth: 3).padding(4) } }
         .onAppear { if !setupDone { openWindow(id: "setup") } }
+        .onPasteCommand(of: [.png, .tiff, .plainText]) { _ in m.paste() }
         .toolbar {
             ToolbarItemGroup {
                 Button { m.openPanel() } label: { Label("Add images", systemImage: "plus") }
+                Button { m.paste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                    .help("Paste an image, or text as a quick label")
                 Button { m.addTestPattern() } label: { Label("Test pattern", systemImage: "squareshape.split.3x3") }
                 Button { openWindow(id: "designer") } label: { Label("Designer", systemImage: "pencil.and.ruler") }
                 Toggle(isOn: $showDebug) { Label("Debug", systemImage: "ladybug") }
@@ -168,6 +172,7 @@ struct PreviewPane: View {
                         .padding()
                 }
                 .background(Color(white: 0.85))
+                if !item.designed { EditsBar(item: item) }
                 ForEach(item.warnings + layout.warnings(for: item.image), id: \.self) {
                     Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.caption)
                 }
@@ -178,6 +183,45 @@ struct PreviewPane: View {
             }
         }
         .padding(10)
+    }
+}
+
+/// Opt-in edits for an imported image (#26, ADR 0003). Off by default: an
+/// import prints 1:1 unless one of these is switched on.
+struct EditsBar: View {
+    @EnvironmentObject var m: AppModel
+    let item: QueueItem
+
+    var body: some View {
+        let base = item.original ?? item.image
+        let cropH = item.edits.crop ? (ImageTools.inkBounds(base)?.h ?? base.height) : base.height
+        let fit = ImageTools.fitScale(height: cropH)
+        HStack(spacing: 14) {
+            Toggle("Crop to ink", isOn: bind(\.crop)).help("Trim blank edges")
+            Toggle("Thicken", isOn: bind(\.dilate)).help("Grow ink by 1 dot so hairlines survive thermal paper")
+            Toggle("Invert", isOn: bind(\.invert)).help("White on black")
+            Picker("Scale", selection: bind(\.scale)) {
+                ForEach(1...4, id: \.self) { n in Text("\(n)x").tag(n) }
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 200)
+            .help("Repeat each dot n x n. Whole numbers only: no smoothing.")
+            if fit > 1 && item.edits.scale != fit {
+                Button("Fit height (\(fit)x)") { var e = item.edits; e.scale = fit; m.setEdits(e, for: item.id) }
+                    .buttonStyle(.link)
+            }
+            Spacer()
+            if !item.edits.isIdentity {
+                Text("\(base.width) x \(base.height) → \(item.image.width) x \(item.image.height)").monospacedDigit().foregroundStyle(.secondary)
+                Button("Reset") { m.setEdits(ImageEdits(), for: item.id) }
+            }
+        }
+        .toggleStyle(.checkbox)
+        .font(.callout)
+    }
+
+    func bind<T>(_ k: WritableKeyPath<ImageEdits, T>) -> Binding<T> {
+        Binding(get: { item.edits[keyPath: k] }, set: { v in var e = item.edits; e[keyPath: k] = v; m.setEdits(e, for: item.id) })
     }
 }
 
