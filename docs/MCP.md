@@ -76,3 +76,15 @@ Use a template with a `series` argument to number up to 200 labels. Pass the sam
 ```
 
 The result lists every identifier and the estimated tape and shows the first three proofs. For equipment tags, select `asset-tag-qr`, number its `asset` field and provide `name` and `owner` in `fields`. The identifier changes in both text and QR artwork. Stage and confirm the job as usual.
+
+## Browse icon collections
+
+Call `search_icons` with `{"set":"home"}` for all six household pictograms and their preview sheet. Add `"query":"pantry"` to narrow the results or `"preview":false` to receive only names and tags. Use the returned qualified ID in a template to reproduce the exact artwork in the proof.
+
+## Proposed hosted service
+
+The installed helper currently uses stdio on the Mac. A first hosted release could offer icon discovery, starter templates and bitmap previews over Streamable HTTP. Remote requests would accept bundled template IDs and inline label data. Local paths and folders belong to the installed helper. Verify the first release by comparing PNG bytes from the same design locally and remotely, including a household icon and a date resolved at a fixed instant.
+
+For physical output, a paired Mac could collect approved jobs over an outbound connection and send them to its Bluetooth printer. A staged job should bind the final artwork, printer, copy count and expiry to the approving user. Retrying a request should return its existing receipt. If the Mac loses contact after starting a label, show the uncertain result and require inspection before another print. Test this by interrupting the connection before and after the printer starts. The Mac should remain usable offline.
+
+Use authenticated Streamable HTTP with an explicit origin policy and scoped access for previews, staging and approval. [MCP transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) · [MCP authorisation](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)

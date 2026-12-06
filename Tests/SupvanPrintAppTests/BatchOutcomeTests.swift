@@ -37,6 +37,79 @@ final class BatchOutcomeTests: XCTestCase {
         printer.writes.filter { $0 == Frames.command(Cmd.startPrint) }.count
     }
 
+    func testSampleConsumesOneCopyAndWaitsForExplicitRemainder() async throws {
+        let defaults = UserDefaults.standard
+        let prior = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(prior, forName: UserDefaults.argumentDomain) }
+        for profile in [ProtocolProfile.eSeries, .g15] {
+            defaults.setVolatileDomain(prior.merging(["profile": profile.rawValue, "copies": 3,
+                                                      "cutMode": "continuous"]) { _, new in new },
+                                       forName: UserDefaults.argumentDomain)
+            let (model, printer, files) = try await setupBatch()
+            defer { model.disconnect() }
+            model.addTestPattern()
+            model.queue[0].skip = true
+            model.add(urls: files)
+            model.queue[2].copies = 1
+            let first = model.queue[1]
+            model.printSample(model.queue[2].id)
+            XCTAssertFalse(model.busy)
+            model.printSample(first.id)
+            model.printSample(first.id)
+            try await wait { !model.busy }
+            XCTAssertEqual(starts(printer), 1)
+            XCTAssertEqual(model.progress.total, 1)
+            XCTAssertEqual(model.pending.map(\.displayName), ["First.png", "Second.png"])
+            XCTAssertEqual(model.saved(model.queue[1]).copies, 2)
+            XCTAssertEqual(model.queue[1].state, .ready)
+            XCTAssertEqual(model.estimate.labels, 3)
+            XCTAssertEqual(model.batchOutcome?.sampleName, first.displayName)
+            XCTAssertEqual(model.lastPrinted?.name, first.displayName)
+            XCTAssertNil(model.cutPrompt)
+            model.printAll()
+            try await wait { !model.busy }
+            XCTAssertTrue(model.pending.isEmpty)
+            XCTAssertEqual(model.progress.done, 3)
+            XCTAssertEqual(starts(printer), profile == .eSeries ? 4 : 3)
+        }
+    }
+
+    func testSampleMarksSingleCopyRowDoneAndIgnoresLaterStockMismatch() async throws {
+        let (model, printer, files) = try await setupBatch()
+        defer { model.disconnect() }
+        model.add(urls: files)
+        model.queue[0].copies = 1
+        model.queue[1].requiredTape = .dieCut
+        let id = model.queue[0].id
+        model.printSample(id)
+        try await wait { !model.busy }
+        XCTAssertEqual(starts(printer), 1)
+        XCTAssertEqual(model.queue[0].state, .done)
+        XCTAssertNotNil(model.saved(model.queue[0]).printedPage)
+        XCTAssertEqual(model.pending.map(\.displayName), ["Second.png"])
+        model.printSample(id)
+        XCTAssertFalse(model.busy)
+        XCTAssertEqual(starts(printer), 1)
+    }
+
+    func testUnconfirmedSampleKeepsAllRequestedCopies() async throws {
+        let (model, printer, _) = try await setupBatch()
+        defer { model.disconnect() }
+        model.addTestPattern()
+        model.queue[0].copies = 6
+        let receive = printer.onReceive
+        printer.onReceive = { [weak printer] reply in
+            if reply.count > 7, reply[7] == Cmd.startPrint { printer?.extra[2] = 0x08 }
+            receive?(reply)
+        }
+        model.printSample(model.queue[0].id)
+        try await wait { !model.busy }
+        guard case .unconfirmed = model.batchOutcome?.result else { return XCTFail("Expected unconfirmed sample") }
+        XCTAssertEqual(starts(printer), 1)
+        XCTAssertEqual(model.saved(model.queue[0]).copies, 6)
+        XCTAssertNil(model.lastPrinted)
+    }
+
     func testBlockedBeforeSecondStartNamesLabelAndKeepsConfirmedCount() async throws {
         let (model, printer, files) = try await setupBatch()
         defer { model.disconnect() }

@@ -11,6 +11,8 @@ For a calibration label with a 20 mm ruler, check that the outer tick centres me
 
 ## Print and cut a batch
 
+To check a queued batch on the real stock, choose **Print One Sample** below the queue estimate. It prints one copy of the first included label and waits for you to start the rest. A confirmed sample from a six-copy row leaves five copies queued. You can adjust the remaining artwork or print settings before continuing. If the printer loses contact during the sample, check the physical label before retrying.
+
 With the printer connected, choose **File → Print Image Batch…** to print one copy of each selected, printer-ready image. A folder supplies its supported images in filename order. The picker starts in **Timed cut** with a 5-second wait by default. **Start Batch** prints the selected files and leaves other queued work in place. If any file contains ink outside the printable area, the app identifies the file before sending the first label.
 
 Choose **Between labels** in the file picker or the main print settings.

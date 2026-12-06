@@ -7,6 +7,8 @@ status section at the end of each working session.
 
 Describe a Label includes pantry, linen and workshop examples. The signed Mac app includes the stdio MCP helper and shows its configuration on the Printer page. Physical MCP jobs share the Mac app’s History and Reprint Last, including confirmed copies from a partially completed job. Both preview and staging accept a description. [Client setup](docs/MCP.md)
 
+Queue offers **Print One Sample** when at least two copies are pending. Both wire profiles use the regular queue runner and keep the balance ready for a separate print. The shared icon catalogue includes six household pictograms. Describe a Label and MCP use the same assets.
+
 ## Numbered labels
 
 Designer and MCP use the same numbered series renderer. Each identifier has its own artwork and queue entry. The 45 mm Numbered storage starter uses one field. Asset tags can use the same identifier in text and a QR or barcode layer. [Designer guide](docs/DESIGNER.md#numbered-labels)

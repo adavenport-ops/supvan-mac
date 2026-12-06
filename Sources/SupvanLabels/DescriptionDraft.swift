@@ -180,6 +180,11 @@ public struct DescriptionDraft: Equatable, Sendable {
         return draft
     }
 
+    private static func draftIcon(_ name: String) -> (IconSet, String)? {
+        guard let match = Icons.find(name), match.0.id != "brands" else { return nil }
+        return match
+    }
+
     /// Resolve a single named catalogue icon. Search hits are for browsing in the picker only.
     private static func requestedIcon(in directions: String) throws -> String? {
         let word = #"\bicons?\b"#
@@ -189,16 +194,16 @@ public struct DescriptionDraft: Equatable, Sendable {
             throw LabelError.template("Choose one icon for the draft. You can add more layers in the designer.")
         }
         if matches(#"\b(?:remove|clear|delete|drop|no|without)\s+(?:(?:the|an?|any)\s+)?(?:[\w-]+\s+)?icons?\b"#, directions) { return nil }
-        let named = #"\bicon\s+(?:of|named|showing)\s+(?:(?:an?|the)\s+)?([a-z0-9-]+)\b(?=\s*(?:$|[.,;]|\b(?:on|and|with|for|beside)\b))"#
-        let before = #"\b([a-z0-9-]+)\s+icon\b"#
+        let named = #"\bicon\s+(?:of|named|showing)\s+(?:(?:an?|the)\s+)?([a-z0-9:-]+)\b(?=\s*(?:$|[.,;]|\b(?:on|and|with|for|beside)\b))"#
+        let before = #"\b([a-z0-9:-]+)\s+icon\b"#
         for pattern in [named, before] {
             let regex = try NSRegularExpression(pattern: pattern, options: .caseInsensitive)
             guard let match = regex.firstMatch(in: directions, range: range),
                   let span = Range(match.range(at: 1), in: directions) else { continue }
             let name = directions[span].lowercased()
-            if let (_, canonical) = Icons.find("lucide:" + name) { return canonical }
+            if let (set, canonical) = draftIcon(name) { return set.id == "home" ? "home:" + canonical : canonical }
             if !["a", "an", "the", "add", "with"].contains(name) {
-                throw LabelError.template("There is no Lucide icon named “\(name)”. Search the icon picker for a different one.")
+                throw LabelError.template("There is no household or Lucide icon named “\(name)”. Search the icon picker for a different one.")
             }
         }
         throw LabelError.template("Name one catalogue icon, for example “a cat icon”, or use the icon picker.")
@@ -293,15 +298,15 @@ public struct DescriptionDraft: Equatable, Sendable {
             w -= reserve
         }
         if let icon {
-            guard let (set, name) = Icons.find("lucide:" + icon) else {
-                throw LabelError.template("Choose an icon from the Lucide catalogue.")
+            guard let (set, name) = Self.draftIcon(icon) else {
+                throw LabelError.template("Choose a household or Lucide icon.")
             }
             let limit = min(h, w - textMinimum - iconGap, hasText || !qr.isEmpty ? 48 : 88)
             guard let size = set.sizes.last(where: { $0 >= 24 && $0 <= limit }) else {
                 throw LabelError.template("The icon needs at least 24 clear dots. Remove it or choose a larger label.")
             }
             let iconX = hasText ? x : x + (w - size) / 2
-            elements.append(.icon(.init(x: iconX, y: y + (h - size) / 2, size: size, name: name)))
+            elements.append(.icon(.init(x: iconX, y: y + (h - size) / 2, size: size, name: set.id == "home" ? "home:" + name : name)))
             x += size + iconGap
             w -= size + iconGap
         }

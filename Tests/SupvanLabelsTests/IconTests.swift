@@ -10,6 +10,23 @@ final class IconTests: XCTestCase {
         return bm.ink.map { String($0.map { $0 ? "#" : "." }) }.joined(separator: "\n")
     }
 
+    func testHouseholdPictogramsRenderAtEveryCatalogueSize() throws {
+        let set = try XCTUnwrap(Icons.sets.first { $0.id == "home" })
+        let names = ["cable-bin", "freezer-bag", "linen-stack", "pantry-jar", "parts-drawer", "seed-packet"]
+        XCTAssertEqual(Icons.search("", setID: "home").map(\.name), names)
+        XCTAssertTrue(Icons.search("", setID: "brands", includeBrands: false).isEmpty)
+        for size in [16, 24, 32, 48, 64, 88] {
+            var patterns = Set<String>()
+            for name in names {
+                let bitmap = try XCTUnwrap(set.bitmap(name, atMost: size))
+                XCTAssertEqual(bitmap.size, size)
+                XCTAssertTrue(bitmap.ink.joined().contains(true))
+                patterns.insert(try art("home:" + name, size))
+            }
+            XCTAssertEqual(patterns.count, names.count)
+        }
+    }
+
     func testSetLoads() throws {
         let lucide = try XCTUnwrap(Icons.sets.first { $0.id == "lucide" })
         XCTAssertGreaterThan(lucide.names.count, 2000)

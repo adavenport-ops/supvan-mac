@@ -48,10 +48,12 @@ struct BatchOutcome: Equatable {
     let total: Int
     let checkedEachCopy: Bool
     let simulated: Bool
+    var sampleName: String?
 
     var title: String {
         switch result {
         case .completed:
+            if let sampleName { return "\(simulated ? "Simulated" : "Printed") one sample of “\(sampleName)”" }
             let count = "\(finished) \(finished == 1 ? "label" : "labels")"
             if simulated { return "Simulated \(count)" }
             return checkedEachCopy ? "Printed \(count)" : "Sent \(count) to the printer"
@@ -68,7 +70,9 @@ struct BatchOutcome: Equatable {
     }
 
     var detail: String? {
-        guard result != .completed else { return nil }
+        if result == .completed {
+            return sampleName == nil ? nil : "Check the sample. Choose Print in the queue when you’re ready for the remaining labels."
+        }
         var parts = ["\(finished) of \(total) \(checkedEachCopy ? "confirmed" : "recorded complete")."]
         if let reason, let last = reason.last {
             parts.append(".!?".contains(last) ? reason : reason + ".")
@@ -1010,6 +1014,12 @@ final class AppModel: ObservableObject {
         startBatch(pending, cutMode: cutMode, cutIntervalSeconds: cutIntervalSeconds)
     }
 
+    /// Print exactly one of the first pending row's requested copies, then release the printer.
+    func printSample(_ id: QueueItem.ID) {
+        guard let item = pending.first, item.id == id else { return }
+        startBatch([item], cutMode: .continuous, cutIntervalSeconds: 0, singleSample: true)
+    }
+
     /// Start with just these native-size images, leaving other pending rows out.
     func openImageBatch() {
         let options = ImageBatchOptions(interval: cutIntervalSeconds)
@@ -1063,17 +1073,18 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func startBatch(_ items: [QueueItem], cutMode: CutMode, cutIntervalSeconds: Int) {
+    private func startBatch(_ items: [QueueItem], cutMode: CutMode, cutIntervalSeconds: Int, singleSample: Bool = false) {
         guard let d = driver, connected, !busy, !servicingPrinter, !items.isEmpty else { return }
         resetBatchFeedback()
-        let rows = items.map { (id: $0.id, estimatedCopies: copies(for: $0)) }
+        let rows = items.map { (id: $0.id, estimatedCopies: singleSample ? 1 : copies(for: $0)) }
         progress = (0, rows.reduce(0) { $0 + $1.estimatedCopies })
         let waitsForCut = cutMode != .continuous
         let printer = usagePrinter
         let checksEachCopy = waitsForCut || d.profile == .eSeries
         func finish(_ result: BatchOutcome.Result) {
             let outcome = BatchOutcome(result: result, finished: progress.done, total: progress.total,
-                                       checkedEachCopy: checksEachCopy, simulated: d.channel.transport is SimulatedPrinter)
+                                       checkedEachCopy: checksEachCopy, simulated: d.channel.transport is SimulatedPrinter,
+                                       sampleName: singleSample ? items.first?.displayName : nil)
             batchOutcome = outcome
             if let reason = outcome.reason { message = reason }
         }
@@ -1106,7 +1117,8 @@ final class AppModel: ObservableObject {
                     continue
                 }
                 nextLabel = item.displayName
-                let totalCopies = copies(for: item)
+                let queuedCopies = copies(for: item)
+                let totalCopies = singleSample ? 1 : queuedCopies
                 progress.total += totalCopies - row.estimatedCopies
                 let layout = layout(for: item)
                 // E-series already starts and finishes a separate job per copy. Checkpoint
@@ -1149,9 +1161,10 @@ final class AppModel: ObservableObject {
                         let printedLabel = batch.labels[batch.labels.count - 1]
                         sessionLastPrint = printedLabel
                         update(item.id) {
-                            $0.state = printed == totalCopies ? .done : .ready
-                            $0.copies = printed == totalCopies ? item.copies : totalCopies - printed
-                            if printed == totalCopies, let dots = printedLabel.dots {
+                            let remaining = queuedCopies - printed
+                            $0.state = remaining == 0 ? .done : .ready
+                            $0.copies = remaining == 0 ? item.copies : remaining
+                            if remaining == 0, let dots = printedLabel.dots {
                                 $0.printedPage = PrintedPage(dots: dots, lengthMM: length, tape: job.tape)
                             }
                         }

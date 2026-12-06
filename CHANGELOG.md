@@ -7,6 +7,9 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- Print one sample from a batch and check its fit. Each confirmed sample counts towards the requested copies.
+- Choose from six original household pictograms in the Designer and described labels. MCP can browse icon collections and return text-only matches.
+
 - Create a numbered series in the Designer or through MCP. The new Numbered storage starter makes 45 mm bin and box labels.
 
 - Reprint a confirmed MCP label from History or Reprint Last, and search History by source.

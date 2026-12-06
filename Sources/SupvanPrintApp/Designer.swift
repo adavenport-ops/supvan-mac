@@ -604,18 +604,26 @@ struct ProblemBar: View {
 
 /// Searchable grid of icons and brand marks.
 struct IconPicker: View {
-    var setID: String? = nil
+    var includeBrands = true
     let pick: (String) -> Void
     @State private var query = ""
+    @State private var collection = "all"
 
     var body: some View {
-        let hits = Icons.search(query.isEmpty ? "star" : query, limit: 120, setID: setID)
+        let selected = collection == "all" ? (query.isEmpty ? "home" : nil) : collection
+        let hits = Icons.search(query, limit: 120, setID: selected, includeBrands: includeBrands)
         VStack(alignment: .leading, spacing: 8) {
-            TextField(setID == "lucide" ? "Search icons, e.g. cat or turtle" : "Search icons and brands", text: $query).textFieldStyle(.roundedBorder)
+            Picker("Icon collection", selection: $collection) {
+                Text("All").tag("all")
+                Text("Household").tag("home")
+                Text("Lucide").tag("lucide")
+                if includeBrands { Text("Brands").tag("brands") }
+            }.pickerStyle(.segmented)
+            TextField("Search icons", text: $query).textFieldStyle(.roundedBorder)
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(56), spacing: 6), count: 6), spacing: 6) {
                     ForEach(Array(hits.enumerated()), id: \.offset) { _, h in
-                        let id = h.set == "lucide" ? h.name : "\(h.set):\(h.name)"
+                        let id = h.identifier
                         Button { pick(id) } label: {
                             if let b = iconBitmap(id, size: 48) {
                                 DotsImage(bitmap: b, pointsPerDot: 48 / CGFloat(max(1, b.width, b.height)))

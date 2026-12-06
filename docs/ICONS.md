@@ -2,6 +2,12 @@
 
 2,506 icons from [Lucide](https://lucide.dev) (ISC licence) and 3,263 brand marks from [Simple Icons](https://simpleicons.org) (CC0) ship inside `SupvanLabels`, pre-rendered to 1 bit at 16, 24, 32, 48, 64 and 88 dots. Nothing is scaled at print time: the dots you preview are the dots that print.
 
+## Household pictograms
+
+Open **Household** in the Designer icon picker. The six original pictograms depict a pantry jar, freezer bag, cable bin, seed packet, linen stack and parts drawer. Search by the object or its contents, for example “screws” or “towel”. A description such as `A label reading “Oats” with a pantry-jar icon` uses the same artwork. For templates, use a qualified ID such as `home:pantry-jar`.
+
+The editable 16-dot originals live in `Resources/Icons/home.txt`. Run `python3 scripts/gen-home-icons.py` to regenerate the six stored sizes.
+
 ## Find one
 
 ```sh
