@@ -37,6 +37,7 @@ struct SupvanPrintApp: App {
                 .frame(minWidth: 900, minHeight: 560)
         }
         .commands {
+            CommandGroup(after: .appSettings) { SetupMenuItem() }
             CommandGroup(after: .newItem) {
                 Button("Add Images…") { model.openPanel() }.keyboardShortcut("o")
                 DesignerMenuItem()
@@ -49,6 +50,10 @@ struct SupvanPrintApp: App {
                 .environmentObject(model)
                 .frame(minWidth: 860, minHeight: 520)
         }
+        Window("Printer Setup", id: "setup") {
+            SetupView().environmentObject(model)
+        }
+        .windowResizability(.contentSize)
         MenuBarExtra("Supvan Print", systemImage: "printer") {
             StatusMenu().environmentObject(model)
         }
@@ -59,6 +64,13 @@ struct DesignerMenuItem: View {
     @Environment(\.openWindow) private var openWindow
     var body: some View {
         Button("Label Designer") { openWindow(id: "designer") }.keyboardShortcut("d", modifiers: [.command, .shift])
+    }
+}
+
+struct SetupMenuItem: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("Printer Setup…") { openWindow(id: "setup") }
     }
 }
 
