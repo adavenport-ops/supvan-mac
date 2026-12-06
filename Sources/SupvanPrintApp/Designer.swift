@@ -19,6 +19,9 @@ final class DesignerModel: ObservableObject {
     @Published private(set) var problems: [String] = []
     @Published var fileURL: URL?
     private(set) var documentID = UUID()
+    private var baseline: Template?
+    private let confirmReplacement: @MainActor (String) -> DesignerSwitchChoice
+    private let chooseSaveURL: @MainActor (String) -> URL?
     // Saving field values should not change the layout undo stack.
     private var savedFieldEdits: [String: String] = [:]
     // Persisted by hand: @AppStorage inside an ObservableObject does not publish changes.
@@ -39,9 +42,21 @@ final class DesignerModel: ObservableObject {
         editor.template.updatingSavedValues(with: savedFieldEdits)
     }
 
-    init() {
+    private var documentToSave: Template { template.updatingSavedValues(with: values) }
+
+    var hasUnsavedChanges: Bool { documentToSave != baseline }
+
+    init(confirmReplacement: @escaping @MainActor (String) -> DesignerSwitchChoice = { DesignerSwitchChoice.ask(for: $0) },
+         chooseSaveURL: @escaping @MainActor (String) -> URL? = { name in
+             let panel = NSSavePanel()
+             panel.allowedContentTypes = [.json]
+             panel.nameFieldStringValue = name.replacingOccurrences(of: "/", with: "-") + ".json"
+             return panel.runModal() == .OK ? panel.url : nil
+         }) {
+        self.confirmReplacement = confirmReplacement
+        self.chooseSaveURL = chooseSaveURL
         editor.snap = snap
-        if let t = StarterTemplates.named("asset-tag-qr") { load(t) } else { rerender() }
+        load(StarterTemplates.named("asset-tag-qr") ?? editor.template)
     }
 
     /// Preview fields use typed values, then saved values, then examples.
@@ -73,7 +88,9 @@ final class DesignerModel: ObservableObject {
         }
     }
 
+    /// Install a validated document. Interactive entry points go through replace.
     func load(_ t: Template, url: URL? = nil) {
+        baseline = t
         documentID = UUID()
         savedFieldEdits = [:]
         editor.load(t)
@@ -120,26 +137,56 @@ final class DesignerModel: ObservableObject {
         let p = NSOpenPanel()
         p.allowedContentTypes = [.json]
         guard p.runModal() == .OK, let u = p.url else { return }
-        do { load(try Template.decode(try Data(contentsOf: u)), url: u) }
-        catch { problems = ["\(error)"] }
+        openTemplate(u.path)
     }
 
-    func save(asNew: Bool = false) {
-        var url = fileURL
-        if url == nil || asNew {
-            let p = NSSavePanel()
-            p.allowedContentTypes = [.json]
-            p.nameFieldStringValue = template.name.replacingOccurrences(of: "/", with: "-") + ".json"
-            guard p.runModal() == .OK else { return }
-            url = p.url
-        }
-        guard let url else { return }
+    /// Resolve a file or starter before asking the user to leave their draft.
+    func openTemplate(_ reference: String) {
         do {
-            let saved = template.updatingSavedValues(with: values)
+            let template = try Template.load(reference)
+            let url = URL(fileURLWithPath: (reference as NSString).expandingTildeInPath)
+            replace(with: template, url: FileManager.default.fileExists(atPath: url.path) ? url : nil)
+        } catch { problems = ["Could not open \(reference): \(error)"] }
+    }
+
+    func replace(with destination: Template, url: URL? = nil) {
+        if hasUnsavedChanges {
+            let currentID = documentID
+            let choice = confirmReplacement(fileURL?.lastPathComponent ?? template.name)
+            guard documentID == currentID else { return }
+            switch choice {
+            case .cancel: return
+            case .discard: break
+            case .save:
+                guard save() else { return }
+                // Reopening the same file (including a new Save As destination)
+                // must use the document just written, not the pre-save file.
+                if let url, let fileURL, let baseline,
+                   url.standardizedFileURL.resolvingSymlinksInPath() == fileURL.standardizedFileURL.resolvingSymlinksInPath() {
+                    load(baseline, url: url)
+                    return
+                }
+            }
+        }
+        load(destination, url: url)
+    }
+
+    @discardableResult
+    func save(asNew: Bool = false) -> Bool {
+        let currentID = documentID
+        let url = (asNew ? nil : fileURL) ?? chooseSaveURL(template.name)
+        guard let url, documentID == currentID else { return false }
+        do {
+            let saved = documentToSave
             try saved.encoded().write(to: url, options: .atomic)
             savedFieldEdits.merge(values) { _, typed in typed }
+            baseline = saved
             fileURL = url
-        } catch { problems = ["\(error)"] }
+            return true
+        } catch {
+            problems = ["Could not save \(url.lastPathComponent): \(error)"]
+            return false
+        }
     }
 
     /// Render with the typed values (no placeholders) and hand the label to the print queue.
@@ -182,10 +229,7 @@ struct DesignerView: View {
     func openPending() {
         guard let t = app.pendingTemplate else { return }
         app.pendingTemplate = nil
-        do {
-            let url = URL(fileURLWithPath: (t as NSString).expandingTildeInPath)
-            m.load(try Template.load(t), url: FileManager.default.fileExists(atPath: url.path) ? url : nil)
-        } catch { app.message = "Could not open \(t): \(error)" }
+        m.openTemplate(t)
     }
     @StateObject private var m = DesignerModel()
     @State private var showIcons = false
@@ -218,10 +262,10 @@ struct DesignerView: View {
                     Button("Describe a Label…") {
                         draftRequest = DraftRequest(id: m.documentID, original: m.template, profile: m.profile)
                     }
-                    Button("New 50 mm label") { m.load(Template(name: "Untitled", lengthMM: 50, elements: [])) }
+                    Button("New 50 mm label") { m.replace(with: Template(name: "Untitled", lengthMM: 50, elements: [])) }
                     Divider()
                     ForEach(StarterTemplates.all, id: \.id) { s in
-                        Button(s.template.name) { m.load(s.template) }
+                        Button(s.template.name) { m.replace(with: s.template) }
                     }
                 } label: { Label("Templates", systemImage: "square.grid.2x2").labelStyle(.titleAndIcon) }
                 .accessibilityLabel("Templates")
@@ -279,6 +323,11 @@ struct DesignerView: View {
             }
         }
         .navigationTitle(m.fileURL?.lastPathComponent ?? m.template.name)
+        .background {
+            DesignerEditedIndicator(edited: m.hasUnsavedChanges)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
     }
 }
 
