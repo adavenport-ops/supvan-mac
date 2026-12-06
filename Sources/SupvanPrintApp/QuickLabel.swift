@@ -204,8 +204,8 @@ struct StatusMenu: View {
         }
         Divider()
         Button("Quick Label…") { QuickLabelController.shared.show() }.keyboardShortcut("l", modifiers: [.command, .option])
-        Button("Reprint Last") { app.reprintLast() }.disabled(app.lastPrinted == nil || app.busy)
-        Button("Feed") { app.feed() }.disabled(app.printerName == nil || app.busy)
+        Button("Reprint Last") { app.reprintLast() }.disabled(app.lastPrinted == nil || app.busy || app.recheckingTape)
+        Button("Feed") { app.feed() }.disabled(app.printerName == nil || app.busy || app.recheckingTape)
         Divider()
         Button("Label Designer…") { openWindow(id: "designer") }
         Button("Open Supvan Print") { NSApp.activate(ignoringOtherApps: true) }

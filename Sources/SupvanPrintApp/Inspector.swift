@@ -15,9 +15,10 @@ struct Inspector: View {
                 Stepper(value: Binding(get: { m.template.lengthMM }, set: { v in m.editor.setTemplate { $0.lengthMM = v } }), in: 5...300) {
                     Text("Length \(m.template.lengthMM) mm (\(m.template.widthDots) dots)")
                 }
-                Picker("Tape", selection: Binding(get: { m.template.tape ?? "continuous" }, set: { v in m.editor.setTemplate { $0.tape = v } })) {
-                    Text("Continuous").tag("continuous")
-                    Text("Die-cut").tag("die-cut")
+                Picker("Tape", selection: Binding(get: { m.template.tape }, set: { v in m.editor.setTemplate { $0.tape = v } })) {
+                    Text("Any tape").tag(nil as String?)
+                    Text("Continuous").tag("continuous" as String?)
+                    Text("Die-cut").tag("die-cut" as String?)
                 }
             }
             if !m.template.fields.isEmpty {

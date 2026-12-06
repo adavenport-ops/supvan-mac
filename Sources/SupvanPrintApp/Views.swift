@@ -181,6 +181,12 @@ struct QueueRow: View {
                 Text(item.url.lastPathComponent).lineLimit(1).strikethrough(item.skip)
                 Text("\(item.image.width) x \(item.image.height) px, \(m.layout(for: item).labelLengthMM) mm")
                     .font(.caption).foregroundStyle(.secondary)
+                if let required = item.requiredTape {
+                    let blocked = m.connected && !item.skip && item.state != .done && m.stock.problem(for: required) != nil
+                    Text("Requires \(TapePreflight.name(of: required)) tape")
+                        .font(.caption)
+                        .foregroundStyle(blocked ? .orange : .secondary)
+                }
             }
             .opacity(item.skip ? 0.5 : 1)
             Spacer()
@@ -200,7 +206,8 @@ struct QueueRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(item.url.lastPathComponent), \(m.layout(for: item).labelLengthMM) millimetres, \(m.copies(for: item)) copies\(item.skip ? ", skipped" : "")")
-        .accessibilityValue(stateText)
+        .accessibilityValue([stateText, item.requiredTape.map { "Requires \(TapePreflight.name(of: $0)) tape" }]
+            .compactMap { $0 }.joined(separator: ", "))
     }
 
     var stateText: String {
@@ -216,39 +223,62 @@ struct QueueRow: View {
 struct PrinterBar: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
-        HStack(spacing: 12) {
-            Circle().fill(m.connected ? .green : .secondary).frame(width: 10, height: 10)
-            if m.connected {
-                Text(m.printerName ?? "E11").bold()
-                if let model = m.model { Text(model).foregroundStyle(.secondary) }
-                if let t = m.tape { Text("\(t.kind == .dieCut ? "Die-cut" : "Continuous") \(t.widthMM) x \(t.lengthMM) mm").foregroundStyle(.secondary) }
-                if let s = m.status, let lvl = s.batteryLevel {
-                    Label("\(lvl)/4\(s.charging ? " charging" : "")", systemImage: ["battery.0", "battery.25", "battery.50", "battery.75", "battery.100"][min(4, max(0, lvl))])
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                Circle().fill(m.connected ? .green : .secondary).frame(width: 10, height: 10)
+                if m.connected {
+                    Text(m.printerName ?? "E11").bold()
+                    if let model = m.model { Text(model).foregroundStyle(.secondary) }
+                    if m.recheckingTape {
+                        Text("Rechecking tape…").foregroundStyle(.secondary)
+                    } else if m.tapeNeedsRecheck {
+                        Text("Tape recheck needed").foregroundStyle(.orange)
+                    } else if let t = m.tape {
+                        Text("Detected \(TapePreflight.name(of: t.kind)) · \(t.widthMM) × \(t.lengthMM) mm")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Selected \(TapePreflight.name(of: m.tapeKind)) (unverified)")
+                            .foregroundStyle(.secondary)
+                            .help("The printer did not identify the roll.")
+                    }
+                    if let s = m.status, let lvl = s.batteryLevel {
+                        Label("\(lvl)/4\(s.charging ? " charging" : "")", systemImage: ["battery.0", "battery.25", "battery.50", "battery.75", "battery.100"][min(4, max(0, lvl))])
+                    }
+                    Spacer()
+                    Button("Recheck tape") { Task { await m.recheckTape() } }
+                        .disabled(m.busy || m.recheckingTape)
+                        .help("Read the installed tape and printer status")
+                    Button("Feed") { m.feed() }.disabled(m.busy || m.recheckingTape)
+                    Button("Disconnect") { m.disconnect() }.disabled(m.recheckingTape)
+                } else {
+                    Toggle("Simulator", isOn: $m.simulate).toggleStyle(.checkbox)
+                    Spacer()
+                    if !m.found.isEmpty {
+                        Menu("Printers") {
+                            ForEach(m.found) { p in Button("\(p.name) (\(p.rssi) dBm)") { Task { await m.connect(p.id) } } }
+                        }.fixedSize()
+                    }
+                    Button("Scan") { Task { await m.scan() } }.disabled(m.simulate)
+                    Button(m.connecting ? "Connecting…" : "Connect") { Task { await m.connect() } }.disabled(m.connecting)
+                        .keyboardShortcut("k")
                 }
-                Spacer()
-                Button("Feed") { m.feed() }.disabled(m.busy)
-                Button("Disconnect") { m.disconnect() }
-            } else {
-                Toggle("Simulator", isOn: $m.simulate).toggleStyle(.checkbox)
-                Spacer()
-                if !m.found.isEmpty {
-                    Menu("Printers") {
-                        ForEach(m.found) { p in Button("\(p.name) (\(p.rssi) dBm)") { Task { await m.connect(p.id) } } }
-                    }.fixedSize()
-                }
-                Button("Scan") { Task { await m.scan() } }.disabled(m.simulate)
-                Button(m.connecting ? "Connecting…" : "Connect") { Task { await m.connect() } }.disabled(m.connecting)
-                    .keyboardShortcut("k")
             }
-        }
-        .padding(10)
-        .overlay(alignment: .bottomLeading) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(m.status?.errors ?? [], id: \.self) { Text($0).foregroundStyle(.red) }
                 ForEach(m.status?.displayWarnings ?? [], id: \.self) { Text($0).foregroundStyle(.orange) }
                 if let msg = m.message { Text(msg).foregroundStyle(.secondary) }
-            }.font(.caption).padding(.horizontal, 10).offset(y: 14)
+            }
+            .font(.caption)
+            if m.connected, !m.busy, !m.recheckingTape, let problem = m.queueStockProblem {
+                Label {
+                    Text(problem).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
+                .font(.callout)
+            }
         }
+        .padding(10)
     }
 }
 
@@ -272,7 +302,7 @@ struct PreviewPane: View {
                         .pickerStyle(.segmented).frame(width: 260)
                 }
                 ScrollView([.horizontal, .vertical]) {
-                    LabelPaper(page: page, printed: printed, zoom: m.zoom, dieCut: m.tapeKind == .dieCut, hover: $hover)
+                    LabelPaper(page: page, printed: printed, zoom: m.zoom, dieCut: (item.requiredTape ?? m.tapeKind) == .dieCut, hover: $hover)
                         .padding(24)
                         .accessibilityElement()
                         .accessibilityLabel("Label preview, \(layout.labelLengthMM) millimetres")
@@ -376,7 +406,7 @@ struct SettingsBar: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
         HStack(spacing: 16) {
-            Picker("Tape", selection: Binding(get: { m.tapeKind }, set: { m.tapeKind = $0 })) {
+            Picker("Selected tape", selection: Binding(get: { m.tapeKind }, set: { m.tapeKind = $0 })) {
                 Text("15 mm continuous").tag(TapeKind.continuous)
                 Text("Die-cut").tag(TapeKind.dieCut)
             }.fixedSize()
@@ -396,7 +426,7 @@ struct SettingsBar: View {
                 Button("Print \(m.estimate.labels)") { m.printAll() }
                     .keyboardShortcut("p")
                     .buttonStyle(.borderedProminent)
-                    .disabled(!m.connected || m.pending.isEmpty)
+                    .disabled(!m.connected || m.recheckingTape || m.pending.isEmpty || m.queueStockProblem != nil)
             }
         }
         .padding(10)

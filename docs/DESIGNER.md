@@ -29,6 +29,14 @@ Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes
 
 Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any of the 15 starters. Choose **Add to queue → This label** to send the current label to the main window. Printing starts from the queue.
 
+### Tape preflight
+
+Set **Tape** in the inspector to Continuous or Die-cut when the layout needs that stock, or Any tape when either works. Single labels and spreadsheet batches keep the requirement in the queue, including after restart or reprint.
+
+The printer bar identifies detected tape. If the printer cannot identify the roll, the bar shows **Selected** and **unverified**, and the app uses **Selected tape** in the print settings for the template check. Set it to match the roll you loaded.
+
+If an included queue row needs different tape, the app blocks the run before sending any label. Skip the incompatible rows or swap the roll and click **Recheck tape** in the printer bar. Recheck reads the tape and status. It does not print or feed.
+
 ### Spreadsheet batches
 
 1. Choose **Add to queue → One per row of a CSV or Excel file…** and open a CSV, TSV or XLSX file. The header names match the template's fields. Row values take precedence over typed Fields values.

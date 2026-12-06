@@ -16,6 +16,7 @@ struct QueueItem: Identifiable {
     var designed = false
     /// Label length the item was designed for; nil uses the app's length setting.
     var lengthMM: Int?
+    var requiredTape: TapeKind?
     /// Opt-in edits (ADR 0003) and the thresholded bitmap they apply to.
     var edits = ImageEdits()
     var original: Bitmap?
@@ -54,7 +55,9 @@ final class AppModel: ObservableObject {
     @Published var connecting = false
     @Published var printerName: String?
     @Published var status: PrinterStatus?
-    @Published var tape: TapeInfo?
+    @Published private(set) var tape: TapeInfo?
+    @Published private(set) var tapeNeedsRecheck = false
+    @Published private(set) var recheckingTape = false
     @Published var model: String?
     @Published var busy = false
     @Published var progress: (done: Int, total: Int) = (0, 0)
@@ -69,7 +72,27 @@ final class AppModel: ObservableObject {
 
     var tapeKind: TapeKind {
         get { TapeKind(rawValue: tapeRaw) ?? .continuous }
-        set { tapeRaw = newValue.rawValue }
+        set {
+            guard tapeRaw != newValue.rawValue else { return }
+            objectWillChange.send()
+            tapeRaw = newValue.rawValue
+        }
+    }
+
+    var stock: TapePreflight {
+        TapePreflight(selected: tapeKind, detected: tape?.kind, needsRecheck: tapeNeedsRecheck)
+    }
+
+    var queueStockProblem: String? { stockProblem(for: pending) }
+
+    private func stockProblem(for items: [QueueItem]) -> String? {
+        let stock = self.stock
+        for item in items {
+            if let problem = stock.problem(for: item.requiredTape) {
+                return "\(item.url.lastPathComponent) — \(problem)"
+            }
+        }
+        return nil
     }
 
     var profile: ProtocolProfile {
@@ -186,10 +209,10 @@ final class AppModel: ObservableObject {
     }
 
     /// Labels rendered by the designer go straight into the print queue.
-    func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String])]) {
+    func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String])], requiredTape: TapeKind? = nil) {
         queue.append(contentsOf: bitmaps.map { b in
             QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings,
-                      designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width))
+                      designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width), requiredTape: requiredTape)
         })
         selection = queue.last?.id
     }
@@ -249,9 +272,8 @@ final class AppModel: ObservableObject {
             _ = try await d.handshake()
             let info = try await d.info()
             model = info.deviceName
-            tape = info.tape
-            status = info.status
-            if let t = info.tape { tapeKind = t.kind }
+            updateStock(tape: info.tape, status: info.status)
+            if let tape { tapeKind = tape.kind }
             connected = true
             message = nil
             startPolling()
@@ -270,7 +292,48 @@ final class AppModel: ObservableObject {
         connected = false
         driver = nil
         status = nil
+        tape = nil
+        tapeNeedsRecheck = false
         pollTask?.cancel()
+    }
+
+    private func updateStatus(_ status: PrinterStatus?) {
+        self.status = status
+        if let status, status.coverOpen || status.noTape || status.tapeReadError {
+            tape = nil
+            tapeNeedsRecheck = true
+        }
+    }
+
+    private func updateStock(tape: TapeInfo?, status: PrinterStatus?) {
+        self.tape = tape
+        tapeNeedsRecheck = false
+        updateStatus(status)
+    }
+
+    func recheckTape() async {
+        guard connected, let d = driver, !busy, !recheckingTape else { return }
+        recheckingTape = true
+        let previousPoll = pollTask
+        previousPoll?.cancel()
+        defer {
+            recheckingTape = false
+            if driver === d { startPolling() }
+        }
+        // The request/reply channel serves one command at a time.
+        await previousPoll?.value
+        guard driver === d else { return }
+        do {
+            let info = try await TapePreflight.read(using: d)
+            guard driver === d else { return }
+            updateStock(tape: info.tape, status: info.status)
+            message = nil
+        } catch {
+            guard driver === d else { return }
+            tape = nil
+            tapeNeedsRecheck = true
+            message = "Could not recheck tape. Check the roll and connection, then try again."
+        }
     }
 
     private func startPolling() {
@@ -278,8 +341,8 @@ final class AppModel: ObservableObject {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
-                guard let self, !self.busy, let d = self.driver else { continue }
-                if let s = try? await d.status() { self.status = s }
+                guard !Task.isCancelled, let self, !self.busy, let d = self.driver else { continue }
+                if let s = try? await d.status(), !Task.isCancelled, self.driver === d { self.updateStatus(s) }
             }
         }
     }
@@ -326,22 +389,23 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(recentQuick, forKey: "recentQuick") }
     }
     /// What "Reprint last" prints.
-    @Published var lastPrinted: (bitmap: Bitmap, lengthMM: Int)?
+    @Published var lastPrinted: (bitmap: Bitmap, lengthMM: Int, requiredTape: TapeKind?)?
 
     /// Print one label now, outside the queue: connects first if needed. Returns an error message or nil.
-    func printNow(_ bitmap: Bitmap, lengthMM: Int) async -> String? {
-        if busy { return "The printer is busy." }
+    func printNow(_ bitmap: Bitmap, lengthMM: Int, requiredTape: TapeKind? = nil) async -> String? {
+        if busy || recheckingTape { return "The printer is busy." }
         if driver == nil { await connect() }
         guard let d = driver else { return message ?? "Not connected." }
+        if let problem = stock.problem(for: requiredTape) { return problem }
         busy = true
         defer { busy = false }
         let layout = LabelLayout(labelLengthMM: lengthMM, profile: profile)
-        let job = PrintJob(pages: [layout.page(for: bitmap)], copies: 1, density: density, tape: tapeKind, labelLengthMM: lengthMM)
+        let job = PrintJob(pages: [layout.page(for: bitmap)], copies: 1, density: density, tape: requiredTape ?? tapeKind, labelLengthMM: lengthMM)
         do {
             if let e = try await d.handshake().errors.first { return e }
             try await d.print(job)
-            lastPrinted = (bitmap, lengthMM)
-            if let s = try? await d.status() { status = s }
+            lastPrinted = (bitmap, lengthMM, requiredTape)
+            if let s = try? await d.status(), driver === d { updateStatus(s) }
             return nil
         } catch { return "\(error)" }
     }
@@ -361,7 +425,7 @@ final class AppModel: ObservableObject {
 
     func reprintLast() {
         guard let l = lastPrinted else { return }
-        Task { if let e = await printNow(l.bitmap, lengthMM: l.lengthMM) { message = e } }
+        Task { if let e = await printNow(l.bitmap, lengthMM: l.lengthMM, requiredTape: l.requiredTape) { message = e } }
     }
 
     // MARK: Printing
@@ -370,7 +434,7 @@ final class AppModel: ObservableObject {
 
     func saved(_ i: QueueItem) -> SavedLabel {
         SavedLabel(path: i.url.path, name: i.url.lastPathComponent, dots: i.designed ? i.image : nil, lengthMM: i.lengthMM,
-                   edits: i.edits, copies: i.copies, skip: i.skip, done: i.state == .done)
+                   requiredTape: i.requiredTape, edits: i.edits, copies: i.copies, skip: i.skip, done: i.state == .done)
     }
 
     private func saveQueue() {
@@ -385,10 +449,10 @@ final class AppModel: ObservableObject {
             let url = URL(fileURLWithPath: l.path)
             if let b = l.dots?.bitmap {
                 queue.append(QueueItem(url: url, image: b, warnings: [], state: asDone && l.done ? .done : .ready, designed: true,
-                                       lengthMM: l.lengthMM, copies: l.copies, skip: l.skip))
+                                       lengthMM: l.lengthMM, requiredTape: l.requiredTape, copies: l.copies, skip: l.skip))
             } else if let loaded = try? ImageLoader.load(url, threshold: UInt8(clamping: threshold)) {
                 var item = QueueItem(url: url, image: loaded.bitmap, warnings: loaded.warnings, state: asDone && l.done ? .done : .ready,
-                                     lengthMM: l.lengthMM, copies: l.copies, skip: l.skip)
+                                     lengthMM: l.lengthMM, requiredTape: l.requiredTape, copies: l.copies, skip: l.skip)
                 if !l.edits.isIdentity {
                     item.original = loaded.bitmap
                     item.edits = l.edits
@@ -427,9 +491,9 @@ final class AppModel: ObservableObject {
     }
 
     func printAll() {
-        guard let d = driver, !busy else { return }
+        guard let d = driver, !busy, !recheckingTape else { return }
         let items = pending
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty, stockProblem(for: items) == nil else { return }
         busy = true
         pauseRequested = false
         progress = (0, items.reduce(0) { $0 + copies(for: $1) })
@@ -444,7 +508,7 @@ final class AppModel: ObservableObject {
                 let layout = self.layout(for: cur)
                 let n = self.copies(for: cur)
                 let job = PrintJob(pages: [layout.page(for: cur.image)], copies: n, density: density,
-                                   tape: tape, labelLengthMM: layout.labelLengthMM)
+                                   tape: cur.requiredTape ?? tape, labelLengthMM: layout.labelLengthMM)
                 let start = Date()
                 do {
                     try await d.print(job)
@@ -454,7 +518,7 @@ final class AppModel: ObservableObject {
                     done += n
                     self.progress = (done, self.progress.total)
                     self.set(item.id, .done)
-                    self.lastPrinted = (cur.image, layout.labelLengthMM)
+                    self.lastPrinted = (cur.image, layout.labelLengthMM, cur.requiredTape)
                 } catch {
                     self.set(item.id, .failed("\(error)"))
                     self.message = "\(cur.url.lastPathComponent): \(error)"
@@ -468,7 +532,7 @@ final class AppModel: ObservableObject {
             }
             if self.pauseRequested { self.message = "Paused. Print continues with what is left." }
             self.pauseRequested = false
-            if let s = try? await d.status() { self.status = s }
+            if let s = try? await d.status(), self.driver === d { self.updateStatus(s) }
             self.busy = false
         }
     }
@@ -488,6 +552,7 @@ final class AppModel: ObservableObject {
     }
 
     func feed() {
+        guard !recheckingTape else { return }
         Task { do { try await driver?.feed() } catch { message = "\(error)" } }
     }
 

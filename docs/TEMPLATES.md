@@ -138,7 +138,7 @@ Scan to save a contact: phones read the QR as a MECARD (iOS Camera and Android b
 
 ## Optional metadata
 
-`summary` (one line), `tape` (`continuous` or `die-cut`, a hint) and `sample` (an object of example values) are optional. Templates without them still load.
+`summary` (one line), `tape` (`continuous` or `die-cut`, a hint) and `sample` (an object of example values) are optional. The app checks queued templates against the detected or selected tape. Templates without these optional fields still load.
 
 ## Fonts
 
