@@ -63,7 +63,7 @@ enum Snapshots {
                 let csv = file.appendingPathComponent("Kitchen inventory.csv")
                 if (try? "Item,Made,Use by\nChilli,2026-12-06,2027-03-06\nSoup,2026-12-07,2027-02-07\n".write(to: csv, atomically: true, encoding: .utf8)) != nil {
                     await shot("spreadsheet", CGSize(width: 740, height: 470)) {
-                        BatchImportView(url: csv, templateID: "snapshot-food-date", template: template, values: [:], profile: .eSeries) { _ in }
+                        BatchImportView(url: csv, templateID: "snapshot-food-date", template: template, values: [:], profile: .eSeries, dateContext: .init()) { _ in }
                     }
                 }
             }

@@ -46,6 +46,10 @@ The print queue offers continuous output, a timed cut between completed copies, 
 
 Templates embed editable monochrome artwork. The file picker imports at the current print threshold, and the renderer preserves one pixel per dot and warns about clipped ink. Coverage is in `ImageLayerTests` and `QueueStoreTests`.
 
+### Designer date fields
+
+**Add Layer → Date** inserts a formatted local date or date and time with an optional calendar-day offset. The single-label queue stages the displayed dots, and a spreadsheet review uses the same date and time for every row. Queue and History reprints retain the approved date after restart. `LabelDateFieldTests` covers local midnight, daylight saving and spreadsheet literals. `DesignerDateTests` checks queue reload and a History reprint in the simulator. [Designer guide](docs/DESIGNER.md#date-fields)
+
 ### Designer rotation
 
 The inspector turns editable elements in 90° steps, individually or as a group. The renderer handles whole-dot rotation before clipping and compositing, and templates retain the rotation on save and reopen. Exact-dot, bounds and editor coverage is in `RotationTests`. Cross-label clipboard coverage in `LayerClipboardTests` checks that a turned group retains the same dots through save, reopen and queueing. Apple Vision decoded the URL from a rotated QR proof, and fresh PNGs of all 15 unmodified starters matched their previous renders byte for byte.

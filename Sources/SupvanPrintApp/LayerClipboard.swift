@@ -55,7 +55,7 @@ private struct CopiedLayers: Codable {
         for element in elements {
             switch element {
             case .text(let t):
-                try chargeText(t.text)
+                try chargeText(t.dateField?.format.rawValue ?? t.text)
                 // This also covers the full temporary surface in the original renderer.
                 remainingWork -= t.w * t.h
             case .line(let l):

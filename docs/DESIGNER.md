@@ -26,7 +26,7 @@ If you have changed the layout or a template field, opening another file, choosi
 
 | Action | How |
 |---|---|
-| Add | Choose **Add Layer** in the toolbar for text, images, icons, QR codes, barcodes, boxes and lines. |
+| Add | Choose **Add Layer** in the toolbar for text, dates, images, icons, QR codes, barcodes, boxes and lines. |
 | Select | Click the topmost layer on the canvas or a row in Layers. Command-click or Shift-click toggles individual layers. Click empty canvas or press Escape to clear. |
 | Select all | **Edit → Select All** (Command-A) selects all layers. In a text field it selects the text. |
 | Move | Drag a selected layer to move the whole selection. Snap applies to the group's top-left corner in 1-dot or 1 mm (8-dot) increments. A whole drag is one undo step. |
@@ -59,6 +59,14 @@ Layers appear above the destination artwork at their original dot coordinates an
 ## Fields
 
 Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes a field. The inspector's Fields section takes values for the preview. Empty fields show a saved value, a sample or `[name]`. Saving stores the entered values with the template so custom text and QR values reappear when the file is reopened.
+
+### Date fields
+
+Choose **Add Layer → Date** to insert the current date. The date layer's inspector offers ISO, day-first and month-first dates, plus ISO date and 24-hour time. Set the offset to **7 days**, for example, to print a use-by date one calendar week later. Dates use the Mac's local time zone.
+
+The canvas updates the date when you open or edit a design. If you leave it open overnight, select the date layer and click **Refresh Date** to update the proof. **Add to Queue → This label** stages the exact date shown on the canvas. A spreadsheet batch captures one date and time for all its rows, and values from spreadsheet cells appear as imported. Use a normal text layer for a fixed calendar date.
+
+Queued and printed labels retain the dated bitmap. Reprint from Queue, History or the menu bar to use the original date, including after you quit and reopen the app.
 
 ## Files and printing
 

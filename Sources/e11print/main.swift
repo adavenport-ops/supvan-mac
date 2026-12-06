@@ -183,8 +183,9 @@ func labels(_ o: Options) throws -> [Label] {
             guard !records.isEmpty else { fail("\(d) has a header but no rows") }
         }
         let layout = LabelLayout(labelLengthMM: t.lengthMM, profile: o.profile)
+        let dateContext = LabelDateContext()
         return try records.enumerated().map { n, rec in
-            let r = try Renderer.render(t, record: rec)
+            let r = try Renderer.render(t, record: rec, dateContext: dateContext)
             let name = records.count == 1 ? t.name : "\(t.name) row \(n + 1)"
             return Label(name: name, page: layout.page(for: r.bitmap), lengthMM: t.lengthMM, warnings: r.warnings + layout.warnings(for: r.bitmap))
         }

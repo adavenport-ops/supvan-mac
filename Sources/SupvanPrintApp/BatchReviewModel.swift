@@ -7,6 +7,7 @@ struct BatchReviewModel {
     let table: SpreadsheetTable
     let values: [String: String]
     let templateID: String
+    private let dateContext: LabelDateContext
     private(set) var mapping: SpreadsheetMapping
     private(set) var batch: LabelBatch
     var firstRow = "1"
@@ -14,7 +15,8 @@ struct BatchReviewModel {
     var excluded: Set<Int> = []
 
     init(template: Template, table: SpreadsheetTable, values: [String: String], templateID: String,
-         preferences: UserDefaults = .standard) {
+         dateContext: LabelDateContext = .init(), preferences: UserDefaults = .standard) {
+        self.dateContext = dateContext
         self.template = template
         self.table = table
         self.values = values
@@ -28,13 +30,13 @@ struct BatchReviewModel {
             initial.bindings.removeValue(forKey: field)
         }
         mapping = initial
-        batch = LabelBatch(template: template, table: table, values: values, mapping: initial)
+        batch = LabelBatch(template: template, table: table, values: values, mapping: initial, dateContext: dateContext)
         lastRow = String(table.rowCount)
     }
 
     mutating func bind(_ field: String, to binding: SpreadsheetMapping.Binding?) {
         mapping.bindings[field] = binding
-        batch = LabelBatch(template: template, table: table, values: values, mapping: mapping)
+        batch = LabelBatch(template: template, table: table, values: values, mapping: mapping, dateContext: dateContext)
     }
 
     var range: ClosedRange<Int>? { batch.rows(first: firstRow, last: lastRow) }

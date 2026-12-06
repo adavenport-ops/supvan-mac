@@ -145,6 +145,12 @@ Scan to save a contact: phones read the QR as a MECARD (iOS Camera and Android b
 
 All element types accept an optional integer `rotation` in clockwise degrees: `0` (the default), `90`, `180` or `270`. Rotation keeps the top-left of the element's bounds fixed and swaps their width and height on quarter turns. Other fields, including image data, line endpoints and the text box size, describe the element before rotation. Barcode bounds use the resolved data and include the quiet zones.
 
+### Date fields
+
+A text element can use the local date by adding `"dateField": { "format": "yyyy-MM-dd", "daysOffset": 0 }` and setting `"text": ""`. The supported formats are `yyyy-MM-dd`, `dd/MM/yyyy`, `MM/dd/yyyy` and `yyyy-MM-dd HH:mm z`. The renderer adds `daysOffset` as local calendar days, in the range −3,660 through +3,660. Use ordinary text or a `{{field}}` for fixed dates and spreadsheet values.
+
+Each designer proof or batch resolves its date layers from one instant and time zone. The queue and History store the resulting dots for reprint. The template keeps the format and offset for future jobs.
+
 ## Optional metadata
 
 `summary` (one line), `tape` (`continuous` or `die-cut`, a hint) and `sample` (an object of example values) are optional. The app checks queued templates against the detected or selected tape. Templates without these optional fields still load.
