@@ -1,0 +1,103 @@
+// Template -> 1-bit Bitmap. Deterministic and platform-independent: the same
+// template renders to the same dots on macOS and Linux.
+
+import SupvanCore
+
+public struct RenderResult: Sendable {
+    public let bitmap: Bitmap
+    /// Things the user should know: text cut off, barcode too wide, and so on.
+    public let warnings: [String]
+}
+
+public enum Renderer {
+    public static func render(_ t: Template, record: [String: String] = [:]) throws -> RenderResult {
+        let t = try t.filled(with: record)
+        var c = Canvas(width: t.widthDots, height: t.heightDots)
+        var warnings: [String] = []
+        for (n, e) in t.elements.enumerated() {
+            switch e {
+            case .box(let b):
+                if b.fill == true { c.fill(x: b.x, y: b.y, w: b.w, h: b.h) }
+                else { c.box(x: b.x, y: b.y, w: b.w, h: b.h, thickness: max(1, b.thickness ?? 2)) }
+            case .line(let l):
+                c.line(x0: l.x1, y0: l.y1, x1: l.x2, y1: l.y2, thickness: max(1, l.thickness ?? 2))
+            case .text(let tx):
+                warnings += drawText(tx, on: &c, index: n)
+            case .barcode(let b):
+                warnings += try drawBarcode(b, on: &c, index: n)
+            }
+        }
+        return RenderResult(bitmap: c.bitmap, warnings: warnings)
+    }
+
+    /// Lines after splitting on newlines and word-wrapping to `width`.
+    static func wrap(_ s: String, face: FontFace, width: Int) -> [String] {
+        var out: [String] = []
+        for para in s.split(separator: "\n", omittingEmptySubsequences: false) {
+            var line = ""
+            for word in para.split(separator: " ", omittingEmptySubsequences: false) {
+                let candidate = line.isEmpty ? String(word) : line + " " + word
+                if face.width(of: candidate) <= width || line.isEmpty { line = candidate }
+                else { out.append(line); line = String(word) }
+            }
+            out.append(line)
+        }
+        return out
+    }
+
+    static func drawText(_ t: Template.Element.Text, on c: inout Canvas, index: Int) -> [String] {
+        let font = BitmapFont.named(t.weight ?? .bold)
+        var face = font.face(atMost: t.size)
+        var lines = wrap(t.text, face: face, width: t.w)
+        func fits(_ f: FontFace, _ ls: [String]) -> Bool {
+            ls.count * f.lineHeight <= t.h && ls.allSatisfy { f.width(of: $0) <= t.w }
+        }
+        if t.fit == true {
+            for f in font.faces.reversed() where f.pixelSize <= t.size {
+                let ls = wrap(t.text, face: f, width: t.w)
+                face = f; lines = ls
+                if fits(f, ls) { break }
+            }
+        }
+        var warnings: [String] = []
+        if !fits(face, lines) {
+            warnings.append("Text \(index + 1) (\"\(t.text.prefix(24))\") does not fit its \(t.w) x \(t.h) dot box at \(face.pixelSize) px; it is clipped")
+        }
+        let block = lines.count * face.lineHeight
+        var top: Int
+        switch t.valign ?? .middle {
+        case .top: top = t.y
+        case .middle: top = t.y + (t.h - block) / 2
+        case .bottom: top = t.y + t.h - block
+        }
+        var box = Canvas(width: t.w, height: t.h)
+        for l in lines {
+            let w = face.width(of: l)
+            let x: Int
+            switch t.align ?? .left {
+            case .left: x = 0
+            case .center: x = (t.w - w) / 2
+            case .right: x = t.w - w
+            }
+            box.text(l, face: face, x: x, baseline: top - t.y + face.ascent)
+            top += face.lineHeight
+        }
+        if t.invert == true { c.fill(x: t.x, y: t.y, w: t.w, h: t.h) }
+        for yy in 0..<t.h { for xx in 0..<t.w where box[xx, yy] { c.set(t.x + xx, t.y + yy, t.invert != true) } }
+        return warnings
+    }
+
+    static func drawBarcode(_ b: Template.Element.Barcode, on c: inout Canvas, index: Int) throws -> [String] {
+        let sym = (b.symbology ?? "code128").lowercased()
+        guard sym == "code128" else { throw LabelError.barcode("Barcode \(index + 1): symbology \(sym) is not supported yet (code128)") }
+        let cols = try Code128.columns(b.data, moduleDots: b.moduleDots ?? 2)
+        let x0 = b.w.map { b.x + ($0 - cols.count) / 2 } ?? b.x
+        for (i, bar) in cols.enumerated() where bar { c.fill(x: x0 + i, y: b.y, w: 1, h: b.h) }
+        var warnings: [String] = []
+        if x0 < 0 || x0 + cols.count > c.width || (b.w.map { cols.count > $0 } ?? false) {
+            warnings.append("Barcode \(index + 1) is \(cols.count) dots wide with quiet zones and does not fit; it will not scan")
+        }
+        if (b.moduleDots ?? 2) < 2 { warnings.append("Barcode \(index + 1): 1-dot modules may not scan reliably on thermal paper") }
+        return warnings
+    }
+}

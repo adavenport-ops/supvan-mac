@@ -1,0 +1,195 @@
+// Label templates: a versioned JSON layout of elements in printer dots, with
+// {{field}} placeholders filled from a record (a CSV row, an MCP argument).
+// Rendering produces a 1-bit Bitmap and sits entirely above the encoder: if a
+// printer's wire bytes change, templates do not.
+//
+// Coordinates: x along the tape (0 = leading end), y across it (0 = top row of
+// the 96-dot head). All values are whole dots; 8 dots = 1 mm on the E11.
+
+import Foundation
+import SupvanCore
+
+public enum LabelError: Error, Equatable, CustomStringConvertible {
+    case font(String)
+    case barcode(String)
+    case template(String)
+    case missingFields([String])
+    case csv(String)
+
+    public var description: String {
+        switch self {
+        case .font(let m), .barcode(let m), .template(let m), .csv(let m): return m
+        case .missingFields(let f): return "Missing field\(f.count == 1 ? "" : "s"): \(f.joined(separator: ", "))"
+        }
+    }
+}
+
+public struct Template: Codable, Equatable, Sendable {
+    public static let currentVersion = 1
+
+    public var version: Int
+    public var name: String
+    /// Label length along the tape, in mm (width = lengthMM * 8 dots).
+    public var lengthMM: Int
+    /// Rows across the tape. 96 for 12 and 15 mm tape on the E11.
+    public var heightDots: Int
+    public var elements: [Element]
+
+    public init(name: String, lengthMM: Int, heightDots: Int = 96, elements: [Element]) {
+        version = Self.currentVersion; self.name = name; self.lengthMM = lengthMM; self.heightDots = heightDots; self.elements = elements
+    }
+
+    public var widthDots: Int { lengthMM * SupvanCore.dotsPerMM }
+
+    public enum HAlign: String, Codable, Sendable { case left, center, right }
+    public enum VAlign: String, Codable, Sendable { case top, middle, bottom }
+
+    public enum Element: Codable, Equatable, Sendable {
+        /// Text in a box. `size` is the font pixel size (largest available face
+        /// at or below it); `fit: true` shrinks until every line fits the box.
+        case text(Text)
+        case box(Box)
+        case line(Line)
+        case barcode(Barcode)
+
+        public struct Text: Codable, Equatable, Sendable {
+            public var x: Int, y: Int, w: Int, h: Int
+            public var text: String
+            public var size: Int
+            public var weight: FontWeight?
+            public var align: HAlign?
+            public var valign: VAlign?
+            public var fit: Bool?
+            /// Paper-coloured text on an inked box.
+            public var invert: Bool?
+            public init(x: Int, y: Int, w: Int, h: Int, text: String, size: Int, weight: FontWeight? = nil,
+                        align: HAlign? = nil, valign: VAlign? = nil, fit: Bool? = nil, invert: Bool? = nil) {
+                self.x = x; self.y = y; self.w = w; self.h = h; self.text = text; self.size = size
+                self.weight = weight; self.align = align; self.valign = valign; self.fit = fit; self.invert = invert
+            }
+        }
+        public struct Box: Codable, Equatable, Sendable {
+            public var x: Int, y: Int, w: Int, h: Int
+            public var thickness: Int?
+            public var fill: Bool?
+            public init(x: Int, y: Int, w: Int, h: Int, thickness: Int? = nil, fill: Bool? = nil) {
+                self.x = x; self.y = y; self.w = w; self.h = h; self.thickness = thickness; self.fill = fill
+            }
+        }
+        public struct Line: Codable, Equatable, Sendable {
+            public var x1: Int, y1: Int, x2: Int, y2: Int
+            public var thickness: Int?
+            public init(x1: Int, y1: Int, x2: Int, y2: Int, thickness: Int? = nil) {
+                self.x1 = x1; self.y1 = y1; self.x2 = x2; self.y2 = y2; self.thickness = thickness
+            }
+        }
+        public struct Barcode: Codable, Equatable, Sendable {
+            public var x: Int, y: Int, h: Int
+            public var data: String
+            /// "code128" (default). QR follows in a later release.
+            public var symbology: String?
+            /// Dots per narrow module (default 2, minimum 1).
+            public var moduleDots: Int?
+            /// Centre the symbol in this width instead of starting at x.
+            public var w: Int?
+            public init(x: Int, y: Int, h: Int, data: String, symbology: String? = nil, moduleDots: Int? = nil, w: Int? = nil) {
+                self.x = x; self.y = y; self.h = h; self.data = data; self.symbology = symbology; self.moduleDots = moduleDots; self.w = w
+            }
+        }
+
+        enum Kind: String, Codable { case text, box, line, barcode }
+        enum K: String, CodingKey { case type }
+
+        public init(from decoder: Decoder) throws {
+            let kind = try decoder.container(keyedBy: K.self).decode(Kind.self, forKey: .type)
+            switch kind {
+            case .text: self = .text(try Text(from: decoder))
+            case .box: self = .box(try Box(from: decoder))
+            case .line: self = .line(try Line(from: decoder))
+            case .barcode: self = .barcode(try Barcode(from: decoder))
+            }
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: K.self)
+            switch self {
+            case .text(let v): try c.encode(Kind.text, forKey: .type); try v.encode(to: encoder)
+            case .box(let v): try c.encode(Kind.box, forKey: .type); try v.encode(to: encoder)
+            case .line(let v): try c.encode(Kind.line, forKey: .type); try v.encode(to: encoder)
+            case .barcode(let v): try c.encode(Kind.barcode, forKey: .type); try v.encode(to: encoder)
+            }
+        }
+    }
+
+    // MARK: Loading
+
+    public static func decode(_ data: Data) throws -> Template {
+        let t: Template
+        do { t = try JSONDecoder().decode(Template.self, from: data) }
+        catch { throw LabelError.template("Not a valid template: \(error)") }
+        guard t.version == currentVersion else { throw LabelError.template("Template version \(t.version) is not supported (expected \(currentVersion))") }
+        guard (5...300).contains(t.lengthMM) else { throw LabelError.template("lengthMM must be 5 to 300") }
+        guard (8...SupvanCore.headDots).contains(t.heightDots) else { throw LabelError.template("heightDots must be 8 to \(SupvanCore.headDots)") }
+        return t
+    }
+
+    public func encoded() throws -> Data {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try e.encode(self)
+    }
+
+    // MARK: Fields
+
+    /// Every {{field}} name used, in first-use order.
+    public var fields: [String] {
+        var seen: [String] = []
+        for e in elements {
+            let s: String
+            switch e {
+            case .text(let t): s = t.text
+            case .barcode(let b): s = b.data
+            default: continue
+            }
+            for f in Self.placeholders(in: s) where !seen.contains(f) { seen.append(f) }
+        }
+        return seen
+    }
+
+    static func placeholders(in s: String) -> [String] {
+        var out: [String] = []
+        var rest = Substring(s)
+        while let open = rest.range(of: "{{"), let close = rest[open.upperBound...].range(of: "}}") {
+            out.append(rest[open.upperBound..<close.lowerBound].trimmingCharacters(in: .whitespaces))
+            rest = rest[close.upperBound...]
+        }
+        return out
+    }
+
+    static func fill(_ s: String, _ record: [String: String]) -> String {
+        var out = ""
+        var rest = Substring(s)
+        while let open = rest.range(of: "{{"), let close = rest[open.upperBound...].range(of: "}}") {
+            out += rest[..<open.lowerBound]
+            let key = rest[open.upperBound..<close.lowerBound].trimmingCharacters(in: .whitespaces)
+            out += record[key] ?? ""
+            rest = rest[close.upperBound...]
+        }
+        return out + rest
+    }
+
+    /// The template with every placeholder replaced. Throws if any field is missing from `record`.
+    public func filled(with record: [String: String]) throws -> Template {
+        let missing = fields.filter { record[$0] == nil }
+        guard missing.isEmpty else { throw LabelError.missingFields(missing) }
+        var t = self
+        t.elements = elements.map {
+            switch $0 {
+            case .text(var v): v.text = Self.fill(v.text, record); return .text(v)
+            case .barcode(var v): v.data = Self.fill(v.data, record); return .barcode(v)
+            default: return $0
+            }
+        }
+        return t
+    }
+}
