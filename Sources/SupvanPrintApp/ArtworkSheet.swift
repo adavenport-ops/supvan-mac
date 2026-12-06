@@ -10,10 +10,36 @@ struct ArtworkRequest: Identifiable {
     var replacing: UUID?
 }
 
-private struct ProofSettings: Equatable {
+private struct ProofSettings: Equatable, Sendable {
     var mode = ArtworkMode.illustration
     var heightMM = 11
     var threshold = 144
+}
+
+/// Serialise decoding across slider updates so a cancelled proof never overlaps a new decode.
+private actor ArtworkProofRenderer {
+    static let shared = ArtworkProofRenderer()
+
+    func render(_ urls: [URL], settings: ProofSettings) throws -> [(file: ArtworkFile, dots: Bitmap)] {
+        try Task.checkCancellation()
+        var proofs: [(file: ArtworkFile, dots: Bitmap)] = []
+        var totalBytes = 0
+        for file in try ArtworkFile.collect(urls) {
+            try Task.checkCancellation()
+            let dots = try autoreleasepool {
+                try file.prepare(heightDots: settings.heightMM * dotsPerMM, mode: settings.mode,
+                                 threshold: settings.mode == .photo ? 144 : UInt8(settings.threshold))
+            }
+            totalBytes += dots.data.count
+            guard totalBytes <= 64 * 1024 * 1024 else {
+                throw CocoaError(.fileReadTooLarge, userInfo: [
+                    NSLocalizedDescriptionKey: "These proofs exceed 64 MiB. Select a smaller group or export the folder with e11print prepare."
+                ])
+            }
+            proofs.append((file, dots))
+        }
+        return proofs
+    }
 }
 
 struct ArtworkSheet: View {
@@ -105,17 +131,10 @@ struct ArtworkSheet: View {
     private func render(_ requested: ProofSettings) async {
         error = nil
         renderedSettings = nil
-        let urls = request.urls
-        let worker = Task.detached(priority: .userInitiated) {
-            try ArtworkFile.collect(urls).map { file in
-                try Task.checkCancellation()
-                let dots = try file.prepare(heightDots: requested.heightMM * dotsPerMM, mode: requested.mode,
-                                            threshold: requested.mode == .photo ? 144 : UInt8(requested.threshold))
-                return (file: file, dots: dots)
-            }
-        }
+        proofs = []
         do {
-            let result = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+            try await Task.sleep(nanoseconds: 150_000_000)
+            let result = try await ArtworkProofRenderer.shared.render(request.urls, settings: requested)
             try Task.checkCancellation()
             proofs = result
             index = min(index, result.count - 1)

@@ -68,7 +68,7 @@ public enum ArtworkPreparer {
         let dots: [UInt8]
         switch mode {
         case .illustration: dots = luminance.map { $0 < Double(threshold) ? 1 : 0 }
-        case .photo: dots = diffuse(luminance, width: widthDots, height: heightDots, threshold: Double(threshold))
+        case .photo: dots = diffuse(luminance, width: widthDots, height: heightDots, threshold: Double(max(1, threshold)))
         }
         return Bitmap(width: widthDots, height: heightDots, data: dots)
     }

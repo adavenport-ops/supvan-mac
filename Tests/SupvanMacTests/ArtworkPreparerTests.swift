@@ -83,6 +83,15 @@ final class ArtworkPreparerTests: XCTestCase {
         }
     }
 
+    func testPhotoKeepsSolidTonesAtThresholdEndpoints() throws {
+        let black = try image("black", width: 16, height: 8) { _, _ in (0, 255) }
+        let white = try image("white", width: 16, height: 8) { _, _ in (255, 255) }
+        for threshold: UInt8 in [0, 255] {
+            XCTAssertTrue(try ArtworkPreparer.prepare(black, heightDots: 8, mode: .photo, threshold: threshold).data.allSatisfy { $0 == 1 })
+            XCTAssertTrue(try ArtworkPreparer.prepare(white, heightDots: 8, mode: .photo, threshold: threshold).data.allSatisfy { $0 == 0 })
+        }
+    }
+
     func testRejectsInvalidHeightWideOutputAndUnreadableSource() throws {
         let wide = try image("wide", width: 30, height: 1) { _, _ in (0, 255) }
         for height in [0, 97] {

@@ -109,6 +109,10 @@ final class AppModel: ObservableObject {
         LabelLayout(labelLengthMM: item.lengthMM ?? length(for: item.image), profile: profile)
     }
 
+    func cropsImportedImage(_ item: QueueItem) -> Bool {
+        !item.designed && (item.image.height > profile.inkRows || item.image.width > layout(for: item).canvasWidth)
+    }
+
     // MARK: Files
 
     func add(urls: [URL]) {

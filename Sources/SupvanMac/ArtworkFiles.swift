@@ -12,6 +12,7 @@ public struct ArtworkFile: Hashable, Sendable {
         let fm = FileManager.default
         var files: [Self] = []
         for input in inputs {
+            try Task.checkCancellation()
             let root = input.standardizedFileURL
             let values = try root.resourceValues(forKeys: [.isDirectoryKey])
             if values.isDirectory == true {
@@ -23,6 +24,7 @@ public struct ArtworkFile: Hashable, Sendable {
                 }
                 var children: [Self] = []
                 for case let child as URL in walker where extensions.contains(child.pathExtension.lowercased()) {
+                    try Task.checkCancellation()
                     guard try child.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
                     let parts = child.standardizedFileURL.pathComponents.dropFirst(root.pathComponents.count)
                     children.append(Self(url: child, relativePNG: pngName(parts.joined(separator: "/"))))

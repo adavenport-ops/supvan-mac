@@ -294,7 +294,7 @@ struct PreviewPane: View {
                 .foregroundStyle(.secondary)
                 if !item.designed {
                     EditsBar(item: item)
-                    if (item.original ?? item.image).height > headDots {
+                    if m.cropsImportedImage(item) {
                         Button("Fit Artwork to Tape…") {
                             m.artworkRequest = ArtworkRequest(urls: [item.url], replacing: item.id)
                         }.disabled(m.busy)
@@ -405,7 +405,7 @@ struct SettingsBar: View {
                 Button("Cancel") { m.cancel() }
             } else {
                 Button("Print \(m.estimate.labels)") {
-                    if m.pending.contains(where: { !$0.designed && $0.image.height > headDots }) {
+                    if m.pending.contains(where: m.cropsImportedImage) {
                         confirmCropping = true
                     } else {
                         m.printAll()
@@ -419,11 +419,11 @@ struct SettingsBar: View {
         .padding(10)
         .alert("Print cropped artwork?", isPresented: $confirmCropping) {
             Button("Review Queue", role: .cancel) {
-                m.selection = m.pending.first { !$0.designed && $0.image.height > headDots }?.id
+                m.selection = m.pending.first(where: m.cropsImportedImage)?.id
             }
             Button("Print at Native Size") { m.printAll() }
         } message: {
-            Text("At least one image exceeds the 96-dot head. Printing at native size keeps only its middle rows. Choose Fit Artwork to Tape in the preview to keep the whole image.")
+            Text("At least one image extends beyond the selected length or printable height. Review its preview to adjust the length or fit the artwork before printing.")
         }
     }
 }
