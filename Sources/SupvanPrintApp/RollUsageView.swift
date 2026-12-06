@@ -1,6 +1,7 @@
 #if os(macOS)
 import SupvanCore
 import SupvanLabels
+import SupvanLabels
 import SwiftUI
 
 struct RollUsageView: View {
@@ -10,21 +11,32 @@ struct RollUsageView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("Print usage").font(.headline)
+            HStack {
+                Text("Print usage").font(.headline)
+                Button { model.refreshPrintUsage() } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Refresh print usage")
+                .help("Reload the counts shared by this app, e11print and the MCP print server")
+            }
+            if model.usageError == nil || model.printUsage != PrintUsage() {
+                if let printer = model.usagePrinter {
+                    let confirmed = model.printUsage.confirmed(for: printer)
+                    Text("\(confirmed) \(confirmed == 1 ? "label" : "labels") confirmed on this printer since tracking began")
+                } else {
+                    let total = model.printUsage.total
+                    Text("\(total) \(total == 1 ? "label" : "labels") confirmed across printers since tracking began")
+                }
+                Text("Includes Supvan Print, e11print and the MCP print server on this Mac.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if let problem = model.usageError {
                 Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-            } else if let printer = model.usagePrinter {
-                let confirmed = model.printUsage.confirmed(for: printer)
-                Text("\(confirmed) \(confirmed == 1 ? "label" : "labels") confirmed on this printer since tracking began")
-                    .help("Labels confirmed by this Mac app since tracking began.")
-            } else {
-                let total = model.printUsage.total
-                Text("\(total) \(total == 1 ? "label" : "labels") confirmed across printers since tracking began")
-                    .help("Physical labels confirmed by this Mac app since tracking began.")
             }
             if model.printUsage.total == 0, !model.history.isEmpty {
                 let saved = model.history.reduce(0) { $0 + $1.count }
-                Text("Saved print history contains \(saved) \(saved == 1 ? "label" : "labels") across its retained batches.")
+                Text("The app’s saved print history contains \(saved) \(saved == 1 ? "label" : "labels") across its retained batches.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let printer = model.usagePrinter, let roll = model.usageRoll {
@@ -67,6 +79,7 @@ struct RollUsageView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+        .onAppear { model.refreshPrintUsage() }
         .onChange(of: model.usagePrinter) { _, _ in resetEditor() }
         .onChange(of: model.usageRoll) { _, _ in resetEditor() }
     }

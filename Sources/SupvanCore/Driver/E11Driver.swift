@@ -105,10 +105,18 @@ public final class E11Driver: @unchecked Sendable {
     // MARK: Print
 
     public func print(_ job: PrintJob, progress: (@Sendable (PrintProgress) -> Void)? = nil) async throws {
+        try await print(job, progress: progress, eSeriesCopyConfirmed: nil)
+    }
+
+    /// E-series has one start and a clean final status per copy. The cumulative
+    /// checkpoint follows that status even when a later copy fails. G15 collates
+    /// its pages into a single job and has no equivalent per-copy checkpoint.
+    public func print(_ job: PrintJob, progress: (@Sendable (PrintProgress) -> Void)?,
+                      eSeriesCopyConfirmed: ((Int) -> Void)?) async throws {
         guard !job.pages.isEmpty else { throw E11Error.emptyLabel }
         switch profile {
         case .g15: try await printG15(job, progress: progress)
-        case .eSeries: try await printESeries(job, progress: progress)
+        case .eSeries: try await printESeries(job, progress: progress, copyConfirmed: eSeriesCopyConfirmed)
         }
     }
 
@@ -249,7 +257,8 @@ public final class E11Driver: @unchecked Sendable {
         return errs.isEmpty ? nil : "The printer reports: " + errs.joined(separator: ", ")
     }
 
-    private func printESeries(_ job: PrintJob, progress: (@Sendable (PrintProgress) -> Void)?) async throws {
+    private func printESeries(_ job: PrintJob, progress: (@Sendable (PrintProgress) -> Void)?,
+                              copyConfirmed: ((Int) -> Void)?) async throws {
         let copies = max(1, job.copies)
         let total = job.pages.count * copies
         let density = clampDensity(job.density)
@@ -260,6 +269,7 @@ public final class E11Driver: @unchecked Sendable {
                 n += 1
                 progress?(PrintProgress(phase: .sending, label: n, labels: total))
                 try await printOneESeries(g, density: density)
+                copyConfirmed?(n)
             }
         }
         progress?(PrintProgress(phase: .done, label: total, labels: total))

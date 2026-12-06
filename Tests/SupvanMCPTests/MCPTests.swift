@@ -4,10 +4,28 @@ import XCTest
 @testable import SupvanMCP
 @testable import SupvanLabels
 
+/// The physical-backend integration tests use this in-memory link and an isolated usage store.
+private final class TestPeripheralLink: ByteTransport {
+    let device: SimulatedPrinter
+    init(_ device: SimulatedPrinter) { self.device = device }
+    var onReceive: (([UInt8]) -> Void)? {
+        get { device.onReceive }
+        set { device.onReceive = newValue }
+    }
+    func write(_ data: [UInt8]) async throws { try await device.write(data) }
+}
+
 final class SimBackend: PrinterBackend, @unchecked Sendable {
-    let simulated = true
+    var simulated = true
+    let peripheralID = UUID()
+    var identityReads = 0
+    func physicalPrinterID(for driver: E11Driver) throws -> UUID? {
+        identityReads += 1
+        XCTAssertTrue(driver.channel === channel)
+        return peripheralID
+    }
     let printer = SimulatedPrinter()
-    lazy var channel = FrameChannel(transport: printer, sleep: { _ in })
+    lazy var channel = FrameChannel(transport: simulated ? printer : TestPeripheralLink(printer), sleep: { _ in })
     var connects = 0
     var frameLogPath: String { "memory" }
     func driver(profile: ProtocolProfile) async throws -> E11Driver {
@@ -24,10 +42,16 @@ final class MCPTests: XCTestCase {
     var backend: SimBackend!
     var tools: PrinterTools!
     var server: MCPServer!
+    var store: PrintUsageStore!
 
     override func setUp() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock {
+            if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+        }
+        store = PrintUsageStore(directory: directory)
         backend = SimBackend()
-        tools = PrinterTools(backend: backend)
+        tools = PrinterTools(backend: backend, usageStore: store)
         server = MCPServer(name: "supvan-mcp", version: "0.1.0", tools: tools.tools)
     }
 
@@ -99,6 +123,62 @@ final class MCPTests: XCTestCase {
 
         let again = try await call("confirm_print", ["job_id": .string(id), "confirm": true])
         XCTAssertEqual(again["isError"], true, "a job prints once")
+        XCTAssertEqual(backend.identityReads, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.directory.path), "simulation must leave the ledger untouched")
+    }
+
+    func testPhysicalConfirmationUpdatesOnlyConnectedPrinterAndDetectedRoll() async throws {
+        // Exercise the physical-host path using a simulated transport and an isolated ledger.
+        backend.simulated = false
+        var chip = [UInt8](repeating: 0, count: 37)
+        chip.replaceSubrange(12..<19, with: [1, 2, 3, 4, 5, 6, 7])
+        chip[19] = 0x80
+        chip[30] = 15
+        backend.printer.material = chip
+        let roll = UsageRoll(kind: .continuous, tag: "01020304050607")
+        let other = UUID()
+        let before = try store.update {
+            $0.setRemaining(250, for: roll, printer: backend.peripheralID)
+            $0.setRemaining(80, for: roll, printer: other)
+        }
+        let preview = try await call("test_pattern", ["length_mm": 25])
+        XCTAssertEqual(preview["isError"], false, text(preview))
+        let staged = text(try await call("test_pattern", ["print": true, "length_mm": 25, "copies": 2]))
+        let id = try XCTUnwrap(staged.range(of: #"job_id "([0-9a-f]{8})""#, options: .regularExpression)
+            .map { String(staged[$0].dropFirst(8).dropLast()) })
+        let refused = try await call("confirm_print", ["job_id": .string(id), "confirm": false])
+        XCTAssertEqual(refused["isError"], true)
+        XCTAssertEqual(backend.connects, 0)
+        XCTAssertEqual(backend.identityReads, 0)
+        XCTAssertEqual(try store.load(), before)
+
+        let confirmed = try await call("confirm_print", ["job_id": .string(id), "confirm": true])
+        XCTAssertEqual(confirmed["isError"], false, text(confirmed))
+        XCTAssertEqual(backend.identityReads, 1)
+        let usage = try store.load()
+        XCTAssertEqual(usage.confirmed(for: backend.peripheralID), 2)
+        XCTAssertEqual(usage.remaining(for: roll, printer: backend.peripheralID), 200)
+        XCTAssertEqual(usage.confirmed(for: other), 0)
+        XCTAssertEqual(usage.remaining(for: roll, printer: other), 80)
+        let replay = try await call("confirm_print", ["job_id": .string(id), "confirm": true])
+        XCTAssertEqual(replay["isError"], true)
+        XCTAssertEqual(try store.load(), usage)
+    }
+
+    func testPersistenceWarningKeepsConfirmedPhysicalJobSuccessful() async throws {
+        backend.simulated = false
+        try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+        let ledger = store.directory.appendingPathComponent("print-usage.json")
+        let damaged = Data("invalid ledger".utf8)
+        try damaged.write(to: ledger)
+        let staged = text(try await call("test_pattern", ["print": true]))
+        let id = try XCTUnwrap(staged.range(of: #"job_id "([0-9a-f]{8})""#, options: .regularExpression)
+            .map { String(staged[$0].dropFirst(8).dropLast()) })
+        let result = try await call("confirm_print", ["job_id": .string(id), "confirm": true])
+        XCTAssertEqual(result["isError"], false, text(result))
+        XCTAssertTrue(text(result).contains("usage ledger"), text(result))
+        XCTAssertEqual(backend.printer.events.filter { $0.hasPrefix("cmd 13 ") }.count, 1)
+        XCTAssertEqual(try Data(contentsOf: ledger), damaged)
     }
 
     func testJobsExpire() async throws {

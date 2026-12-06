@@ -13,12 +13,18 @@ public protocol PrinterBackend: AnyObject, Sendable {
     var simulated: Bool { get }
     /// Connect (or reuse the connection) and return a ready driver.
     func driver(profile: ProtocolProfile) async throws -> E11Driver
+    /// The printer behind this driver, for stock accounting. Hosts without a physical peripheral can return nil.
+    func physicalPrinterID(for driver: E11Driver) throws -> UUID?
     /// Load one image as a thresholded 1-bit bitmap, plus loader warnings.
     func loadImage(path: String, threshold: UInt8) throws -> (Bitmap, [String])
     /// Image files in a folder, sorted.
     func images(inFolder path: String) throws -> [String]
     /// Where the frame log goes, for the reply text.
     var frameLogPath: String { get }
+}
+
+public extension PrinterBackend {
+    func physicalPrinterID(for driver: E11Driver) throws -> UUID? { nil }
 }
 
 public struct PendingJob: Sendable {
@@ -35,8 +41,12 @@ public final class PrinterTools: @unchecked Sendable {
     public static let jobLifetime: TimeInterval = 600
     private var pending: [String: PendingJob] = [:]
     private let lock = NSLock()
+    private let usageStore: PrintUsageStore
 
-    public init(backend: PrinterBackend) { self.backend = backend }
+    public init(backend: PrinterBackend, usageStore: PrintUsageStore = .applicationDefault) {
+        self.backend = backend
+        self.usageStore = usageStore
+    }
 
     // MARK: Arguments
 
@@ -299,8 +309,14 @@ public final class PrinterTools: @unchecked Sendable {
                 let d = try await backend.driver(profile: job.profile)
                 let st = try await d.handshake()
                 if let e = st.errors.first { return .error("Not printed: \(e)") }
-                try await d.print(job.job)
-                return .text("Printed job \(id).\n\(job.summary)\nFrame log: \(backend.frameLogPath)")
+                let printer = backend.simulated ? nil : try backend.physicalPrinterID(for: d)
+                var warnings: [String] = []
+                do {
+                    try await AccountedPrint.send(job.job, using: d, printer: printer, store: usageStore, warning: { warnings.append($0) })
+                } catch {
+                    return .error(([String(describing: error)] + warnings).joined(separator: "\n"))
+                }
+                return .text((["Printed job \(id).", job.summary, "Frame log: \(backend.frameLogPath)"] + warnings).joined(separator: "\n"))
             },
         ]
     }

@@ -59,6 +59,14 @@ final class Backend: PrinterBackend, @unchecked Sendable {
     }
 
     func driver(profile: ProtocolProfile) async throws -> E11Driver {
+        #if os(macOS)
+        // Stdio handles one request at a time. Clear expired drivers here, off the Bluetooth delegate queue.
+        if let transport = ble, transport.connectedID == nil {
+            channel = nil
+            drivers.removeAll()
+            ble = nil
+        }
+        #endif
         if channel == nil {
             if simulated {
                 channel = FrameChannel(transport: SimulatedPrinter(), sleep: { _ in })
@@ -67,7 +75,7 @@ final class Backend: PrinterBackend, @unchecked Sendable {
                 let t = BLETransport()
                 log("connecting\(printer.map { " to \($0)" } ?? "") (close the Katasymbol phone app first)")
                 try await t.connect(to: printer, requiringFamily: .e11)
-                t.onDisconnect = { [weak self] _ in self?.channel = nil; self?.drivers = [:]; log("disconnected") }
+                t.onDisconnect = { _ in log("disconnected") }
                 ble = t
                 channel = FrameChannel(transport: t)
                 #else
@@ -81,6 +89,17 @@ final class Backend: PrinterBackend, @unchecked Sendable {
         _ = try await d.handshake()
         drivers[profile] = d
         return d
+    }
+
+    func physicalPrinterID(for driver: E11Driver) throws -> UUID? {
+        #if os(macOS)
+        guard let transport = driver.channel.transport as? BLETransport, let id = transport.connectedID else {
+            throw BLEError.disconnected
+        }
+        return id
+        #else
+        return nil
+        #endif
     }
 
     func loadImage(path: String, threshold: UInt8) throws -> (Bitmap, [String]) {

@@ -31,8 +31,13 @@ final class BluetoothDetailsTests: XCTestCase {
         let denied = CBMutableDescriptor(type: CBUUID(string: "2904"), value: Data([0x02, 0, 0, 0, 0, 0, 0]))
         custom.descriptors = [descriptor, denied]
         let readError = NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Access denied"])
-        let blocked = CBMutableCharacteristic(type: CBUUID(string: "FEC2"), properties: .write, value: nil, permissions: .writeable)
-        vendor.characteristics = [reserved, custom, blocked]
+        let writeOnly = CBMutableCharacteristic(type: CBUUID(string: "FFF1"), properties: .write, value: nil, permissions: .writeable)
+        let notifyOnly = CBMutableCharacteristic(type: CBUUID(string: "FFF2"), properties: .notify, value: nil, permissions: [])
+        let writeName = CBMutableDescriptor(type: CBUUID(string: "2901"), value: "Control")
+        let notifyName = CBMutableDescriptor(type: CBUUID(string: "2901"), value: "Updates")
+        writeOnly.descriptors = [writeName]
+        notifyOnly.descriptors = [notifyName]
+        vendor.characteristics = [reserved, custom, writeOnly, notifyOnly]
         let battery = CBMutableService(type: CBUUID(string: "180F"), primary: true)
         let charge = make("2A19", 82)
         battery.characteristics = [charge]
@@ -67,6 +72,15 @@ final class BluetoothDetailsTests: XCTestCase {
                 request.didReadDescriptor(descriptor, error: nil)
                 XCTAssertEqual(descriptorReads, [descriptor, denied])
                 request.didReadDescriptor(denied, error: readError)
+                XCTAssertEqual(descriptorDiscoveries, [custom, writeOnly])
+                request.didFindDescriptors(for: writeOnly, error: nil)
+                XCTAssertEqual(descriptorReads.last, writeName)
+                request.didReadDescriptor(writeName, error: nil)
+                XCTAssertEqual(descriptorDiscoveries, [custom, writeOnly, notifyOnly])
+                request.didRead(notifyOnly, error: nil) // Unsolicited notification during descriptor discovery.
+                request.didFindDescriptors(for: notifyOnly, error: nil)
+                XCTAssertEqual(descriptorReads.last, notifyName)
+                request.didReadDescriptor(notifyName, error: nil)
             } else {
                 XCTAssertTrue(reads.isEmpty)
             }
@@ -75,10 +89,11 @@ final class BluetoothDetailsTests: XCTestCase {
             XCTAssertTrue(reads.last === charge)
             request.didRead(charge, error: nil)
             if scope == .allReadable {
-                XCTAssertEqual(descriptorDiscoveries, [custom, charge])
+                XCTAssertEqual(descriptorDiscoveries, [custom, writeOnly, notifyOnly, charge])
                 XCTAssertEqual(signalRequests, 0)
                 request.didFindDescriptors(for: charge, error: readError)
             } else { XCTAssertTrue(descriptorDiscoveries.isEmpty) }
+            XCTAssertEqual(reads, scope == .allReadable ? [custom, charge] : [charge])
             XCTAssertEqual(signalRequests, 1)
             XCTAssertTrue(results.isEmpty)
             request.didReadSignal(-52, error: nil)
@@ -89,7 +104,12 @@ final class BluetoothDetailsTests: XCTestCase {
             XCTAssertEqual(result.services.map(\.uuid), ["FEE7", "180F"])
             XCTAssertTrue(result.services[0].characteristics[0].value.contains("Reserved"))
             XCTAssertTrue(result.services[0].characteristics[1].value.hasPrefix(scope == .allReadable ? "52 ·" : "Value not requested"))
-            XCTAssertTrue(result.services[0].characteristics[2].value.contains("Read unavailable"))
+            for (offset, name) in [(2, "Control"), (3, "Updates")] {
+                let characteristic = result.services[0].characteristics[offset]
+                XCTAssertTrue(characteristic.value.contains("Read unavailable"))
+                XCTAssertEqual(characteristic.descriptors.map(\.value), scope == .allReadable ? [name] : [])
+                XCTAssertNil(characteristic.descriptorIssue)
+            }
             XCTAssertTrue(result.services[1].characteristics[0].value.hasPrefix("82%"))
             let values = result.services[0].characteristics[1].descriptors.map(\.value)
             XCTAssertEqual(values, scope == .allReadable ? ["Tape", "Read failed: Access denied"] : [])
