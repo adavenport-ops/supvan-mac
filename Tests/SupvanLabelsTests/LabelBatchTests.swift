@@ -1,4 +1,5 @@
 import Foundation
+import SupvanCore
 import XCTest
 @testable import SupvanLabels
 
@@ -63,19 +64,47 @@ final class LabelBatchTests: XCTestCase {
         XCTAssertThrowsError(try empty.render(row: 1))
     }
 
-    func testSavingSamplesKeepsCustomQRAndTextOnReopen() throws {
+    func testReopenedBatchUsesSavedValuesWithTypedAndRowOverrides() throws {
         let original = Template(name: "Asset", lengthMM: 50, elements: [
             .text(.init(x: 84, y: 12, w: 300, h: 44, text: "{{title}} {{department}}", size: 28)),
             .qr(.init(x: 8, y: 8, size: 68, data: "{{url}}")),
         ], sample: ["title": "Example", "url": "https://example.com/example", "department": "Ops"])
-        let edits = ["title": "Press", "url": "https://example.com/custom"]
-        let saved = original.updatingSamples(with: edits)
+        let edits = ["title": "Press", "url": "https://example.com/custom", "department": "Shipping"]
+        let saved = original.updatingSavedValues(with: ["department": "Storage"]).updatingSavedValues(with: edits)
         let reopened = try Template.decode(saved.encoded())
-        XCTAssertEqual(reopened.sample, ["title": "Press", "url": "https://example.com/custom", "department": "Ops"])
-        let expected = try Renderer.render(original, record: edits.merging(["department": "Ops"]) { value, _ in value })
-        XCTAssertEqual(try Renderer.render(reopened, record: reopened.sample ?? [:]).bitmap, expected.bitmap)
-        XCTAssertEqual(original.sample?["title"], "Example")
-        XCTAssertNil(textTemplate("{{title}}").updatingSamples(with: [:]).sample)
+        XCTAssertEqual(reopened.sample, original.sample)
+        XCTAssertEqual(reopened.savedValues, edits)
+        let table = try CSVTable.parse("title\nFan\n")
+        let batch = LabelBatch(template: reopened, table: table, values: ["title": "Shelf", "department": "Tools"])
+        let expected = try Renderer.render(original, record: ["title": "Fan", "department": "Tools", "url": "https://example.com/custom"])
+        XCTAssertEqual(try batch.render(row: 1).bitmap, expected.bitmap)
+    }
+
+    func testSamplesAloneDoNotSupplySpreadsheetFields() throws {
+        var template = textTemplate("{{title}} {{department}}")
+        template.sample = ["department": "Example Department"]
+        let reopened = try Template.decode(template.encoded())
+        XCTAssertNil(reopened.savedValues)
+        let batch = LabelBatch(template: reopened, table: try CSVTable.parse("title\nDrill\n"), values: [:])
+        XCTAssertThrowsError(try batch.render(row: 1)) { error in
+            XCTAssertEqual(String(describing: error), "Data row 1 — Missing field: department")
+        }
+    }
+
+    func testPreviewCentresShortArtworkWithinThePrintableRows() throws {
+        let template = Template(name: "Short artwork", lengthMM: 10, heightDots: 88, elements: [
+            .line(.init(x1: 24, y1: 0, x2: 24, y2: 87, thickness: 1)),
+        ])
+        let batch = LabelBatch(template: template, table: try CSVTable.parse("name\nExample\n"), values: [:])
+        let label = try batch.render(row: 1)
+        let preview = label.preview(for: .g15)
+        XCTAssertEqual(preview.page.height, 96)
+        XCTAssertTrue(preview.page[24, 4])
+        XCTAssertTrue(preview.page[24, 91])
+        XCTAssertFalse(preview.page[24, 3])
+        XCTAssertFalse(preview.page[24, 92])
+        XCTAssertTrue(preview.warnings.isEmpty)
+        XCTAssertEqual(preview.page, preview.printed)
     }
 
     private func textTemplate(_ text: String) -> Template {
