@@ -24,7 +24,7 @@ struct Inspector: View {
                 Section("Fields") {
                     ForEach(m.template.fields, id: \.self) { f in
                         TextField(f, text: Binding(get: { m.values[f] ?? "" }, set: { m.values[f] = $0.isEmpty ? nil : $0 }),
-                                  prompt: Text(m.template.sample?[f] ?? f))
+                                  prompt: Text(m.template.savedValues?[f] ?? m.template.sample?[f] ?? f))
                     }
                     Text("Use {{name}} in any text, barcode, QR or icon name to add a field.").font(.caption).foregroundStyle(.secondary)
                 }

@@ -194,10 +194,10 @@ final class AppModel: ObservableObject {
 
     /// Labels rendered by the designer go straight into the print queue.
     func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String])]) {
-        for b in bitmaps {
-            queue.append(QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings,
-                                   designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width)))
-        }
+        queue.append(contentsOf: bitmaps.map { b in
+            QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings,
+                      designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width))
+        })
         selection = queue.last?.id
     }
 

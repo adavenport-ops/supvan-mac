@@ -41,6 +41,8 @@ public struct Template: Codable, Equatable, Sendable {
     public var tape: String?
     /// Example values for every field, used for previews and the gallery. Optional.
     public var sample: [String: String]?
+    /// Values explicitly saved in the designer for later designer and spreadsheet jobs.
+    public var savedValues: [String: String]?
 
     public init(name: String, lengthMM: Int, heightDots: Int = 96, elements: [Element],
                 summary: String? = nil, tape: String? = nil, sample: [String: String]? = nil) {
@@ -178,6 +180,14 @@ public struct Template: Codable, Equatable, Sendable {
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try e.encode(self)
+    }
+
+    /// Save entered designer values without promoting gallery examples into job data.
+    public func updatingSavedValues(with values: [String: String]) -> Template {
+        guard !values.isEmpty else { return self }
+        var t = self
+        t.savedValues = (savedValues ?? [:]).merging(values) { _, value in value }
+        return t
     }
 
     // MARK: Fields
