@@ -82,6 +82,8 @@ Then read the strip with [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) before p
 
 ### The app
 
+<img src="Resources/AppIcon.png" alt="Supvan Print app icon" width="80" height="80">
+
 ```sh
 make app && open "dist/Supvan Print.app"
 ```

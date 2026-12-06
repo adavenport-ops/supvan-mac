@@ -16,6 +16,7 @@ cp "$BIN" "$APP/Contents/MacOS/SupvanPrint"
 # and SupvanLabels looks in Contents/Resources first (LabelResources.swift).
 for b in "$(dirname "$BIN")"/*.bundle; do [ -e "$b" ] && cp -R "$b" "$APP/Contents/Resources/"; done
 cp Resources/App-Info.plist "$APP/Contents/Info.plist"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 # Marketing version comes from the latest v* tag (0.1.0 until the first tag);
 # CFBundleVersion must be numeric (notarisation, LaunchServices), so it is the
 # commit count; the short hash goes in SupvanGitCommit for bug reports.
