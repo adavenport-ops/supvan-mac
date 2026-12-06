@@ -14,6 +14,7 @@ A template is a JSON layout in printer dots, with `{{field}}` placeholders. `Sup
 {
   "version": 1,
   "name": "Asset tag",
+  "summary": "Name over a Code 128 barcode",
   "lengthMM": 50,
   "heightDots": 96,
   "elements": [
@@ -26,6 +27,92 @@ A template is a JSON layout in printer dots, with `{{field}}` placeholders. `Sup
 }
 ```
 
+## Starter templates
+
+Thirteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
+
+Each carries `sample` values. `e11print render --template <id>` and `preview_label` with no values show the sample; printing never falls back to it, so a missing field is an error. A starter marked `"tape": "die-cut"` selects die-cut tape unless you pass `--tape`.
+
+The previews below are the exact dots, rendered by `scripts/render-gallery.sh` at 2x.
+
+### `asset-tag-barcode`, 50 mm
+
+Name over a Code 128 barcode of the asset id. Fields: `name`, `asset`.
+
+![Asset tag, barcode](templates/asset-tag-barcode.png)
+
+### `asset-tag-qr`, 50 mm
+
+Laptop and equipment tag: QR of the asset id, name, id and owner. Fields: `asset`, `name`, `owner`.
+
+![Asset tag, QR](templates/asset-tag-qr.png)
+
+### `bin-label`, 60 mm
+
+Big bin code in a black block, part name and a scannable SKU. Fields: `bin`, `part`, `sku`.
+
+![Bin label](templates/bin-label.png)
+
+### `cable-flag`, 70 mm
+
+Wraps round a cable; the two ends meet as a flag that reads from both sides. Fields: `label`, `detail`.
+
+![Cable flag](templates/cable-flag.png)
+
+### `caution`, 50 mm
+
+Black heading bar over a warning message. Fields: `heading`, `message`.
+
+![Caution](templates/caution.png)
+
+### `die-cut-40x12`, 40 mm die-cut
+
+One line of large text, centred on a 40 x 12 mm die-cut label. Fields: `text`.
+
+![Die-cut 40 x 12](templates/die-cut-40x12.png)
+
+### `folder-tab`, 80 mm
+
+One big title for files, shelves and drawers. Fields: `title`.
+
+![Folder tab](templates/folder-tab.png)
+
+### `food-date`, 40 mm
+
+Freezer and fridge: what it is, when it was made, when to use it by. Fields: `item`, `made`, `use_by`.
+
+![Food date](templates/food-date.png)
+
+### `gear-label`, 40 mm
+
+Instruments, helmets, flight cases: item, serial and owner. Fields: `item`, `serial`, `owner`.
+
+![Gear label](templates/gear-label.png)
+
+### `name-tag`, 60 mm
+
+Large name with a role or pronouns line under it. Fields: `name`, `role`.
+
+![Name tag](templates/name-tag.png)
+
+### `return-address`, 60 mm
+
+Three lines: name, street, city. Fields: `name`, `street`, `city`.
+
+![Return address](templates/return-address.png)
+
+### `url-qr`, 50 mm
+
+QR for a web address, with a title and the address in text. Fields: `url`, `title`.
+
+![Link QR](templates/url-qr.png)
+
+### `wifi-qr`, 60 mm
+
+Scan to join: phones read the QR as a Wi-Fi network (WPA). Fields: `ssid`, `password`.
+
+![Wi-Fi QR](templates/wifi-qr.png)
+
 ## Elements
 
 | Type | Fields |
@@ -35,6 +122,10 @@ A template is a JSON layout in printer dots, with `{{field}}` placeholders. `Sup
 | `line` | `x1 y1 x2 y2` plus optional `thickness` (default 2) |
 | `qr` | `x y size data` plus optional `ecc` (`L`, `M`, `Q` or `H`, default `M`). Modules are whole dots, as large as fit in `size` |
 | `barcode` | `x y h data` plus optional `symbology` (`code128`), `moduleDots` (default 2) and `w` (centre the barcode in this width) |
+
+## Optional metadata
+
+`summary` (one line), `tape` (`continuous` or `die-cut`, a hint) and `sample` (an object of example values) are optional. Templates without them still load.
 
 ## Fonts
 
@@ -48,11 +139,11 @@ From the command line:
 
 ```sh
 # preview every row as PNG, nothing sent to the printer
-e11print render --template asset-tag.json --data assets.csv --out previews --scale 4
+e11print render --template asset-tag-barcode --data assets.csv --out previews --scale 4
 # one label from fields on the command line
-e11print --template asset-tag.json --field tag=A-0042 --field name="MacBook Pro" --simulate
+e11print --template asset-tag-barcode --field asset=A-0042 --field name="MacBook Pro" --simulate
 # print the batch
-e11print --template asset-tag.json --data assets.csv
+e11print --template asset-tag-barcode --data assets.csv
 ```
 
-`--field` values override the same column in every CSV row. Over MCP, pass `template` (a path) or `template_json` (the object), plus `data` (a CSV path), `records` (an array of objects) or `fields` (one object) to `preview_label` or `print_labels`.
+`--field` values override the same column in every CSV row. Over MCP, pass `template` (a starter id or a path) or `template_json` (the object), plus `data` (a CSV path), `records` (an array of objects) or `fields` (one object) to `preview_label` or `print_labels`.

@@ -15,6 +15,7 @@ Versioning: [SemVer](https://semver.org/).
 - `SupvanLabels`: label templates (versioned JSON: text, box, line, Code 128 barcode, `{{field}}` placeholders), a deterministic 1-bit renderer with fit-to-box text and wrap, Inter-derived bitmap fonts in 11 sizes (no anti-aliasing, identical on macOS and Linux), and an RFC 4180 CSV reader for one-label-per-row printing. docs/TEMPLATES.md.
 - QR codes: `QRCode` (port of Nayuki's QR Code generator, all versions and error-correction levels; matches the reference on 6 golden vectors) and a `qr` template element with whole-dot modules.
 - Template printing: `e11print --template t.json --data rows.csv` (and `--field k=v`), `e11print render` writes PNG previews without touching the printer; `preview_label` and `print_labels` in the MCP server take `template`/`template_json` with `data`, `records` or `fields`. `PNG` moved to `SupvanLabels`.
+- Starter templates: 13 bundled layouts (asset tags with QR or barcode, cable flag, bin label, gear, return address, Wi-Fi QR, link QR, die-cut 40 x 12, food date, caution, folder tab, name tag), each with sample values and a gallery preview. `e11print templates`, MCP `list_templates`, and template ids accepted wherever a template path is. Templates gain optional `summary`, `tape` and `sample`.
 - ROADMAP.md: milestones M0 to M6, with hardware validation as the gate.
 - `Family.Support.experimental` for drivers checked only against reference vectors.
 - `SupvanPrintApp`: SwiftUI app with queue, true-dot preview, remembered settings, debug panel.

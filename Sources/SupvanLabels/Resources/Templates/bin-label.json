@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Bin label",
+  "summary": "Big bin code in a black block, part name and a scannable SKU",
+  "lengthMM": 60,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "bin": "A-14", "part": "M5 x 12 hex bolts", "sku": "HX-M5-12" },
+  "elements": [
+    { "type": "text", "x": 0, "y": 0, "w": 136, "h": 96, "text": "{{bin}}", "size": 48, "align": "center", "fit": true, "invert": true },
+    { "type": "text", "x": 146, "y": 4, "w": 328, "h": 38, "text": "{{part}}", "size": 32, "fit": true },
+    { "type": "barcode", "x": 146, "y": 46, "w": 328, "h": 30, "data": "{{sku}}", "moduleDots": 2 },
+    { "type": "text", "x": 146, "y": 78, "w": 328, "h": 16, "text": "{{sku}}", "size": 12, "weight": "regular", "align": "center" }
+  ]
+}

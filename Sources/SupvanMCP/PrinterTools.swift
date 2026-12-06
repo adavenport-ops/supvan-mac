@@ -57,6 +57,10 @@ public final class PrinterTools: @unchecked Sendable {
             case "die-cut", "dieCut": s.tape = .dieCut
             default: throw ToolError("tape is continuous or die-cut")
             }
+        } else if let id = a["template"]?.string, (try? Template.load(id))?.tape == "die-cut" {
+            s.tape = .dieCut   // the template's hint, when the caller didn't choose
+        } else if a["template_json"]?["tape"]?.string == "die-cut" {
+            s.tape = .dieCut
         }
         if let p = a["profile"]?.string {
             switch p {
@@ -94,8 +98,8 @@ public final class PrinterTools: @unchecked Sendable {
                         warnings: extraWarnings + layout.warnings(for: bitmap))
     }
 
-    func labels(from a: JSON, s: Settings) throws -> [Prepared] {
-        if a["template"] != nil || a["template_json"] != nil { return try templateLabels(a, s: s) }
+    func labels(from a: JSON, s: Settings, preview: Bool) throws -> [Prepared] {
+        if a["template"] != nil || a["template_json"] != nil { return try templateLabels(a, s: s, preview: preview) }
         var paths: [String] = []
         if let p = a["path"]?.string { paths.append(p) }
         if let ps = a["paths"]?.array { paths += ps.compactMap(\.string) }
@@ -110,10 +114,10 @@ public final class PrinterTools: @unchecked Sendable {
 
     /// Template from a file (`template`) or inline (`template_json`), filled from
     /// `data` (CSV path), `records` (array of objects) or `fields` (one object).
-    func templateLabels(_ a: JSON, s: Settings) throws -> [Prepared] {
+    func templateLabels(_ a: JSON, s: Settings, preview: Bool) throws -> [Prepared] {
         let t: Template
         if let path = a["template"]?.string {
-            t = try Template.decode(try Data(contentsOf: URL(fileURLWithPath: (path as NSString).expandingTildeInPath)))
+            t = try Template.load(path)
         } else if let inline = a["template_json"] {
             t = try Template.decode(inline.serialized())
         } else { throw ToolError("template must be a path; use template_json for an inline template") }
@@ -129,7 +133,9 @@ public final class PrinterTools: @unchecked Sendable {
             }
         }
         let fields = a["fields"].map(strings) ?? [:]
-        var records: [[String: String]] = [fields]
+        // A preview with no values uses the template's samples; staging a print never does.
+        let noInput = fields.isEmpty && a["data"] == nil && a["records"] == nil
+        var records: [[String: String]] = [preview && noInput ? t.sample ?? [:] : fields]
         if let d = a["data"]?.string {
             let csv = try CSVTable.parse(try String(contentsOfFile: (d as NSString).expandingTildeInPath, encoding: .utf8))
             records = csv.records.map { $0.merging(fields) { _, f in f } }
@@ -150,7 +156,7 @@ public final class PrinterTools: @unchecked Sendable {
         var lines = ls.map { l in
             "\(l.name): \(l.page.width) x \(l.page.height) dots, \(l.lengthMM) mm" + (l.warnings.isEmpty ? "" : "\n  warning: " + l.warnings.joined(separator: "\n  warning: "))
         }
-        lines.append("\(ls.count * s.copies) label(s): \(s.tape.rawValue) tape, density \(s.density), \(s.profile.rawValue) profile.")
+        lines.append("\(ls.count * s.copies) label(s): \(s.tape == .dieCut ? "die-cut" : "continuous") tape, density \(s.density), \(s.profile.rawValue) profile.")
         return lines.joined(separator: "\n")
     }
 
@@ -191,7 +197,7 @@ public final class PrinterTools: @unchecked Sendable {
         imageProps["path"] = ["type": "string", "description": "Absolute path to one PNG."]
         imageProps["paths"] = ["type": "array", "items": ["type": "string"], "description": "Absolute paths to PNGs."]
         imageProps["folder"] = ["type": "string", "description": "Folder of PNGs, printed in name order."]
-        imageProps["template"] = ["type": "string", "description": "Absolute path to a template JSON (docs/TEMPLATES.md). Use instead of path/paths/folder."]
+        imageProps["template"] = ["type": "string", "description": "A starter template id from list_templates, or an absolute path to a template JSON (docs/TEMPLATES.md). Use instead of path/paths/folder. preview_label with no values renders the template's sample."]
         imageProps["template_json"] = ["type": "object", "description": "An inline template object, same schema as the file."]
         imageProps["data"] = ["type": "string", "description": "With a template: absolute path to a CSV; one label per row, columns fill {{fields}}."]
         imageProps["records"] = ["type": "array", "items": ["type": "object"], "description": "With a template: one label per object of field values."]
@@ -201,6 +207,20 @@ public final class PrinterTools: @unchecked Sendable {
         patternProps["print"] = ["type": "boolean", "description": "Stage a print job (still needs confirm_print). Default false: preview only."]
 
         return [
+            Tool(name: "list_templates",
+                 description: "List the built-in starter templates: id, size, tape, the fields each needs and sample values. Pass an id as `template` to preview_label or print_labels. Does not print.",
+                 inputSchema: ["type": "object", "properties": [:]]) { _ in
+                let items: [JSON] = StarterTemplates.all.map { st in
+                    let t = st.template
+                    return .object([
+                        "id": .string(st.id), "name": .string(t.name), "summary": .string(t.summary ?? ""),
+                        "length_mm": .number(Double(t.lengthMM)), "tape": .string(t.tape ?? "continuous"),
+                        "fields": .array(t.fields.map { .string($0) }),
+                        "sample": .object((t.sample ?? [:]).mapValues { .string($0) }),
+                    ])
+                }
+                return .text(String(decoding: JSON.array(items).serialized(), as: UTF8.self))
+            },
             Tool(name: "printer_status",
                  description: "Connect to the label printer and report model, battery, loaded tape and any errors. Does not print.",
                  inputSchema: ["type": "object", "properties": ["profile": common["profile"]!]]) { [self] a in
@@ -221,14 +241,14 @@ public final class PrinterTools: @unchecked Sendable {
                  description: "Render PNG label(s), or a template filled from CSV rows or field values, exactly as they would print (1-bit, true dots, unprintable ends removed) and return the preview images and warnings. Never prints.",
                  inputSchema: ["type": "object", "properties": .object(imageProps)]) { [self] a in
                 let s = try settings(a)
-                let ls = try labels(from: a, s: s)
+                let ls = try labels(from: a, s: s, preview: true)
                 return ToolResult([.text(describe(ls, s: s))] + previews(ls))
             },
             Tool(name: "print_labels",
                  description: "Stage PNG label(s), or a template with data, for printing. Returns a preview and a job_id; nothing prints until confirm_print is called with that job_id and confirm: true. Show the preview to the user first.",
                  inputSchema: ["type": "object", "properties": .object(imageProps)]) { [self] a in
                 let s = try settings(a)
-                return try stage(try labels(from: a, s: s), s: s)
+                return try stage(try labels(from: a, s: s, preview: false), s: s)
             },
             Tool(name: "test_pattern",
                  description: "The hardware bring-up pattern: border, 10 mm grid and ruler ticks. Preview by default; with print: true it stages a job that still needs confirm_print.",

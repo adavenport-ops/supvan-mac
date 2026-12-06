@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Caution",
+  "summary": "Black heading bar over a warning message",
+  "lengthMM": 50,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "heading": "CAUTION", "message": "Live circuit. Isolate first." },
+  "elements": [
+    { "type": "box", "x": 0, "y": 0, "w": 400, "h": 96, "thickness": 2 },
+    { "type": "text", "x": 0, "y": 0, "w": 400, "h": 40, "text": "{{heading}}", "size": 32, "align": "center", "fit": true, "invert": true },
+    { "type": "text", "x": 8, "y": 44, "w": 384, "h": 48, "text": "{{message}}", "size": 24, "align": "center", "fit": true }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Folder tab",
+  "summary": "One big title for files, shelves and drawers",
+  "lengthMM": 80,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "title": "Taxes 2026" },
+  "elements": [
+    { "type": "text", "x": 8, "y": 4, "w": 624, "h": 88, "text": "{{title}}", "size": 64, "fit": true }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Die-cut 40 x 12",
+  "summary": "One line of large text, centred on a 40 x 12 mm die-cut label",
+  "lengthMM": 40,
+  "heightDots": 96,
+  "tape": "die-cut",
+  "sample": { "text": "Spices" },
+  "elements": [
+    { "type": "text", "x": 8, "y": 4, "w": 304, "h": 88, "text": "{{text}}", "size": 64, "align": "center", "fit": true }
+  ]
+}

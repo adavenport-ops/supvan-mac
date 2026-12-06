@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Link QR",
+  "summary": "QR for a web address, with a title and the address in text",
+  "lengthMM": 50,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "title": "Setlist", "url": "example.com/setlist" },
+  "elements": [
+    { "type": "qr", "x": 4, "y": 4, "size": 88, "data": "{{url}}", "ecc": "L" },
+    { "type": "text", "x": 100, "y": 4, "w": 292, "h": 50, "text": "{{title}}", "size": 40, "fit": true },
+    { "type": "text", "x": 100, "y": 56, "w": 292, "h": 36, "text": "{{url}}", "size": 16, "weight": "regular", "fit": true }
+  ]
+}

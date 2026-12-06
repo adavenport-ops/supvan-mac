@@ -160,3 +160,36 @@ enum SupvanLabelsDump {
         return Data(s.utf8)
     }
 }
+
+final class StarterTemplateTests: XCTestCase {
+    func testEveryStarterRendersItsSampleCleanly() throws {
+        let all = StarterTemplates.all
+        XCTAssertGreaterThanOrEqual(all.count, 10)
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count)
+        for s in all {
+            let t = s.template
+            XCTAssertNotNil(t.summary, s.id)
+            XCTAssertFalse(t.fields.isEmpty, s.id)
+            XCTAssertEqual(Set(t.sample?.keys.map { $0 } ?? []), Set(t.fields), "\(s.id): sample must cover exactly its fields")
+            let r = try Renderer.render(t, record: t.sample ?? [:])
+            XCTAssertEqual(r.warnings, [], s.id)
+            XCTAssertEqual(r.bitmap.width, t.lengthMM * 8, s.id)
+            XCTAssertTrue(r.bitmap.data.contains { $0 != 0 }, "\(s.id) renders ink")
+            XCTAssertEqual(try Template.decode(try t.encoded()), t, "\(s.id) round-trips")
+        }
+        XCTAssertTrue(all.contains { $0.template.tape == "die-cut" && $0.template.lengthMM == 40 })
+    }
+
+    func testLoadByIDOrPath() throws {
+        XCTAssertEqual(try Template.load("asset-tag-qr").name, "Asset tag, QR")
+        XCTAssertThrowsError(try Template.load("no-such-template"))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        try StarterTemplates.named("caution")!.encoded().write(to: url)
+        XCTAssertEqual(try Template.load(url.path).name, "Caution")
+    }
+
+    func testTapeHintIsValidated() {
+        let bad = #"{"version":1,"name":"x","lengthMM":20,"heightDots":96,"tape":"glitter","elements":[]}"#
+        XCTAssertThrowsError(try Template.decode(Data(bad.utf8)))
+    }
+}

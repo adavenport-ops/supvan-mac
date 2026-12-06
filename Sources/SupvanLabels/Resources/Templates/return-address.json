@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Return address",
+  "summary": "Three lines: name, street, city",
+  "lengthMM": 60,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "name": "Jordan Lee", "street": "1200 SW Main St", "city": "Portland, OR 97204" },
+  "elements": [
+    { "type": "text", "x": 6, "y": 2, "w": 468, "h": 32, "text": "{{name}}", "size": 24, "fit": true },
+    { "type": "text", "x": 6, "y": 34, "w": 468, "h": 30, "text": "{{street}}", "size": 20, "weight": "regular", "fit": true },
+    { "type": "text", "x": 6, "y": 64, "w": 468, "h": 30, "text": "{{city}}", "size": 20, "weight": "regular", "fit": true }
+  ]
+}
