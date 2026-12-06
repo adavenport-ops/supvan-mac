@@ -12,7 +12,7 @@ The canvas is the renderer's own 1-bit output, zoomed with no smoothing: the sam
 |---|---|
 | Add | Toolbar: Text, Box, Line, Barcode, QR, Icon, Add image. |
 | Select | Click the topmost layer on the canvas or a row in Layers. Command-click or Shift-click toggles individual layers. Click empty canvas or press Escape to clear. |
-| Select all | Command-A selects all layers. In a text field it selects the text. |
+| Select all | **Edit → Select All** (Command-A) selects all layers. In a text field it selects the text. |
 | Move | Drag a selected layer to move the whole selection. Snap applies to the group's top-left corner in 1-dot or 1 mm (8-dot) increments. A whole drag is one undo step. |
 | Nudge | Arrow keys move the selection 1 dot. Shift-arrow moves it 1 mm. |
 | Duplicate, delete | Command-D duplicates the selection. Delete removes it. |

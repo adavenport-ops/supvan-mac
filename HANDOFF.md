@@ -28,7 +28,7 @@ Templates embed editable monochrome artwork. The file picker imports at the curr
 
 ### Designer rotation
 
-The inspector turns editable elements in 90° steps, individually or as a group. The renderer handles whole-dot rotation before clipping and compositing, and templates retain the rotation on save and reopen. Exact-dot, bounds and editor coverage is in `RotationTests`.
+The inspector turns editable elements in 90° steps, individually or as a group. The renderer handles whole-dot rotation before clipping and compositing, and templates retain the rotation on save and reopen. Exact-dot, bounds and editor coverage is in `RotationTests`. Cross-label clipboard coverage in `LayerClipboardTests` checks that a turned group retains the same dots through save, reopen and queueing. Apple Vision decoded the URL from a rotated QR proof, and fresh PNGs of all 15 unmodified starters matched their previous renders byte for byte.
 
 ## 1. Open questions
 
