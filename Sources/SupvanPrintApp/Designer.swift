@@ -296,8 +296,8 @@ struct DesignCanvas: View {
             .focusable()
             .focused($focused)
             .focusEffectDisabled()
-            .onCopyCommand(perform: m.editor.selectedIndices.isEmpty ? nil : m.layerProviders)
-            .onPasteCommand(of: [DesignerModel.layerType]) { providers in
+            .onCopyCommand(perform: copyAction)
+            .onPasteCommand(of: [DesignerModel.layerType]) { (providers: [NSItemProvider]) in
                 if let provider = providers.first { m.pasteLayers(from: provider) }
             }
             .onKeyPress(phases: [.down, .repeat]) { press in
@@ -332,6 +332,11 @@ struct DesignCanvas: View {
             }
             .padding(8)
         }
+    }
+
+    private var copyAction: (() -> [NSItemProvider])? {
+        guard !m.editor.selectedIndices.isEmpty else { return nil }
+        return { m.layerProviders() }
     }
 
     private func updatePointer(_ gesture: DragGesture.Value, zoom: CGFloat) {
