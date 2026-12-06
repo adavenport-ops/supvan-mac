@@ -19,6 +19,10 @@ struct QueueItem: Identifiable {
     /// Opt-in edits (ADR 0003) and the thresholded bitmap they apply to.
     var edits = ImageEdits()
     var original: Bitmap?
+    /// Copies of this item; nil uses the app's copies setting.
+    var copies: Int?
+    /// Left in the queue but not printed.
+    var skip = false
 }
 
 @MainActor
@@ -35,8 +39,15 @@ final class AppModel: ObservableObject {
     @AppStorage("lastFolder") var lastFolder = ""
     @AppStorage("zoom") var zoom = 3
     @AppStorage("simulate") var simulate = false
+    /// Measured print speed, mm of tape per second; 0 until a print has been timed.
+    @AppStorage("mmPerSecond") var mmPerSecond = 0.0
+    @Published var pauseRequested = false
 
-    @Published var queue: [QueueItem] = []
+    @Published var queue: [QueueItem] = [] { didSet { if restored { saveQueue() } } }
+    @Published var history: [PrintBatch] = []
+    private var restored = false
+    let store = QueueStore(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("SupvanMac", isDirectory: true))
     @Published var selection: QueueItem.ID?
     @Published var found: [DiscoveredPrinter] = []
     @Published var connected = false
@@ -67,6 +78,9 @@ final class AppModel: ObservableObject {
     }
 
     init() {
+        defer { restored = true }
+        history = store.loadHistory()
+        restore(store.loadQueue(), asDone: false)
         log.onLine = { [weak self] line in
             Task { @MainActor in
                 guard let self else { return }
@@ -309,36 +323,120 @@ final class AppModel: ObservableObject {
 
     // MARK: Printing
 
+    // MARK: Saved queue and history
+
+    func saved(_ i: QueueItem) -> SavedLabel {
+        SavedLabel(path: i.url.path, name: i.url.lastPathComponent, dots: i.designed ? i.image : nil, lengthMM: i.lengthMM,
+                   edits: i.edits, copies: i.copies, skip: i.skip, done: i.state == .done)
+    }
+
+    private func saveQueue() {
+        do { try store.saveQueue(queue.map(saved)) } catch { message = "Could not save the queue: \(error)" }
+    }
+
+    /// Put saved labels in the queue. Files are read again (current threshold, then their edits);
+    /// files that have gone are left out and counted.
+    func restore(_ labels: [SavedLabel], asDone: Bool) {
+        var missing = 0
+        for l in labels {
+            let url = URL(fileURLWithPath: l.path)
+            if let b = l.dots?.bitmap {
+                queue.append(QueueItem(url: url, image: b, warnings: [], state: asDone && l.done ? .done : .ready, designed: true,
+                                       lengthMM: l.lengthMM, copies: l.copies, skip: l.skip))
+            } else if let loaded = try? ImageLoader.load(url, threshold: UInt8(clamping: threshold)) {
+                var item = QueueItem(url: url, image: loaded.bitmap, warnings: loaded.warnings, state: asDone && l.done ? .done : .ready,
+                                     lengthMM: l.lengthMM, copies: l.copies, skip: l.skip)
+                if !l.edits.isIdentity {
+                    item.original = loaded.bitmap
+                    item.edits = l.edits
+                    item.image = l.edits.apply(loaded.bitmap)
+                    item.warnings = ImageLoader.warnings(for: item.image)
+                }
+                queue.append(item)
+            } else {
+                missing += 1
+            }
+        }
+        if missing > 0 { message = "\(missing) file\(missing == 1 ? "" : "s") no longer exist\(missing == 1 ? "s" : "") and were left out." }
+        if selection == nil { selection = queue.first?.id }
+    }
+
+    /// Add a past batch back to the queue, ready to print.
+    func reprint(_ b: PrintBatch) {
+        restore(b.labels.map { var l = $0; l.done = false; l.skip = false; return l }, asDone: false)
+        selection = queue.last?.id
+    }
+
+    func clearHistory() {
+        try? store.clearHistory()
+        history = []
+    }
+
+    func copies(for item: QueueItem) -> Int { max(1, item.copies ?? copies) }
+
+    /// What is left to print: not done, not skipped.
+    var pending: [QueueItem] { queue.filter { $0.state != .done && !$0.skip } }
+
+    var estimate: QueuePlan.Estimate {
+        QueuePlan.estimate(pending.map { .init(lengthMM: layout(for: $0).labelLengthMM, copies: copies(for: $0)) },
+                           gapMM: tapeKind == .dieCut ? (tape?.gapMM ?? 0) : 0,
+                           mmPerSecond: mmPerSecond > 0 ? mmPerSecond : nil)
+    }
+
     func printAll() {
         guard let d = driver, !busy else { return }
-        let items = queue.filter { $0.state != .done }
+        let items = pending
         guard !items.isEmpty else { return }
         busy = true
-        progress = (0, items.count * max(1, copies))
-        let copies = max(1, self.copies), density = self.density, tape = self.tapeKind
+        pauseRequested = false
+        progress = (0, items.reduce(0) { $0 + copies(for: $1) })
+        let density = self.density, tape = self.tapeKind
         printTask = Task { [weak self] in
             guard let self else { return }
             var done = 0
             for item in items {
-                if Task.isCancelled { break }
+                if Task.isCancelled || self.pauseRequested { break }
+                guard let cur = self.queue.first(where: { $0.id == item.id }), !cur.skip else { continue }
                 self.set(item.id, .printing)
-                let layout = self.layout(for: item)
-                let job = PrintJob(pages: [layout.page(for: item.image)], copies: copies, density: density,
+                let layout = self.layout(for: cur)
+                let n = self.copies(for: cur)
+                let job = PrintJob(pages: [layout.page(for: cur.image)], copies: n, density: density,
                                    tape: tape, labelLengthMM: layout.labelLengthMM)
+                let start = Date()
                 do {
                     try await d.print(job)
-                    done += copies
+                    let speed = QueuePlan.updatedSpeed(old: self.mmPerSecond > 0 ? self.mmPerSecond : nil,
+                                                       mm: layout.labelLengthMM * n, seconds: Date().timeIntervalSince(start))
+                    if let speed, !self.simulate { self.mmPerSecond = speed }
+                    done += n
                     self.progress = (done, self.progress.total)
                     self.set(item.id, .done)
+                    self.lastPrinted = (cur.image, layout.labelLengthMM)
                 } catch {
                     self.set(item.id, .failed("\(error)"))
-                    self.message = "\(item.url.lastPathComponent): \(error)"
+                    self.message = "\(cur.url.lastPathComponent): \(error)"
                     break
                 }
             }
+            let printed = items.filter { i in self.queue.first { $0.id == i.id }?.state == .done }
+            if !printed.isEmpty, !self.simulate {
+                let batch = PrintBatch(labels: printed.compactMap { i in self.queue.first { $0.id == i.id } }.map(self.saved))
+                if let h = try? self.store.record(batch) { self.history = h }
+            }
+            if self.pauseRequested { self.message = "Paused. Print continues with what is left." }
+            self.pauseRequested = false
             if let s = try? await d.status() { self.status = s }
             self.busy = false
         }
+    }
+
+    /// Stop after the label that is printing now; the rest stay queued.
+    func pause() { pauseRequested = true }
+
+    func retry(_ id: QueueItem.ID) { set(id, .ready) }
+
+    func update(_ id: QueueItem.ID, _ change: (inout QueueItem) -> Void) {
+        if let i = queue.firstIndex(where: { $0.id == id }) { change(&queue[i]) }
     }
 
     func cancel() {

@@ -77,22 +77,21 @@ struct QueueList: View {
     var body: some View {
         List(selection: $m.selection) {
             ForEach(m.queue) { item in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(item.url.lastPathComponent).lineLimit(1)
-                        Text("\(item.image.width) x \(item.image.height) px, \(m.length(for: item.image)) mm")
-                            .font(.caption).foregroundStyle(.secondary)
+                QueueRow(item: item)
+                    .tag(item.id)
+                    .contextMenu {
+                        if case .failed = item.state { Button("Retry") { m.retry(item.id) } }
+                        if item.state == .done { Button("Print again") { m.retry(item.id) } }
+                        Button(item.skip ? "Include" : "Skip") { m.update(item.id) { $0.skip.toggle() } }
+                        Menu("Copies") {
+                            Button("Use the default (\(m.copies))") { m.update(item.id) { $0.copies = nil } }
+                            ForEach([1, 2, 3, 5, 10, 20], id: \.self) { n in Button("\(n)") { m.update(item.id) { $0.copies = n } } }
+                        }
+                        Divider()
+                        Button("Remove", role: .destructive) { m.queue.removeAll { $0.id == item.id } }
                     }
-                    Spacer()
-                    switch item.state {
-                    case .ready: if !(item.warnings + m.layout(for: item).warnings(for: item.image)).isEmpty { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
-                    case .printing: ProgressView().controlSize(.small)
-                    case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    case .failed: Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
-                    }
-                }
-                .tag(item.id)
             }
+            .onMove { m.queue.move(fromOffsets: $0, toOffset: $1) }
             .onDelete { m.queue.remove(atOffsets: $0) }
         }
         .overlay {
@@ -101,11 +100,48 @@ struct QueueList: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            HStack {
-                Button("Clear done") { m.queue.removeAll { $0.state == .done } }
-                Spacer()
-                Button("Clear all") { m.queue.removeAll(); m.selection = nil }
+            VStack(alignment: .leading, spacing: 6) {
+                if !m.pending.isEmpty {
+                    let e = m.estimate
+                    Text("\(e.labels) label\(e.labels == 1 ? "" : "s"), \(e.tapeMM) mm of tape\(e.seconds.map { ", about \(QueuePlan.duration($0))" } ?? "")")
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+                HStack {
+                    Button("Clear done") { m.queue.removeAll { $0.state == .done } }
+                    Spacer()
+                    Button("Clear all") { m.queue.removeAll(); m.selection = nil }
+                }
             }.padding(8)
+        }
+    }
+}
+
+struct QueueRow: View {
+    @EnvironmentObject var m: AppModel
+    let item: QueueItem
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text(item.url.lastPathComponent).lineLimit(1).strikethrough(item.skip)
+                Text("\(item.image.width) x \(item.image.height) px, \(m.layout(for: item).labelLengthMM) mm")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .opacity(item.skip ? 0.5 : 1)
+            Spacer()
+            Stepper(value: Binding(get: { m.copies(for: item) }, set: { v in m.update(item.id) { $0.copies = v } }), in: 1...99) {
+                Text("x\(m.copies(for: item))").monospacedDigit()
+                    .foregroundStyle(item.copies == nil ? .secondary : .primary)
+            }
+            .fixedSize()
+            .help("Copies of this label")
+            .accessibilityLabel("Copies")
+            switch item.state {
+            case .ready: if !(item.warnings + m.layout(for: item).warnings(for: item.image)).isEmpty { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
+            case .printing: ProgressView().controlSize(.small)
+            case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            case .failed(let e): Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).help(e)
+            }
         }
     }
 }
@@ -236,18 +272,20 @@ struct SettingsBar: View {
             Toggle("Length from image", isOn: $m.autoLength).toggleStyle(.checkbox)
             Stepper("Length \(m.labelLengthMM) mm", value: $m.labelLengthMM, in: 10...200).disabled(m.autoLength).fixedSize()
             Stepper("Density \(m.density)", value: $m.density, in: m.profile.densityRange).fixedSize()
-            Stepper("Copies \(m.copies)", value: $m.copies, in: 1...99).fixedSize()
+            Stepper("Default copies \(m.copies)", value: $m.copies, in: 1...99).fixedSize()
             Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }.fixedSize()
             Spacer()
             if m.busy {
                 ProgressView(value: Double(m.progress.done), total: Double(max(1, m.progress.total))).frame(width: 120)
                 Text("\(m.progress.done)/\(m.progress.total)")
+                Button(m.pauseRequested ? "Pausing…" : "Pause") { m.pause() }.disabled(m.pauseRequested)
+                    .help("Stop after the label printing now")
                 Button("Cancel") { m.cancel() }
             } else {
-                Button("Print \(m.queue.filter { $0.state != .done }.count * max(1, m.copies))") { m.printAll() }
+                Button("Print \(m.estimate.labels)") { m.printAll() }
                     .keyboardShortcut("p")
                     .buttonStyle(.borderedProminent)
-                    .disabled(!m.connected || m.queue.allSatisfy { $0.state == .done })
+                    .disabled(!m.connected || m.pending.isEmpty)
             }
         }
         .padding(10)

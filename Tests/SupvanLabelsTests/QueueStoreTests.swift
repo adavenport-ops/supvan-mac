@@ -1,0 +1,52 @@
+import Foundation
+import SupvanCore
+import XCTest
+@testable import SupvanLabels
+
+final class QueueStoreTests: XCTestCase {
+    var dir: URL!
+
+    override func setUp() {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("queue-store-\(UUID().uuidString)")
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+
+    func testPackedBitmapRoundTrips() {
+        for (w, h) in [(1, 1), (3, 5), (240, 96), (7, 9)] {
+            let b = Bitmap(width: w, height: h) { x, y in (x * 7 + y * 3) % 5 == 0 }
+            XCTAssertEqual(PackedBitmap(b).bitmap, b, "\(w)x\(h)")
+        }
+        XCTAssertNil(PackedBitmap(width: 8, height: 8, bits: "AA==").bitmap)   // wrong length
+    }
+
+    func testQueueSurvivesARestart() throws {
+        let s = QueueStore(directory: dir)
+        XCTAssertEqual(s.loadQueue(), [])
+        let q = [SavedLabel(path: "/tmp/a.png", name: "a.png", edits: ImageEdits(crop: true, scale: 2), copies: 3),
+                 SavedLabel(path: "/designer/x", name: "x", dots: TestPattern.borderAndGrid(lengthMM: 20), lengthMM: 20, skip: true)]
+        try s.saveQueue(q)
+        let back = QueueStore(directory: dir).loadQueue()
+        XCTAssertEqual(back, q)
+        XCTAssertEqual(back[1].dots?.bitmap, TestPattern.borderAndGrid(lengthMM: 20))
+    }
+
+    func testHistoryNewestFirstAndCapped() throws {
+        let s = QueueStore(directory: dir)
+        for i in 0..<(QueueStore.historyLimit + 5) {
+            try s.record(PrintBatch(date: Date(timeIntervalSince1970: Double(i) * 60), labels: [SavedLabel(path: "/p\(i)", name: "p\(i)", copies: 2)]))
+        }
+        let h = s.loadHistory()
+        XCTAssertEqual(h.count, QueueStore.historyLimit)
+        XCTAssertEqual(h.first?.labels.first?.name, "p\(QueueStore.historyLimit + 4)")
+        XCTAssertEqual(h.first?.count, 2)
+        try s.clearHistory()
+        XCTAssertEqual(s.loadHistory(), [])
+    }
+
+    func testCorruptFileIsEmptyNotACrash() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("{nope".utf8).write(to: dir.appendingPathComponent("queue.json"))
+        XCTAssertEqual(QueueStore(directory: dir).loadQueue(), [])
+    }
+}
