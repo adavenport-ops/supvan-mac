@@ -166,7 +166,7 @@ Design once, print a batch: a template is a JSON layout in printer dots with `{{
 e11print templates                                   # 14 starters: asset tags, cable flags, Wi-Fi QR...
 e11print render --template wifi-qr --out previews    # preview with sample values; never prints
 e11print --template asset-tag-qr --data assets.xlsx --sheet Laptops
-e11print icons guitar                                # 2,506 searchable 1-bit icons
+e11print icons guitar                                # 2,506 icons and 3,263 brand marks, searchable
 ```
 
 See [docs/TEMPLATES.md](docs/TEMPLATES.md) (with a gallery) and [docs/ICONS.md](docs/ICONS.md).

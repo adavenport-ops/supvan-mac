@@ -1,6 +1,9 @@
 // Bundled 1-bit icons, pre-rasterised at fixed dot sizes (scripts/gen-icons.mjs)
 // and stored raw-deflated in Resources/Icons/*.sif.z. Lookup by name, search by
-// name and tag. Lucide icons: ISC licence (licenses/Lucide-ISC.txt).
+// name and tag.
+//   lucide: Lucide icons, ISC licence (licenses/Lucide-ISC.txt).
+//   brands: Simple Icons brand marks, CC0 entries only. Trademarks of their
+//           owners; see TRADEMARKS.md.
 
 import Foundation
 
@@ -17,6 +20,8 @@ public final class IconSet: @unchecked Sendable {   // immutable after init
     public let sizes: [Int]
     public let names: [String]
     let tags: [[String]]
+    /// Each tag split into words, for search ("raspberry pi" -> raspberry, pi).
+    let tagWords: [[String]]
     private let table: [UInt8]
     private let offsets: [Int]   // start of each icon's first bitmap
     private let index: [String: Int]
@@ -42,6 +47,7 @@ public final class IconSet: @unchecked Sendable {   // immutable after init
         }
         guard p == raw.count else { throw LabelError.template("Icon table \(id) has \(raw.count - p) stray bytes") }
         self.id = id; self.sizes = sizes; self.names = names; self.tags = tags
+        self.tagWords = tags.map { ts in Array(Set(ts.flatMap { $0.split { $0 == " " || $0 == "-" || $0 == "." }.map(String.init) })) }
         self.table = raw; self.offsets = offsets
         self.index = Dictionary(names.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
     }
@@ -62,9 +68,9 @@ public final class IconSet: @unchecked Sendable {   // immutable after init
 }
 
 public enum Icons {
-    /// Every bundled set. Lucide today; more sets are added the same way.
+    /// Every bundled set, in lookup order: a bare name resolves to the first set that has it.
     public static let sets: [IconSet] = {
-        ["lucide"].compactMap { id in
+        ["lucide", "brands"].compactMap { id in
             guard let url = Bundle.module.url(forResource: id, withExtension: "sif.z", subdirectory: "Resources/Icons"),
                   let data = try? Data(contentsOf: url) else { return nil }
             return try? IconSet(id: id, deflated: Array(data))
@@ -83,6 +89,9 @@ public enum Icons {
 
     /// Ranked matches for a free-text query. Every word must hit the name or a tag.
     /// Exact name beats name prefix beats name word beats tag.
+    /// Shown wherever brand marks are offered.
+    public static let trademarkNote = "Brand marks are trademarks of their owners. Use them to label your own equipment or to refer to the brand (nominative use); no endorsement is implied. See TRADEMARKS.md."
+
     public static func search(_ query: String, limit: Int = 50) -> [IconMatch] {
         let words = query.lowercased().split { $0 == " " || $0 == "-" || $0 == "," }.map(String.init)
         guard !words.isEmpty else { return [] }
@@ -96,7 +105,7 @@ public enum Icons {
                 for w in words {
                     var best = 0
                     if parts.contains(w) { best = 40 } else if parts.contains(where: { $0.hasPrefix(w) }) { best = 25 }
-                    for t in set.tags[i] where best < 20 {
+                    for t in set.tagWords[i] where best < 20 {
                         if t == w { best = 20 } else if t.hasPrefix(w) { best = max(best, 10) }
                     }
                     if best == 0 { all = false; break }
