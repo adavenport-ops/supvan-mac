@@ -113,14 +113,23 @@ public struct SavedSpreadsheetMapping: Codable, Sendable {
 
     public let key: Key
     private let bindings: [String: Binding]
+    public let quantityHeader: String?
 
     public static func key(templateID: String, template: Template, table: SpreadsheetTable) -> Key {
         Key(templateID: templateID, fields: template.fields.sorted(), headers: table.columns.map(\.header).sorted())
     }
 
     /// A blank or repeated header cannot identify the same column in a future file.
-    public init?(templateID: String, template: Template, table: SpreadsheetTable, mapping: SpreadsheetMapping) {
+    public init?(templateID: String, template: Template, table: SpreadsheetTable, mapping: SpreadsheetMapping, quantityColumn: Int? = nil) {
         let groups = Dictionary(grouping: table.columns, by: \.header)
+        if let quantityColumn {
+            guard table.columns.indices.contains(quantityColumn) else { return nil }
+            let header = table.columns[quantityColumn].header
+            guard !header.isEmpty, groups[header]?.count == 1 else { return nil }
+            quantityHeader = header
+        } else {
+            quantityHeader = nil
+        }
         var saved: [String: Binding] = [:]
         for field in template.fields {
             switch mapping.bindings[field] {

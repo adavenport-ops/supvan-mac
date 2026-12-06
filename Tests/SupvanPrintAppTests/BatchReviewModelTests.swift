@@ -9,6 +9,64 @@ final class BatchReviewModelTests: XCTestCase {
         .barcode(.init(x: 6, y: 44, h: 32, data: "{{code}}"))
     ])
 
+    @MainActor
+    func testQuantityReviewAndQueueAgreeOnLabelsAndTape() throws {
+        let table = try SpreadsheetTable.parse("title,code,Qty\nPliers,P1, 6 \nHammer,H3,2")
+        var review = BatchReviewModel(template: template, table: table, values: [:],
+                                      templateID: UUID().uuidString, defaultCopies: 3)
+        XCTAssertEqual(try review.labels().map(\.copies), [3, 3])
+        review.quantityColumn = 2
+        let total = try review.estimate(gapMM: 0)
+        XCTAssertEqual(total.labels, 8)
+        XCTAssertEqual(total.tapeMM, 360)
+        XCTAssertEqual(try review.estimate(gapMM: 3).tapeMM, 384)
+        review.excluded.insert(2)
+        let app = AppModel(persist: false)
+        app.add(spreadsheet: try review.labels(), requiredTape: .continuous)
+        XCTAssertEqual(app.pending.count, 1)
+        XCTAssertEqual(app.pending.first?.copies, 6)
+        XCTAssertEqual(app.pending.first?.requiredTape, .continuous)
+        let estimate = try review.estimate(gapMM: app.estimatedGapMM)
+        XCTAssertEqual(app.estimate.labels, estimate.labels)
+        XCTAssertEqual(app.estimate.tapeMM, estimate.tapeMM)
+    }
+
+    func testInvalidIncludedQuantityBlocksWholeImport() throws {
+        for value in ["", "0", "-1", "1.5", "100", "six", "999999999999999999999999"] {
+            let table = try SpreadsheetTable.parse("title,code,Qty\nPliers,P1,99\nHammer,H3,\(value)")
+            var review = BatchReviewModel(template: template, table: table, values: [:], templateID: UUID().uuidString)
+            review.quantityColumn = 2
+            XCTAssertThrowsError(try review.estimate(gapMM: 0))
+            XCTAssertThrowsError(try review.labels()) { error in
+                XCTAssertEqual((error as? BatchReviewModel.RowProblem)?.row, 2)
+            }
+            review.lastRow = "1"
+            XCTAssertEqual(try review.estimate(gapMM: 0).labels, 99)
+        }
+    }
+
+    func testQuantityMappingRestoresByNameAndCanBeForgotten() throws {
+        let suite = UUID().uuidString
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        func model(_ csv: String) throws -> BatchReviewModel {
+            BatchReviewModel(template: template, table: try SpreadsheetTable.parse(csv), values: [:],
+                             templateID: "tools", preferences: preferences)
+        }
+        var initial = try model("title,code,Count\nPliers,P1,6")
+        initial.quantityColumn = 2
+        initial.rememberMapping(true, in: preferences)
+        let reordered = try model("Count,title,code\n7,Pliers,P1")
+        XCTAssertEqual(reordered.quantityColumn, 0)
+        XCTAssertEqual(try reordered.labels().first?.copies, 7)
+        reordered.rememberMapping(false, in: preferences)
+        XCTAssertNil(try model("Count,title,code\n7,Pliers,P1").quantityColumn)
+        var duplicate = try model("Count,title,code,Count\n6,Pliers,P1,8")
+        duplicate.quantityColumn = 3
+        XCTAssertNil(duplicate.reusableMapping)
+        XCTAssertEqual(try duplicate.estimate(gapMM: 0).labels, 8)
+    }
+
     func testRowProofsEqualQueuedLabelsAndBadRowsCanBeExcluded() throws {
         let table = try SpreadsheetTable.parse("Display,Barcode\nPliers,P1\nWrench,Ü\nHammer,H3")
         var review = BatchReviewModel(template: template, table: table, values: [:], templateID: UUID().uuidString)

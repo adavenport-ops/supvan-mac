@@ -82,6 +82,8 @@ If an included queue row needs different tape, the app blocks the run before sen
 
 ### Spreadsheet batches
 
+Under **Copies per row**, choose a quantity column or keep the displayed default. A value of 6 queues one editable row with six copies. Included rows need a whole quantity from 1 to 99. Untick a row to omit it. The footer totals the included labels and estimated tape, including the known gap for die-cut stock. For example, six 45 mm continuous labels use an estimated 270 mm. Queue shows the total for all pending work.
+
 1. Choose **Add to Queue → One per row of a CSV or Excel file…**. Open a CSV, TSV or XLSX file. For a workbook, choose a worksheet.
 2. Under **Match columns**, choose a spreadsheet column or the label’s current field value for each template field. The app suggests unambiguous matches. Column letters distinguish repeated or blank headers. A field with only a gallery example still needs a source.
 3. Review the printed-dot previews. Row 1 is the first data record after the header. Set a first and last row or untick individual rows to omit them. A missing mapped cell or unrenderable barcode identifies the affected row.

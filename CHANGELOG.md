@@ -7,6 +7,8 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- Map a spreadsheet quantity column and review the label count and estimated tape before queueing.
+
 - Map spreadsheet columns to label fields, preview individual rows, omit rows and remember named column matches for later imports.
 - Add a date layer with a local date, optional time and calendar-day offset. Reprinting uses the artwork approved for the original label.
 - Reprint the last label or an individual saved print directly from Queue or History.

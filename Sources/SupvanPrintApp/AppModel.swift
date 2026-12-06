@@ -467,12 +467,16 @@ final class AppModel: ObservableObject {
     }
 
     /// Labels rendered by the designer go straight into the print queue.
-    func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String])], requiredTape: TapeKind? = nil) {
+    func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String], copies: Int?)], requiredTape: TapeKind? = nil) {
         queue.append(contentsOf: bitmaps.map { b in
             QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings,
-                      designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width), requiredTape: requiredTape)
+                      designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width), requiredTape: requiredTape, copies: b.copies)
         })
         selection = queue.last?.id
+    }
+
+    func add(spreadsheet labels: [LabelBatch.Label], requiredTape: TapeKind?) {
+        add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings, $0.copies) }, requiredTape: requiredTape)
     }
 
     func addTestPattern() {
@@ -980,10 +984,12 @@ final class AppModel: ObservableObject {
     /// What is left to print: not done, not skipped.
     var pending: [QueueItem] { queue.filter { $0.state != .done && !$0.skip } }
 
+    var estimatedGapMM: Int { tapeKind == .dieCut ? (tape?.gapMM ?? 0) : 0 }
+
     var estimate: QueuePlan.Estimate {
         var estimate = QueuePlan.estimate(
             pending.map { .init(lengthMM: layout(for: $0).labelLengthMM, copies: copies(for: $0)) },
-            gapMM: tapeKind == .dieCut ? (tape?.gapMM ?? 0) : 0,
+            gapMM: estimatedGapMM,
             mmPerSecond: mmPerSecond > 0 ? mmPerSecond : nil)
         if cutMode == .timed, let printSeconds = estimate.seconds {
             estimate.seconds = printSeconds + max(0, estimate.labels - 1) * cutIntervalSeconds
