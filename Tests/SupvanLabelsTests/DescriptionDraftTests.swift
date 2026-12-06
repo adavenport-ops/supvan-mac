@@ -55,6 +55,11 @@ final class DescriptionDraftTests: XCTestCase {
         let suggestion = DraftContentSuggestion(title: "Spare keys", subtitle: "Drawer 2", qr: "bin:07")
         let result = try DescriptionDraft.interpreting(prompt, content: suggestion)
         XCTAssertEqual(result, .init(title: "Spare keys", subtitle: "Drawer 2", qr: "bin:07"))
+        for verb in ["titled", "named"] {
+            let revision = "Make a framed label \(verb) Spare keys with subtitle Drawer 2 and a QR code for bin:07"
+            let revised = try DescriptionDraft.interpreting(revision, previous: .init(title: "Before"), content: suggestion)
+            XCTAssertEqual(revised, .init(title: "Spare keys", subtitle: "Drawer 2", qr: "bin:07", style: .init(framed: true)))
+        }
         for changed in [
             DraftContentSuggestion(title: "Spare Keys", subtitle: "Drawer 2", qr: "bin:07"),
             DraftContentSuggestion(title: "Spare", subtitle: "Drawer 2", qr: "bin:07"),

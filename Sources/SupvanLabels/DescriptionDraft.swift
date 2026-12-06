@@ -90,7 +90,7 @@ public struct DescriptionDraft: Equatable, Sendable {
         unquoted.append(lead)
         guard closingQuote == nil else { throw LabelError.template("Close the quote around the label text or QR value.") }
         // The built-in interpreter accepts a bare title only when a cue separates it from directions.
-        let cue = #"(?i)^\s*(?:(?:please\s+)?(?:make|create|design)\s+(?:me\s+)?(?:an?\s+)?)?(?:label\s+(?:that\s+says|reading|saying|for|called)|(?:change|set)\s+(?:the\s+)?title\s+to|title:)\s+"#
+        let cue = #"(?i)^\s*(?:(?:please\s+)?(?:make|create|design)\s+(?:me\s+)?(?:an?\s+)?)?(?:label\s+(?:that\s+says|reading|saying|for|called|named|titled)|(?:change|set)\s+(?:the\s+)?title\s+to|title:)\s+"#
         let titleCue = prompt.range(of: cue, options: .regularExpression)
         if assigned.isEmpty, let prefix = titleCue {
             let title = String(prompt[prefix.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -105,7 +105,7 @@ public struct DescriptionDraft: Equatable, Sendable {
         let removesSubtitle = matches(#"\b(no|without|remove)\s+(?:the\s+)?subtitle\b"#, directions)
         let removesQR = matches(#"\b(no|without|remove)\s+(?:the\s+)?qr\b"#, directions)
         if let content {
-            let wantsTitle = titleCue != nil || matches(#"\b(title|heading|first line|called|says|saying|reads|reading)\b"#, directions)
+            let wantsTitle = titleCue != nil || matches(#"\b(title|titled|heading|first line|called|named|says|saying|reads|reading)\b"#, directions)
             let requests = [("title", content.title, previous == nil || wantsTitle),
                             ("subtitle", content.subtitle, wantsSubtitle && !removesSubtitle),
                             ("qr", content.qr, wantsQR && !removesQR)]
@@ -176,7 +176,7 @@ public struct DescriptionDraft: Equatable, Sendable {
         let cue: String
         switch key {
         case "title":
-            cue = #"\b(?:label\s+(?:for|that\s+(?:says|reads)|called|named|reading|saying)|(?:title|heading|first line)(?:\s+(?:to|is|of|should be|reading|saying))?)\s*[:=]?\s*$"#
+            cue = #"\b(?:label\s+(?:for|that\s+(?:says|reads)|called|named|titled|reading|saying)|(?:title|heading|first line)(?:\s+(?:to|is|of|should be|reading|saying))?)\s*[:=]?\s*$"#
         case "subtitle":
             cue = #"\b(?:subtitle|subheading|second line)(?:\s+(?:to|is|of|should be|reading|saying))?\s*[:=]?\s*$"#
         default:
