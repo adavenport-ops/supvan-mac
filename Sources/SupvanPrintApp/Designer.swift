@@ -187,10 +187,6 @@ struct DesignerView: View {
                 .frame(minWidth: 280, idealWidth: 300, maxWidth: 380)
         }
         .defaultFocus($canvasFocused, true)
-        .background(DesignerSelectAllShortcut {
-            m.editor.selectAll()
-            canvasFocused = true
-        })
         .onAppear(perform: openPending)
         .onChange(of: app.pendingTemplate) { openPending() }
         .toolbar {
@@ -302,6 +298,9 @@ struct DesignCanvas: View {
             .focusable()
             .focused($focused)
             .focusEffectDisabled()
+            .onCommand(#selector(NSResponder.selectAll(_:))) {
+                m.editor.selectAll()
+            }
             .onCopyCommand(perform: copyAction)
             .onPasteCommand(of: [DesignerModel.layerType]) { (providers: [NSItemProvider]) in
                 if let provider = providers.first { m.pasteLayers(from: provider) }
