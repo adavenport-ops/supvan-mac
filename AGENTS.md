@@ -48,6 +48,9 @@ Hard rules:
   Simulator toggle otherwise. Thermal paper and labels cost money; a wedged job
   can need a power cycle.
 - Run `e11print status` before a print. Do not print with any error reported.
+- MCP: never call `confirm_print` on a real printer without that same go-ahead,
+  and never add a tool or automation that prints without a staged job and
+  `confirm_print` (ADR 0002).
 - The printer accepts one Bluetooth connection. If it does not answer, the phone
   app probably holds it. Do not retry in a loop.
 - Every hardware run keeps its frame log. Attach it to the issue or PR.

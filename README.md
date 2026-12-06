@@ -158,7 +158,19 @@ PNG ─ImageIO─▶ 1-bit Bitmap ─LabelLayout─▶ 96 x N page ─profile─
     ─LZMA─▶ streams ─7E 5A frames─▶ FrameChannel ─CoreBluetooth FEE7/FEC1─▶ printer
 ```
 
+## MCP server (experimental)
+
+`supvan-mcp` lets Claude check the printer, preview labels at true dot size, and print them. Printing always takes two calls: stage a job and show the preview, then `confirm_print`. See [docs/MCP.md](docs/MCP.md).
+
+```sh
+swift build -c release --product supvan-mcp
+claude mcp add supvan -- "$PWD/.build/release/supvan-mcp" --simulate
+```
+
 ## Known limitations and roadmap
+
+See [ROADMAP.md](ROADMAP.md) for the plan.
+
 
 - No real-hardware print with this code yet; the two E11 profiles disagree (ADR 0001) and a bring-up test decides the default.
 - macOS only for printing. `SupvanCore` and the simulated CLI run on Linux.
