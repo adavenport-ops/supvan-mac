@@ -95,12 +95,12 @@ public enum Icons {
     /// Shown wherever brand marks are offered.
     public static let trademarkNote = "Brand marks are trademarks of their owners. Use them to label your own equipment or to refer to the brand (nominative use); no endorsement is implied. See TRADEMARKS.md."
 
-    public static func search(_ query: String, limit: Int = 50) -> [IconMatch] {
+    public static func search(_ query: String, limit: Int = 50, setID: String? = nil) -> [IconMatch] {
         let words = query.lowercased().split { $0 == " " || $0 == "-" || $0 == "," }.map(String.init)
         guard !words.isEmpty else { return [] }
         let whole = words.joined(separator: "-")
         var out: [IconMatch] = []
-        for set in sets {
+        for set in sets where setID == nil || set.id == setID {
             for (i, name) in set.names.enumerated() {
                 let parts = set.nameParts[i]
                 var score = 0

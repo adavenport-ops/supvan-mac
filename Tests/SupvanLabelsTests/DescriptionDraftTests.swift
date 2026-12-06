@@ -85,6 +85,62 @@ final class DescriptionDraftTests: XCTestCase {
         XCTAssertEqual(revised, .init(title: "Title 01", subtitle: "Drawers", qr: "id:/02"))
     }
 
+    func testNamedIconsWorkOfflineAndRemainEditableAcrossRevisions() throws {
+        var draft = try DescriptionDraft.interpreting("Make a label for Spare keys with a cat icon")
+        XCTAssertEqual(draft, .init(title: "Spare keys", icon: "cat"))
+        draft = try DescriptionDraft.interpreting("Frame the label and add a QR for “Item/02”", previous: draft)
+        draft = try DescriptionDraft.interpreting("Use an icon of a turtle", previous: draft, suggested: .init(framed: false))
+        XCTAssertEqual(draft, .init(title: "Spare keys", qr: "Item/02", icon: "turtle", style: .init(framed: true)))
+        XCTAssertEqual(try DescriptionDraft.interpreting("Remove the icon", previous: draft),
+                       .init(title: "Spare keys", qr: "Item/02", style: .init(framed: true)))
+        XCTAssertEqual(try DescriptionDraft.interpreting("Label “a cat icon”"), .init(title: "a cat icon"))
+        XCTAssertThrowsError(try DescriptionDraft.interpreting("Use an imaginary-monster icon", previous: draft))
+        XCTAssertThrowsError(try DescriptionDraft.interpreting("Add two icons", previous: draft))
+        XCTAssertThrowsError(try DescriptionDraft(title: "Keys", icon: "missing-icon").template(on: original, profile: .eSeries))
+        let standalone = try DescriptionDraft.interpreting("An icon of a ghost", content: .init(title: "ghost", subtitle: nil, qr: nil))
+        XCTAssertEqual(standalone, .init(icon: "ghost"))
+        let solo = try standalone.template(on: original, profile: .eSeries)
+        XCTAssertEqual(solo.elements.count, 1)
+        guard case .icon(let glyph) = solo.elements[0] else { return XCTFail("Expected editable icon layer") }
+        XCTAssertEqual(glyph.name, "ghost")
+        XCTAssertTrue(try Renderer.render(solo).warnings.isEmpty)
+    }
+
+    func testIllustratedDraftUsesNativeIconDotsAndPreservesQRQuietZone() throws {
+        let prompt = "A framed label titled Spare keys with a cat icon and a QR code for bin:07"
+        let inputs = DraftContentSuggestion(title: "Spare keys", subtitle: nil, qr: "bin:07")
+        let draft = try DescriptionDraft.interpreting(prompt, content: inputs)
+        XCTAssertEqual(draft, .init(title: "Spare keys", qr: "bin:07", icon: "cat", style: .init(framed: true)))
+        for profile in ProtocolProfile.allCases {
+            let template = try draft.template(on: original, profile: profile)
+            let rendered = try Renderer.render(template)
+            XCTAssertTrue(rendered.warnings.isEmpty)
+            XCTAssertTrue(LabelLayout(labelLengthMM: template.lengthMM, profile: profile).warnings(for: rendered.bitmap).isEmpty)
+            guard case .icon(let icon) = template.elements[2], case .qr(let qr) = template.elements[1],
+                  case .text(let title) = template.elements[3], let (set, _) = Icons.find(icon.name),
+                  let native = set.bitmap(icon.name, atMost: icon.size) else { return XCTFail("Missing illustration or QR") }
+            XCTAssertEqual(icon.size, native.size)
+            XCTAssertLessThanOrEqual(icon.x + icon.size, title.x)
+            for y in 0..<icon.size { for x in 0..<icon.size {
+                XCTAssertEqual(rendered.bitmap[icon.x + x, icon.y + y], native.ink[y][x])
+            } }
+            let code = try QRCode.encode(text: qr.data)
+            let margin = 4 * (qr.size / code.size)
+            XCTAssertGreaterThanOrEqual(margin, 8)
+            for y in qr.y - margin..<qr.y + qr.size + margin {
+                for x in qr.x - margin..<qr.x + qr.size + margin
+                    where !(qr.x..<qr.x + qr.size).contains(x) || !(qr.y..<qr.y + qr.size).contains(y) {
+                    XCTAssertFalse(rendered.bitmap[x, y])
+                }
+            }
+        }
+        XCTAssertThrowsError(try draft.template(on: .init(name: "Narrow", lengthMM: 10, elements: []), profile: .eSeries))
+        XCTAssertThrowsError(try draft.template(on: .init(name: "Short", lengthMM: 50, heightDots: 12, elements: []), profile: .eSeries))
+        let hits = Icons.search("cat", setID: "lucide")
+        XCTAssertEqual(hits.first?.name, "cat")
+        XCTAssertTrue(hits.allSatisfy { $0.set == "lucide" })
+    }
+
     func testAmbiguousDescriptionsRequireClarification() {
         let previous = DescriptionDraft(title: "Rope")
         for prompt in ["Add a QR code", "Use a logo", "Change the colour", "Title “unfinished",
