@@ -21,6 +21,7 @@ public enum BLEError: Error, CustomStringConvertible {
     case notFound
     case connectFailed(String)
     case noSupvanService
+    case incompatibleModel(String, Family)
     case disconnected
 
     public var description: String {
@@ -29,6 +30,7 @@ public enum BLEError: Error, CustomStringConvertible {
         case .notFound: return "Could not find the printer. Is it on, and is the phone app closed?"
         case .connectFailed(let s): return "Could not connect: \(s)"
         case .noSupvanService: return "The device does not offer a known Supvan Bluetooth service"
+        case .incompatibleModel(let model, let family): return "\(model) was found. This print workspace supports the \(family.rawValue.uppercased())."
         case .disconnected: return "The printer disconnected"
         }
     }
@@ -48,6 +50,7 @@ private let namePrefixes = ["T0", "E1", "SUPVAN", "KATASYMBOL"]
 
 public func looksLikePrinter(name: String?, services: [CBUUID]) -> Bool {
     if services.contains(where: { s in layouts.contains { $0.service == s } }) { return true }
+    if Lineup.identify(bluetoothName: name) != nil { return true }
     guard let n = name?.uppercased() else { return false }
     return namePrefixes.contains { n.hasPrefix($0) }
 }
@@ -63,6 +66,10 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
     private var writeChar: CBCharacteristic?
     private var notifyChar: CBCharacteristic?
     private var withResponse = false
+    private var advertisements: [UUID: [BluetoothField]] = [:]
+    private var inspection: BluetoothInspection?
+    private var inspectionTimedOut = false
+    private var lastInspection: BluetoothDetails?
 
     private var stateWaiters: [CheckedContinuation<Void, Error>] = []
     private var discovered: [UUID: DiscoveredPrinter] = [:]
@@ -77,8 +84,74 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
         central = CBCentralManager(delegate: self, queue: queue)
     }
 
-    public var connectedName: String? { peripheral?.name }
-    public var connectedID: UUID? { peripheral?.identifier }
+    public var connectedName: String? { queue.sync { peripheral?.name } }
+    public var connectedID: UUID? { queue.sync { peripheral?.identifier } }
+
+    private func linkDetails() -> BluetoothDetails? {
+        guard let p = peripheral, p.state == .connected, let w = writeChar, let n = notifyChar else { return nil }
+        let link = [
+            BluetoothField(name: "Print service", value: w.service?.uuid.uuidString ?? "Unavailable"),
+            BluetoothField(name: "Write characteristic", value: w.uuid.uuidString),
+            BluetoothField(name: "Notification characteristic", value: n.uuid.uuidString),
+            BluetoothField(name: "Write mode", value: withResponse ? "With response" : "Without response"),
+            BluetoothField(name: "Maximum write", value: "\(p.maximumWriteValueLength(for: withResponse ? .withResponse : .withoutResponse)) bytes")
+        ]
+        return BluetoothDetails(identifier: p.identifier, link: link, advertisement: advertisements[p.identifier] ?? [])
+    }
+
+    public var connectionDetails: BluetoothDetails? { queue.sync { linkDetails() } }
+
+    /// Optional, read-only GATT inventory. A missing diagnostic callback cannot hold up printing.
+    public func inspectBluetooth(_ scope: BluetoothReadScope = .standardInformation) async -> BluetoothDetails? {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                guard let p = self.peripheral, var report = self.linkDetails() else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                guard self.inspection == nil, !self.inspectionTimedOut else {
+                    if self.inspectionTimedOut, let previous = self.lastInspection {
+                        continuation.resume(returning: previous)
+                    } else {
+                        report.inspectionNotes = ["Bluetooth discovery is in progress."]
+                        continuation.resume(returning: report)
+                    }
+                    return
+                }
+                let reserved = [self.writeChar, self.notifyChar].compactMap { c -> BluetoothAttribute? in
+                    guard let c, let service = c.service else { return nil }
+                    return BluetoothAttribute(service: service.uuid.uuidString, characteristic: c.uuid.uuidString)
+                }
+                guard reserved.count == 2 else {
+                    report.inspectionNotes = ["The print service changed. Reconnect to inspect Bluetooth values."]
+                    continuation.resume(returning: report)
+                    return
+                }
+                let request = BluetoothInspection(report: report, scope: scope, reserved: Set(reserved),
+                    discover: { p.discoverCharacteristics(nil, for: $0) }, read: { p.readValue(for: $0) },
+                    discoverDescriptors: { p.discoverDescriptors(for: $0) }, readDescriptor: { p.readValue(for: $0) },
+                    readSignal: { p.readRSSI() }) { [weak self] result in
+                        self?.inspection = nil
+                        self?.lastInspection = result
+                        continuation.resume(returning: result)
+                    }
+                self.inspection = request
+                p.discoverServices(nil)
+                self.checkProgress(of: request)
+            }
+        }
+    }
+
+    private func checkProgress(of request: BluetoothInspection) {
+        let progress = request.progress
+        queue.asyncAfter(deadline: .now() + 10) { [weak self, weak request] in
+            guard let self, let request, self.inspection === request else { return }
+            if progress != request.progress { self.checkProgress(of: request); return }
+            // Do not start another discovery on this connection while a late callback is possible.
+            self.inspectionTimedOut = true
+            request.finishWith("Bluetooth discovery timed out. Reconnect to inspect again.")
+        }
+    }
 
     private func poweredOn() async throws {
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
@@ -107,6 +180,7 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
         try await poweredOn()
         queue.sync {
             discovered.removeAll()
+            advertisements.removeAll()
             central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
         }
         try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
@@ -120,12 +194,26 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? p.name
         let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
         guard looksLikePrinter(name: name, services: services) else { return }
+        advertisements[p.identifier] = BluetoothDetails.advertisement(advertisementData, rssi: RSSI.intValue)
         peripherals[p.identifier] = p
         discovered[p.identifier] = DiscoveredPrinter(id: p.identifier, name: name ?? "Unnamed", rssi: RSSI.intValue)
     }
 
+    /// The explicit selection wins. Automatic selection favours a known supported printer, then an unclassified one.
+    static func select(from printers: [DiscoveredPrinter], id: UUID?, family: Family?) -> DiscoveredPrinter? {
+        if let id { return printers.first { $0.id == id } }
+        guard let family else { return printers.first }
+        return printers.first { Lineup.identify(bluetoothName: $0.name)?.family == family }
+            ?? printers.first { Lineup.identify(bluetoothName: $0.name) == nil } ?? printers.first
+    }
+
+    static func checkFamily(_ family: Family, advertisedName: String?, peripheralName: String?) throws {
+        let identity = Lineup.identify(bluetoothName: advertisedName) ?? Lineup.identify(bluetoothName: peripheralName)
+        if let identity, identity.family != family { throw BLEError.incompatibleModel(identity.model, family) }
+    }
+
     /// Connect by identifier (remembered from a scan), else to the strongest printer found.
-    public func connect(to id: UUID?) async throws {
+    public func connect(to id: UUID?, requiringFamily family: Family? = nil) async throws {
         try await poweredOn()
         var target: CBPeripheral?
         if let id {
@@ -133,10 +221,13 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
         }
         if target == nil {
             let found = try await scan(seconds: 5)
-            let pick = id.flatMap { want in found.first { $0.id == want } } ?? found.first
+            let pick = Self.select(from: found, id: id, family: family)
             target = pick.flatMap { p in queue.sync { peripherals[p.id] } }
         }
         guard let p = target else { throw BLEError.notFound }
+        if let family {
+            try queue.sync { try Self.checkFamily(family, advertisedName: discovered[p.identifier]?.name, peripheralName: p.name) }
+        }
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             queue.async {
                 self.peripheral = p
@@ -147,6 +238,7 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
         }
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             queue.async {
+                guard self.peripheral === p, p.state == .connected else { c.resume(throwing: BLEError.disconnected); return }
                 self.setupCont = c
                 p.discoverServices(layouts.map(\.service))
             }
@@ -168,6 +260,11 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
     }
 
     public func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        guard self.peripheral === peripheral else { return }
+        inspection?.finishWith("Printer disconnected during Bluetooth discovery.")
+        inspectionTimedOut = false
+        lastInspection = nil
+        self.peripheral = nil
         writeChar = nil; notifyChar = nil
         for c in [connectCont, setupCont, writeCont].compactMap({ $0 }) { c.resume(throwing: BLEError.disconnected) }
         connectCont = nil; setupCont = nil; writeCont = nil
@@ -176,6 +273,9 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
     }
 
     public func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
+        guard p === peripheral else { return }
+        if let inspection { inspection.didFindServices(p.services, error: error); return }
+        guard setupCont != nil else { return }
         guard error == nil, let services = p.services else {
             setupCont?.resume(throwing: BLEError.connectFailed(error?.localizedDescription ?? "no services")); setupCont = nil
             return
@@ -188,7 +288,10 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
     }
 
     public func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        guard let layout = layouts.first(where: { $0.service == service.uuid }), let chars = service.characteristics,
+        guard p === peripheral else { return }
+        if let inspection { inspection.didFindCharacteristics(in: service, error: error); return }
+        guard setupCont != nil else { return }
+        guard error == nil, let layout = layouts.first(where: { $0.service == service.uuid }), let chars = service.characteristics,
               let n = chars.first(where: { $0.uuid == layout.notify }), let w = chars.first(where: { $0.uuid == layout.write }) else {
             setupCont?.resume(throwing: BLEError.noSupvanService); setupCont = nil
             return
@@ -200,18 +303,39 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
     }
 
     public func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
+        guard p === peripheral, c === notifyChar else { return }
         if let error { setupCont?.resume(throwing: BLEError.connectFailed(error.localizedDescription)) } else { setupCont?.resume() }
         setupCont = nil
     }
 
     public func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
-        guard let v = c.value, !v.isEmpty else { return }
+        guard p === peripheral else { return }
+        guard let n = notifyChar, c.uuid == n.uuid, c.service?.uuid == n.service?.uuid else {
+            inspection?.didRead(c, error: error)
+            return
+        }
+        guard error == nil, let v = c.value, !v.isEmpty else { return }
         onReceive?([UInt8](v))
     }
 
     public func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
         if let error { writeCont?.resume(throwing: BLEError.connectFailed(error.localizedDescription)) } else { writeCont?.resume() }
         writeCont = nil
+    }
+
+    public func peripheral(_ p: CBPeripheral, didDiscoverDescriptorsFor c: CBCharacteristic, error: Error?) {
+        guard p === peripheral else { return }
+        inspection?.didFindDescriptors(for: c, error: error)
+    }
+
+    public func peripheral(_ p: CBPeripheral, didUpdateValueFor descriptor: CBDescriptor, error: Error?) {
+        guard p === peripheral else { return }
+        inspection?.didReadDescriptor(descriptor, error: error)
+    }
+
+    public func peripheral(_ p: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
+        guard p === peripheral else { return }
+        inspection?.didReadSignal(RSSI.intValue, error: error)
     }
 
     public func peripheralIsReady(toSendWriteWithoutResponse p: CBPeripheral) {

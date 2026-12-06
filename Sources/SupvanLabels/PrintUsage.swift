@@ -1,0 +1,87 @@
+import Foundation
+import SupvanCore
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
+
+/// A tagged roll can be recognised when reinserted. Untagged stock must be reset
+/// by the operator when changed, even if another roll is the same kind.
+public struct UsageRoll: Equatable, Sendable {
+    public let kind: TapeKind
+    public let tag: String?
+
+    public init(kind: TapeKind, tag: String?) {
+        self.kind = kind
+        let value = tag?.uppercased() ?? ""
+        self.tag = value.count == 14 && value.allSatisfy(\.isHexDigit)
+            && value != "00000000000000" && value != "FFFFFFFFFFFFFF" ? value : nil
+    }
+
+    fileprivate var key: String { "\(kind.rawValue)/\(tag ?? "manual")" }
+}
+
+/// Counts originate at successful driver completion. A saved queue or retained
+/// history batch may describe the same output many times and is never replayed here.
+public struct PrintUsage: Codable, Equatable, Sendable {
+    private struct Printer: Codable, Equatable, Sendable {
+        var confirmed = 0
+        var rolls = [String: Int]()
+        var confirmedByRun = [String: Int]()
+    }
+    private var printers = [String: Printer]()
+
+    public init() {}
+    public var total: Int { printers.values.reduce(0) { $0 + $1.confirmed } }
+    public func confirmed(for printer: UUID) -> Int { printers[printer.uuidString]?.confirmed ?? 0 }
+    public func remaining(for roll: UsageRoll, printer: UUID) -> Int? { printers[printer.uuidString]?.rolls[roll.key] }
+
+    /// Copies confirmed so far in this execution of one row. A deliberate repeat
+    /// gets a new run ID. Duplicate/out-of-order checkpoints have no extra cost.
+    public mutating func record(printer: UUID, roll: UsageRoll, run: UUID, completed: Int, lengthMM: Int) {
+        var state = printers[printer.uuidString] ?? Printer()
+        let previous = state.confirmedByRun[run.uuidString] ?? 0
+        guard completed > previous, lengthMM > 0 else { return }
+        let additional = completed - previous
+        state.confirmed += additional
+        state.confirmedByRun[run.uuidString] = completed
+        if let remaining = state.rolls[roll.key] {
+            let cost = roll.kind == .continuous ? additional * lengthMM : additional
+            state.rolls[roll.key] = max(0, remaining - cost)
+        }
+        printers[printer.uuidString] = state
+    }
+
+    public mutating func setRemaining(_ amount: Int, for roll: UsageRoll, printer: UUID) {
+        guard amount >= 0 else { return }
+        printers[printer.uuidString, default: Printer()].rolls[roll.key] = amount
+    }
+}
+
+/// Lock a stable sibling before read/modify/atomic replace, so overlapping app
+/// instances cannot discard confirmations. A damaged ledger stays on disk.
+public struct PrintUsageStore: Sendable {
+    public let directory: URL
+    private var file: URL { directory.appendingPathComponent("print-usage.json") }
+
+    public init(directory: URL) { self.directory = directory }
+
+    public func load() throws -> PrintUsage {
+        do { return try JSONDecoder().decode(PrintUsage.self, from: Data(contentsOf: file)) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile { return PrintUsage() }
+    }
+
+    @discardableResult
+    public func update(_ change: (inout PrintUsage) -> Void) throws -> PrintUsage {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fd = open(directory.appendingPathComponent("print-usage.lock").path, O_RDWR | O_CREAT, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { _ = close(fd) }
+        guard flock(fd, LOCK_EX) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        var usage = try load()
+        change(&usage)
+        try JSONEncoder().encode(usage).write(to: file, options: .atomic)
+        return usage
+    }
+}

@@ -1,0 +1,129 @@
+#if os(macOS)
+import SupvanCore
+import SwiftUI
+
+struct PrinterWorkspace: View {
+    @EnvironmentObject var m: AppModel
+    @State private var showDefaults = false
+    @State private var showFamilyGuide = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                PrinterBar()
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+                RollUsageView()
+                if m.connected { PrinterDetailsView(m: m) }
+                Divider()
+                DisclosureGroup("Print defaults on this Mac", isExpanded: $showDefaults) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        PrintSettingsForm()
+                        Picker("Print profile", selection: Binding(get: { m.profile }, set: { m.profile = $0 })) {
+                            Text("E-series (default)").tag(ProtocolProfile.eSeries)
+                            Text("G15").tag(ProtocolProfile.g15)
+                        }
+                        .disabled(m.busy || m.servicingPrinter)
+                        Text("E-series prints all 96 rows. G15 enables alignment, prints the middle 88 rows and trims 2 mm at each end.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if m.profile == .g15 { AlignmentControls() }
+                    }
+                    .frame(maxWidth: 400, alignment: .leading)
+                    .padding(.vertical, 8)
+                }
+                Divider()
+                DisclosureGroup("Supported printers", isExpanded: $showFamilyGuide) {
+                    FamilyGuide()
+                        .padding(.top, 8)
+                }
+            }
+            .frame(maxWidth: 850, alignment: .leading)
+            .padding(20)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+private struct AlignmentControls: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if model.alignmentTarget != nil {
+                let current = model.alignment
+                HStack {
+                    Toggle("Apply print alignment", isOn: Binding(
+                        get: { current.enabled },
+                        set: { model.alignment = PrinterAlignment(enabled: $0, horizontal: current.horizontal, vertical: current.vertical) }
+                    ))
+                    if current != PrinterAlignment() {
+                        Button("Reset alignment") { model.alignment = PrinterAlignment() }
+                    }
+                }
+                if current.enabled {
+                    Stepper("Horizontal: \(current.horizontal * E11Driver.offsetScale) dots",
+                            value: Binding(get: { current.horizontal },
+                                           set: { model.alignment = PrinterAlignment(enabled: true, horizontal: $0, vertical: current.vertical) }),
+                            in: PrinterAlignment.steps)
+                    Stepper("Vertical: \(current.vertical * E11Driver.offsetScale) dots",
+                            value: Binding(get: { current.vertical },
+                                           set: { model.alignment = PrinterAlignment(enabled: true, horizontal: current.horizontal, vertical: $0) }),
+                            in: PrinterAlignment.steps)
+                    Text(model.simulatedConnection
+                         ? "Saved for the simulator. Each step moves the image by two dots."
+                         : "Saved for this printer. Each step moves the image by two dots.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Connect your printer to set G15 print alignment.").foregroundStyle(.secondary)
+            }
+        }
+        .disabled(model.busy || model.servicingPrinter)
+        .monospacedDigit()
+    }
+}
+
+private struct FamilyGuide: View {
+    @State private var search = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("Find a model or Bluetooth name", text: $search)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Find a printer model or Bluetooth name")
+            if matches.isEmpty {
+                Text("No matching printer in the catalogue.").foregroundStyle(.secondary)
+            }
+            ForEach(matches, id: \.self) { family in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(family.displayName).fontWeight(.medium)
+                    Text(support(family)).foregroundStyle(.secondary)
+                    Text(family.transports.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var matches: [Family] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return Family.allCases }
+        let bluetooth = Lineup.identify(bluetoothName: query.uppercased())?.family
+        return Family.allCases.filter { family in
+            family == bluetooth || family.displayName.localizedCaseInsensitiveContains(query)
+                || Lineup.bluetoothPrefixes.contains {
+                    $0.family == family && ($0.model.localizedCaseInsensitiveContains(query) || $0.prefix.localizedCaseInsensitiveContains(query))
+                }
+                || Lineup.usbModels.contains { $0.family == family && $0.name.localizedCaseInsensitiveContains(query) }
+        }
+    }
+
+    private func support(_ family: Family) -> String {
+        switch family.support {
+        case .supported: "Prints from this app. Verified on an E11 with continuous tape."
+        case .experimental: "Experimental driver verified against reference data. Mac app support needs a hardware trial."
+        case .referenceAvailable: "A reference driver exists. Printing from this app is pending."
+        case .unknown: "The Bluetooth name is recognised. The print protocol still needs a reference."
+        }
+    }
+}
+#endif

@@ -104,6 +104,7 @@ public struct TapeInfo: Equatable, Sendable {
     public var gapMM: Int
     public var uuid: String
     public var remaining: Int?
+    public var materialCode: String? = nil
 
     /// G15Print.getE11Material: UUID [22..28], code [29..36], serial [37..38],
     /// type [39], width [40] (at most 15), length [41], gap [42]. A tape without
@@ -120,16 +121,21 @@ public struct TapeInfo: Equatable, Sendable {
         if f.count >= 47 { remaining = Int(f[43]) | Int(f[44]) << 8 | Int(f[45]) << 16 | Int(f[46]) << 24 }
         return TapeInfo(labelId: labelId, kind: (type == 1 || type == 129) ? .dieCut : .continuous, rawType: type,
                         widthMM: min(15, Int(f[40])), lengthMM: Int(f[41]), gapMM: gap > 8 ? 3 : gap,
-                        uuid: hexOf(22, 7), remaining: remaining)
+                        uuid: hexOf(22, 7), remaining: remaining, materialCode: hexOf(29, 8))
     }
 }
 
 public enum Replies {
     /// READ_DPI: hundredths of dots/mm at [22..23]; 8 unless within 7.00...8.00.
     public static func dotsPerMM(_ f: [UInt8]?) -> Float {
-        guard let f, f.count >= 24 else { return 8 }
+        reportedDotsPerMM(f) ?? 8
+    }
+
+    /// Diagnostics show the measured pitch only for a valid READ_DPI response.
+    public static func reportedDotsPerMM(_ f: [UInt8]?) -> Float? {
+        guard let f, f.count >= 24, f[7] == Cmd.readDPI else { return nil }
         let v = Int(f[22]) | Int(f[23]) << 8
-        return (700...800).contains(v) ? Float(v) / 100 : 8
+        return (700...800).contains(v) ? Float(v) / 100 : nil
     }
 
     /// RD_DEV_NAME (marco308): ASCII at [22...], length field - 18. The E11 reports "G15".

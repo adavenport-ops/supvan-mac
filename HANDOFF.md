@@ -3,6 +3,10 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
+## Printer workspace and repeat printing
+
+The Printer page exposes read-only Bluetooth diagnostics, local print defaults, a searchable family catalogue and roll tracking. Queue and History can reprint one saved label independently of other pending rows. For stock calibration, transport differences, current limits and the next hardware trials, see [Printer capabilities](docs/PRINTER-CAPABILITIES.md) and [ADR 0006](docs/adr/0006-printer-diagnostics-and-stock.md).
+
 ## 0. Project status (2026-12-06)
 
 - **CI:** green on macOS 15 (Xcode 16.4) and Linux on every merge.

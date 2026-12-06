@@ -6,6 +6,19 @@
 import Foundation
 import SupvanCore
 
+/// The page a completed queue row actually sent. The editable source may change later.
+public struct PrintedPage: Codable, Equatable, Sendable {
+    public let dots: PackedBitmap
+    public let lengthMM: Int
+    public let tape: TapeKind
+
+    public init(dots: PackedBitmap, lengthMM: Int, tape: TapeKind) {
+        self.dots = dots
+        self.lengthMM = lengthMM
+        self.tape = tape
+    }
+}
+
 public struct SavedLabel: Codable, Equatable, Sendable {
     public var path: String
     public var name: String
@@ -17,6 +30,7 @@ public struct SavedLabel: Codable, Equatable, Sendable {
     public var copies: Int?
     public var skip: Bool
     public var done: Bool
+    public var printedPage: PrintedPage?
 
     public init(path: String, name: String, dots: Bitmap? = nil, lengthMM: Int? = nil, requiredTape: TapeKind? = nil,
                 edits: ImageEdits = ImageEdits(),

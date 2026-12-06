@@ -66,7 +66,7 @@ final class Backend: PrinterBackend, @unchecked Sendable {
                 #if os(macOS)
                 let t = BLETransport()
                 log("connecting\(printer.map { " to \($0)" } ?? "") (close the Katasymbol phone app first)")
-                try await t.connect(to: printer)
+                try await t.connect(to: printer, requiringFamily: .e11)
                 t.onDisconnect = { [weak self] _ in self?.channel = nil; self?.drivers = [:]; log("disconnected") }
                 ble = t
                 channel = FrameChannel(transport: t)

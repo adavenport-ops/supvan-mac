@@ -203,8 +203,9 @@ struct StatusMenu: View {
         }
         Divider()
         Button("Quick Label…") { QuickLabelController.shared.show() }.keyboardShortcut("l", modifiers: [.command, .option])
-        Button("Reprint Last") { app.reprintLast() }.disabled(app.lastPrinted == nil || app.busy || app.recheckingTape)
-        Button("Feed") { app.feed() }.disabled(app.printerName == nil || app.busy || app.recheckingTape)
+        Button(app.lastPrinted.map { "Reprint Last: \($0.name)" } ?? "Reprint Last") { app.reprintLast() }
+            .disabled(app.reprintLastProblem != nil)
+        Button("Feed") { app.feed() }.disabled(app.printerName == nil || app.busy || app.servicingPrinter)
         Divider()
         Button("Describe a Label…") { app.describeLabel() }
         Button("Label Designer") { app.showWorkspace(.designer) }
