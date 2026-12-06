@@ -33,6 +33,12 @@ Choose **Add image** and select a PNG, BMP, GIF or TIFF up to 2,400 × 96 pixels
 
 Move the image by dragging, nudging or entering its X and Y position in the inspector. The template embeds the monochrome dots, so the original file can be moved or deleted after import.
 
+## Copy layers between labels
+
+Select one or more layers and press Command-C. Open or create the destination label, click its canvas and press Command-V. The **Layer clipboard** menu below the canvas also offers **Copy Layers** and **Paste Layers**. When a text field has focus, the shortcuts edit its text.
+
+Layers appear above the destination artwork at their original dot coordinates and stay selected together. Paste retains layer order, editable text and codes, embedded artwork and orientation. Existing destination fields keep their values. New fields bring across their examples and any entered or saved values. Command-Z removes the paste in one step.
+
 ## Fields
 
 Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes a field. The inspector's Fields section takes values for the preview. Empty fields show a saved value, a sample or `[name]`. Saving stores the entered values with the template so custom text and QR values reappear when the file is reopened.

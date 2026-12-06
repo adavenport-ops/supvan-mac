@@ -28,6 +28,17 @@
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Supvan Print connects to your label printer over Bluetooth to print labels.</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>dev.adavenport.supvan-mac.label-layers</string>
+			<key>UTTypeDescription</key>
+			<string>Supvan label layers</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+		</dict>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
