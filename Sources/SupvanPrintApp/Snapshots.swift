@@ -76,6 +76,16 @@ enum Snapshots {
         await shot("stamp-editor", CGSize(width: 760, height: 580)) {
             StampEditorView(model: stamp, insert: { _ in }, close: {})
         }
+        // The proof with a made-up 14-inch panel and no saved calibration; defaults suite is private and removed after.
+        let proofDefaults = UserDefaults(suiteName: "supvan-snapshots-\(UUID().uuidString)")!
+        let panel = DisplayProbe(identity: DisplayIdentity(hardwareKey: "snapshot", pointsWide: 1512, pointsHigh: 982, name: "Example display"),
+                                 reportedWidthMM: 302)
+        await shot("designer-proof", CGSize(width: 900, height: 560)) {
+            DesignerProofView(m: m.designer, display: DisplayScaleModel(store: DisplayCalibrationStore(defaults: proofDefaults), probe: panel))
+        }
+        await shot("text-artwork", CGSize(width: 660, height: 560)) {
+            TextArtworkSheet(initial: TextArtworkDraft(text: "お茶 Tea · واي فاي", pixelSize: 40)) { _ in }
+        }
         await shot("describe", CGSize(width: 600, height: 360)) {
             DescribeLabelView(original: m.designer.template, profile: m.profile) { _ in }
         }

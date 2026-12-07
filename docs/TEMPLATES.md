@@ -149,7 +149,7 @@ Scan to save a contact: phones read the QR as a MECARD (iOS Camera and Android b
 
 | Type | Fields |
 |---|---|
-| `text` | `x y w h text size` plus optional `weight` (`bold` or `regular`, default bold), `align` (`left`, `center` or `right`), `valign` (`top`, `middle` or `bottom`), `fit` (shrink and wrap until the text fits) and `invert` (white text on black) |
+| `text` | `x y w h text size` plus optional `weight` (`bold` or `regular`, default bold), `font` (`sans` for Inter, the default, or `hyperlegible` for Atkinson Hyperlegible; Latin text only, anything missing prints as `?` with a warning), `align` (`left`, `center` or `right`), `valign` (`top`, `middle` or `bottom`), `fit` (shrink and wrap until the text fits) and `invert` (white text on black) |
 | `box` | `x y w h` plus optional `thickness` (default 2) and `fill` |
 | `line` | `x1 y1 x2 y2` plus optional `thickness` (default 2) |
 | `qr` | `x y size data` plus optional `ecc` (`L`, `M`, `Q` or `H`, default `M`). Modules are whole dots, as large as fit in `size` |
