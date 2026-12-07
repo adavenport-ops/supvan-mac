@@ -16,9 +16,12 @@ enum QueueContactSheetBuilder {
         let items = model.pending
         let entries: [BatchContactSheet.Entry] = items.enumerated().map { offset, item in
             let layout = model.layout(for: item)
-            let pageBitmap = layout.page(for: item.image)
-            let printed = (try? layout.printedDots(for: item.image)) ?? pageBitmap
-            let warnings = item.warnings + layout.warnings(for: item.image)
+            let artwork = item.sensitive
+                ? Bitmap(width: item.image.width, height: item.image.height) { _, _ in false }
+                : item.image
+            let pageBitmap = layout.page(for: artwork)
+            let printed = (try? layout.printedDots(for: artwork)) ?? pageBitmap
+            let warnings = item.sensitive ? ["Private artwork hidden"] : item.warnings + layout.warnings(for: artwork)
             return BatchContactSheet.Entry(
                 index: offset + 1,
                 identifier: item.displayName,
@@ -53,6 +56,7 @@ struct BatchContactSheetView: View {
     @State private var page = 1
     @State private var zoom: CGFloat = 0
     @State private var saveError: String?
+    @State private var showNestedStrip = false
 
     var body: some View {
         let totalPending = m.pending.count
@@ -173,6 +177,13 @@ struct BatchContactSheetView: View {
                 HStack {
                     Button("Save Contact Sheet PNG…") {
                         savePNG(sheet)
+                    }
+                    Button("Nested Strip…") {
+                        showNestedStrip = true
+                    }
+                    .help("Plan an opt-in continuous strip with cut marks and two-up rows where native dots fit.")
+                    .sheet(isPresented: $showNestedStrip) {
+                        NestedStripSheetView(source: .queue)
                     }
                     Spacer()
                     Button("Close") { dismiss() }

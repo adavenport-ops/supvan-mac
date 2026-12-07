@@ -130,3 +130,7 @@ Use authenticated Streamable HTTP with an explicit origin policy and scoped acce
 ## Household kits
 
 Call `build_household_kit` with `{"kit":"cable_pairs","items":[{"end_a":"Desk","end_b":"Switch"}],"copies":3}` to preview six 70 mm flags and their 420 mm tape estimate. Choose `spice_rack` with a list of names or `breaker_panel` with numbered circuit titles. A preview is the default. Pass `stage: true` to create a job for the existing confirmation step.
+
+## Fill a template form and patch panel strips
+
+Call `fill_template_form` with `{"template":"radio-unit-tag","values":{"unit":"R-07","channel":"Channel 4","holder":"Front desk"},"copies":3}` to preview a saved or starter template with only its fields changed. It applies the Mac app's Fill and Print Form review: every field needs a value, a QR code or barcode that would not scan is refused, and copies are 1 to 99. It never edits the template. `build_patch_panel_strip` with `{"ports":12,"pitch_mm":14.5,"labels":["NAS-01","Switch 1"]}` previews a graduated strip and reports its divider columns. Both preview by default; `stage: true` creates a job for the existing `confirm_print` step. See [FORM-STATION.md](FORM-STATION.md).

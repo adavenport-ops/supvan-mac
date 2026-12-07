@@ -22,7 +22,7 @@ First target: the **Katasymbol E11**.
 |---|---|
 | E11 print flows | Two wire profiles (ADR 0001), both encoded byte for byte against their references |
 | Vendor parity | 30/30 golden E11 scenarios match the vendor app's own print code, LZMA streams included |
-| App | Queue, drag and drop, true-dot preview (unprintable ink in red), tape, length, density, copies, threshold, battery and errors, remembered settings, per-roll stock presets, opt-in sound cues and expiry reminders, debug panel with live frame log |
+| App | Queue, drag and drop, true-dot preview (unprintable ink in red), tape, length, density, copies, threshold, battery and errors, remembered settings, per-roll stock presets, opt-in sound cues and expiry reminders, a tape drawer of named rolls with balances, cost and notes, debug panel with live frame log |
 | CLI | `e11print scan`, `status`, `test-pattern`, print a file or folder, `--simulate` |
 | Hardware | macOS CLI verified over BLE on one E11 with 15 mm continuous tape. Mac app and die-cut hardware validation are pending. [ADR 0004](docs/adr/0004-e11-bring-up-results.md) |
 
@@ -94,9 +94,13 @@ macOS asks for Bluetooth permission the first time (for the CLI, it asks on beha
 
 From other apps: Services > Print as Label, `supvanprint://quick?text=...` links for Shortcuts, and dropping images on the Dock icon. [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
 
+Let other people, or your own Shortcuts, ask for a label: requests from an optional folder you choose, from Shortcuts or from an opened `.supvanrequest` file wait for your review, and nothing prints until you add one to the queue and choose Print. [Label requests](docs/LABEL-REQUESTS.md).
+
 Keep a searchable catalogue of what is in each room and bin on the **Household** page. A label's QR opens its record, so moving an item never invalidates the label. [Household catalogue](docs/HOUSEHOLD.md).
 
 For high-resolution photos or illustrations, choose **File → Prepare Artwork…** to fit the source to the tape and compare the printer dots before queueing. [Artwork guide](docs/ARTWORK.md).
+
+For photos, scans, multi-page PDFs or copied tables (TSV), choose **File → Capture & Import…** (`Shift-Command-I`) to crop, run on-device Vision OCR and barcode decoding into editable native fields, or map tab-separated rows through the shared row review before staging. [Capture and import guide](docs/CAPTURE-IMPORT.md).
 
 Switch between **Queue**, **Designer** and **History** at the top of the main window. Your in-progress design stays open as you move between them. Choose **Describe a Label…** on any page, try one of the examples or enter your own description, then review the printed-dot preview before applying the layers.
 
@@ -152,8 +156,10 @@ Every frame sent and received is logged in full to `~/Library/Logs/SupvanMac/fra
 | [docs/adr/0001](docs/adr/0001-two-protocol-profiles.md) | Why there are two E11 wire profiles |
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Services menu, `supvanprint://` links, Finder and Dock |
 | [docs/QUICK-LABEL.md](docs/QUICK-LABEL.md) | Quick Label hotkey, menu bar, `e11print quick` |
+| [docs/LABEL-REQUESTS.md](docs/LABEL-REQUESTS.md) | Request folder, request files, Shortcuts actions, review and de-duplication |
 | [docs/HOUSEHOLD.md](docs/HOUSEHOLD.md) | Household catalogue, item QR links, maintenance dates, export and import |
 | [docs/LIBRARY-BACKUP.md](docs/LIBRARY-BACKUP.md) | Export and restore My Templates, pins, tags and stamps as one file |
+| [docs/FORM-STATION.md](docs/FORM-STATION.md) | Fill and Print Form: locked fill-and-print from a saved template, patch panel strips |
 | [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) | First-print procedure and how to read the test pattern |
 | [docs/ADDING-A-PRINTER.md](docs/ADDING-A-PRINTER.md) | Bringing up another family |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow, style, how to report hardware results |

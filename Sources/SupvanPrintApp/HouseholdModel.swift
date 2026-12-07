@@ -101,12 +101,21 @@ final class HouseholdModel: ObservableObject {
     var todayString: String { today() }
 
     var visibleItems: [CatalogueItem] {
-        var found = book.search(query, room: roomFilter)
-        if attentionOnly { found = found.filter { book.status(of: $0, today: today()).needsAttention } }
-        return found
+        attentionOnly ? matchingItemsNeedingAttention : book.search(query, room: roomFilter)
     }
 
-    var attentionCount: Int { book.needingAttention(today: today()).count }
+    private var matchingItemsNeedingAttention: [CatalogueItem] {
+        let day = today()
+        return book.search(query, room: roomFilter).filter { book.status(of: $0, today: day).needsAttention }
+    }
+
+    func clearFilters() {
+        query = ""
+        roomFilter = nil
+        attentionOnly = false
+    }
+
+    var attentionCount: Int { matchingItemsNeedingAttention.count }
     var selectedItem: CatalogueItem? { selection.flatMap(book.item) }
     func status(of item: CatalogueItem) -> MaintenanceStatus { book.status(of: item, today: today()) }
     var isDirty: Bool {
@@ -209,9 +218,7 @@ final class HouseholdModel: ObservableObject {
         reload()
         switch book.lookup(code) {
         case .found(let item):
-            query = ""
-            roomFilter = nil
-            attentionOnly = false
+            clearFilters()
             guard select(item.id) else { return }
             if item.labelOutOfDate, let label = item.label {
                 let was = label.location.isEmpty ? label.room : "\(label.room) › \(label.location)"

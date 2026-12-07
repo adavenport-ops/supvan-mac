@@ -168,6 +168,12 @@ final class AppModel: ObservableObject {
         didSet { if persist { printDefaults.set(proofSubstrate.rawValue, forKey: "proofSubstrate") } }
     }
     @Published var stockPresets = StockPresetBook()
+    // Tape drawer: named rolls, their balances, cost and notes. Logic lives in AppModel+StockDrawer.swift.
+    @Published var stockDrawer = StockDrawer()
+    @Published var drawerError: String?
+    @Published var drawerNotice: String?
+    @Published var drawerWarnings: [String] = []
+    @Published var drawerUnknownChip: String?
     @Published var activeStockPresetID: UUID?
     @Published var stockPresetNotice: String?
     @Published var stockPresetError: String?
@@ -227,9 +233,13 @@ final class AppModel: ObservableObject {
 
     /// Bind to the live transport. The remembered printer and Simulator setting may change.
     var usagePrinter: UUID? {
-        guard connected, !simulatedConnection else { return nil }
+        guard connected else { return nil }
+        // Tests stand a physical printer's Bluetooth identity in front of a simulated transport. Never set in the app.
+        if let usagePrinterForTesting { return usagePrinterForTesting }
+        guard !simulatedConnection else { return nil }
         return bluetoothDetails?.identifier
     }
+    var usagePrinterForTesting: UUID?
 
     private var alignments: PrinterAlignmentStore
 
@@ -264,7 +274,18 @@ final class AppModel: ObservableObject {
 
     func setRollRemaining(_ amount: Int) {
         guard persist, !busy, !servicingPrinter, let printer = usagePrinter, let roll = usageRoll else { return }
+        // A named drawer roll records the correction in its own history, in the same locked step.
+        if let named = stockDrawer.loadedRoll(on: printer), named.usageRoll == roll {
+            if !correctDrawerRoll(named.id, to: amount, basis: .unstated) { usageError = drawerError }
+            return
+        }
         saveUsage { $0.setRemaining(amount, for: roll, printer: printer) }
+    }
+
+    /// Take a ledger value written by a drawer transaction, which has just read the file under its lock.
+    func adoptUsage(_ usage: PrintUsage) {
+        if usage != printUsage { printUsage = usage }
+        if usageError != nil { usageError = nil }
     }
 
     private enum UsageRefreshError: LocalizedError {
@@ -320,6 +341,7 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var artworkRequest: ArtworkRequest?
+    @Published var captureTrayRequest: CaptureTrayRequest?
     @Published var found: [DiscoveredPrinter] = []
     @Published var connected = false
     @Published var connecting = false
@@ -474,6 +496,7 @@ final class AppModel: ObservableObject {
         refreshBluetoothState()
         if persist {
             refreshPrintUsage()
+            refreshStockDrawer()
             history = store.loadHistory()
             restore(store.loadQueue(), asDone: true)
             cachedTelemetry = self.handover.telemetryStore.load()
@@ -634,8 +657,8 @@ final class AppModel: ObservableObject {
     /// Labels rendered by the designer go straight into the print queue.
     /// `reminders` lines up with `bitmaps` by position; a shorter or empty list means no reminders.
     func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String], copies: Int?)], requiredTape: TapeKind? = nil,
-             reminders: [ExpiryReminderRequest?] = [], sensitive: Bool = false) {
-        queue.append(contentsOf: bitmaps.enumerated().map { index, b in
+             reminders: [ExpiryReminderRequest?] = [], sensitive: Bool = false, skipping sourceIDs: Set<UUID> = []) {
+        let additions = bitmaps.enumerated().map { index, b in
             let url = sensitive
                 ? URL(fileURLWithPath: "/private/\(UUID().uuidString.lowercased())")
                 : URL(fileURLWithPath: "/designer/\(b.name)")
@@ -645,15 +668,23 @@ final class AppModel: ObservableObject {
                              batchName: sensitive ? SensitiveLabel.redactedDisplayName : b.name,
                              reminder: sensitive ? nil : (reminders.indices.contains(index) ? reminders[index] : nil),
                              sensitive: sensitive)
-        })
+        }
+        if sourceIDs.isEmpty {
+            queue.append(contentsOf: additions)
+        } else {
+            var updated = queue
+            for index in updated.indices where sourceIDs.contains(updated[index].id) {
+                updated[index].skip = true
+            }
+            updated.append(contentsOf: additions)
+            queue = updated
+        }
         selection = queue.last?.id
     }
 
-    func add(rendered labels: [LabelBatch.Label], requiredTape: TapeKind?, sensitive: Bool = false) {
-        add(designed: labels.map { (sensitive ? SensitiveLabel.redactedDisplayName : $0.name, $0.bitmap, $0.warnings, $0.copies) },
-            requiredTape: requiredTape,
-            reminders: sensitive ? [] : labels.map(\.reminder),
-            sensitive: sensitive)
+    func add(rendered labels: [LabelBatch.Label], requiredTape: TapeKind?, sensitive: Bool = false, skipping sourceIDs: Set<UUID> = []) {
+        add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings, $0.copies) }, requiredTape: requiredTape,
+            reminders: labels.map(\.reminder), sensitive: sensitive, skipping: sourceIDs)
     }
 
     func addTestPattern() {
@@ -820,6 +851,7 @@ final class AppModel: ObservableObject {
             if let tape { tapeKind = tape.kind }
             connected = true
             autoApplyStockPreset()
+            observeDrawerStock()
             clearDiagnosticErrorIfHealthy()
             message = nil
             refreshPrintUsage()
@@ -863,6 +895,8 @@ final class AppModel: ObservableObject {
         model = nil
         firmware = nil
         bluetoothDetails = nil
+        drawerWarnings = []
+        drawerUnknownChip = nil
         protocolReplies = [:]
         statusReadAt = nil
         sessionReplies = nil
@@ -998,6 +1032,7 @@ final class AppModel: ObservableObject {
         tapeNeedsRecheck = false
         updateStatus(status)
         autoApplyStockPreset()
+        observeDrawerStock()
     }
 
     func recheckTape(bluetooth scope: BluetoothReadScope? = nil) async {
@@ -1084,8 +1119,17 @@ final class AppModel: ObservableObject {
             self?.stageHouseholdLabel(name: name, bitmap: bitmap, warnings: warnings, tape: tape)
         },
         isQueued: { [weak self] id in self?.isPendingInQueue(id) ?? false })
+    /// Label requests from a chosen folder, Shortcuts and opened files (docs/LABEL-REQUESTS.md). Behaviour is in RequestInboxModel.swift.
+    lazy var requestInboxStore = RequestInboxStore(directory: persist ? store.directory
+        : FileManager.default.temporaryDirectory.appendingPathComponent("supvan-requests-\(UUID().uuidString)", isDirectory: true))
+    lazy var requestInbox = RequestInboxModel(
+        inbox: RequestInbox(store: requestInboxStore), defaults: persist ? printDefaults : nil,
+        stage: { [weak self] request, proof in self?.stageRequestedLabel(request, proof: proof) })
+    @Published var showingRequestReview = false
     @Published var workspacePage: WorkspacePage = .queue
     @Published var pendingTemplate: String?
+    /// The Fill and Print Form or patch-strip sheet the workspace window is showing.
+    @Published var formStationRoute: FormStationRoute?
     @Published private(set) var windowRequest: WindowRequest?
 
     func showWorkspace(_ page: WorkspacePage) {
@@ -1098,9 +1142,26 @@ final class AppModel: ObservableObject {
         designer.beginDescription()
     }
 
+    /// The Label Requests sheet, over the Queue.
+    func showRequestReview() {
+        showWorkspace(.queue)
+        requestInbox.reload()
+        showingRequestReview = true
+    }
+
     func openHouseholdKits() {
         showWorkspace(.designer)
         designer.showHouseholdKits = true
+    }
+
+    func openCaptureTray(tab: CaptureTrayTab = .photoScan, fileURL: URL? = nil, initialTSV: String? = nil) {
+        windowRequest = WindowRequest(scene: .workspace)
+        captureTrayRequest = CaptureTrayRequest(tab: tab, initialFileURL: fileURL, initialTSV: initialTSV)
+    }
+
+    func openTablePasteFromClipboard(_ rawOverride: String? = nil) {
+        let clip = rawOverride ?? NSPasteboard.general.string(forType: .string)
+        openCaptureTray(tab: .tablePaste, initialTSV: clip)
     }
 
     func openPersonalTemplate(_ slug: String) {
@@ -1140,6 +1201,11 @@ final class AppModel: ObservableObject {
 
     /// Files from the Dock, Finder's Open With, or `open -a`: images join the queue; templates open in the designer.
     func open(_ urls: [URL]) {
+        // A request file joins the review list. Opening it asks for nothing and prints nothing.
+        let requests = urls.filter { $0.pathExtension.lowercased() == LabelRequest.fileExtension }
+        for request in requests { requestInbox.open(requestFile: request) }
+        if !requests.isEmpty { showRequestReview() }
+        let urls = urls.filter { $0.pathExtension.lowercased() != LabelRequest.fileExtension }
         let templates = urls.filter { $0.pathExtension.lowercased() == "json" }
         add(urls: urls.filter { $0.pathExtension.lowercased() != "json" })
         if let t = templates.first {

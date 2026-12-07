@@ -19,6 +19,8 @@ private struct HouseholdPage: View {
     @State private var lookupText = ""
 
     var body: some View {
+        let items = model.visibleItems
+        let isEditing = model.isDirty || (model.draft != nil && model.draft?.id == nil)
         VStack(spacing: 0) {
             toolbar
             if model.notice != nil || model.problem != nil {
@@ -34,9 +36,11 @@ private struct HouseholdPage: View {
                     Button("Add Item") { model.beginNewItem() }.buttonStyle(.borderedProminent)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if items.isEmpty && !isEditing {
+                emptyResults.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HSplitView {
-                    itemList.frame(minWidth: 270, idealWidth: 310, maxWidth: 420, maxHeight: .infinity)
+                    itemList(items).frame(minWidth: 270, idealWidth: 310, maxWidth: 420, maxHeight: .infinity)
                     detail.frame(minWidth: 460, maxHeight: .infinity)
                 }
             }
@@ -55,7 +59,8 @@ private struct HouseholdPage: View {
     // MARK: Toolbar
 
     private var toolbar: some View {
-        HStack(spacing: 10) {
+        let due = model.attentionCount
+        return HStack(spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                 TextField("Search name, room, location or notes", text: $model.query)
@@ -78,7 +83,7 @@ private struct HouseholdPage: View {
             .labelsHidden().fixedSize().accessibilityLabel("Room")
 
             Toggle(isOn: $model.attentionOnly) {
-                Label(model.attentionCount == 0 ? "Needs attention" : "Needs attention (\(model.attentionCount))",
+                Label(due == 0 ? "Needs attention" : "Needs attention (\(due))",
                       systemImage: "wrench.and.screwdriver")
             }
             .toggleStyle(.button).controlSize(.regular)
@@ -116,13 +121,32 @@ private struct HouseholdPage: View {
 
     // MARK: List
 
-    private var itemList: some View {
-        let items = model.visibleItems
+    private var emptyResults: some View {
+        ContentUnavailableView {
+            if !model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Label("No matching items", systemImage: "magnifyingglass")
+            } else if model.attentionOnly {
+                Label("No maintenance due", systemImage: "checkmark.circle")
+            } else {
+                Label("No items in this room", systemImage: "shippingbox")
+            }
+        } description: {
+            if model.attentionOnly && model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(model.roomFilter.map { "Nothing in \($0) is due in the next 14 days." } ?? "Nothing is due in the next 14 days.")
+            } else {
+                Text("Try another search or show the full catalogue.")
+            }
+        } actions: {
+            Button("Show All Items") { model.clearFilters() }
+        }
+    }
+
+    private func itemList(_ items: [CatalogueItem]) -> some View {
         let rooms = Dictionary(grouping: items, by: { HouseholdCatalogue.fold($0.room) })
         let order = items.reduce(into: [String]()) { if !$0.contains(HouseholdCatalogue.fold($1.room)) { $0.append(HouseholdCatalogue.fold($1.room)) } }
         return Group {
             if items.isEmpty {
-                ContentUnavailableView.search(text: model.query)
+                emptyResults
             } else {
                 List(selection: Binding(get: { model.selection }, set: { model.select($0) })) {
                     ForEach(order, id: \.self) { key in
@@ -283,8 +307,14 @@ private struct HouseholdPage: View {
             Text(item.name).font(.title2.weight(.semibold)).lineLimit(2)
             Text(item.place).foregroundStyle(.secondary)
             if status != .none {
-                Text(status.summary + (item.nextMaintenance.map { " · planned \($0)" } ?? ""))
-                    .font(.callout).foregroundStyle(status.needsAttention ? Color.orange : Color.secondary)
+                HStack(spacing: 5) {
+                    if status.needsAttention {
+                        Image(systemName: "calendar.badge.clock").accessibilityHidden(true)
+                    }
+                    Text(status.summary + (item.nextMaintenance.map { " · planned \($0)" } ?? ""))
+                }
+                .font(.callout)
+                .foregroundStyle(status.needsAttention ? Color.primary : Color.secondary)
             }
         }
         .accessibilityElement(children: .combine)

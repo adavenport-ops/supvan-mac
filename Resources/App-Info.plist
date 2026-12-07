@@ -38,6 +38,19 @@
 			<key>UTTypeConformsTo</key>
 			<array><string>public.data</string></array>
 		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>dev.adavenport.supvan-mac.label-request</string>
+			<key>UTTypeDescription</key>
+			<string>Supvan label request</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.json</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array><string>supvanrequest</string></array>
+			</dict>
+		</dict>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -64,6 +77,16 @@
 				<string>com.compuserve.gif</string>
 				<string>public.tiff</string>
 			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Label request</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array><string>dev.adavenport.supvan-mac.label-request</string></array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
