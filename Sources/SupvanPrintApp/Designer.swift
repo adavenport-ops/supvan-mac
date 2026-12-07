@@ -427,6 +427,7 @@ struct DesignerView: View {
     @State private var showSeries = false
     @State private var showScanProof = false
     @State private var showScanBack = false
+    @State private var pendingFormReference: String?
     @State private var showTemplateLibrary = false
     @State private var libraryBackupAction: TemplateLibrarySheet.BackupAction?
     @State private var showSaveToLibrary = false
@@ -540,6 +541,7 @@ struct DesignerView: View {
                     Button("This label") { m.addToQueue(app) }
                     Button("Numbered series…") { showSeries = true }
                     Button("Household kits…") { m.showHouseholdKits = true }
+                    Button("From copied table (TSV)…") { app.openTablePasteFromClipboard() }
                     Button("One per row of a CSV or Excel file…") {
                         guard let file = m.chooseSpreadsheet() else { return }
                         spreadsheetReview = SpreadsheetReview(file: file, templateID: m.spreadsheetTemplateID, template: m.template,
@@ -567,8 +569,14 @@ struct DesignerView: View {
                 canvasFocused = true
             }
         }
-        .sheet(isPresented: $showTemplateLibrary, onDismiss: { libraryBackupAction = nil }) {
-            TemplateLibrarySheet(store: app.personalTemplates, designer: m, stamps: stamps, initialAction: libraryBackupAction) { reference in app.openFormStation(template: reference) }
+        .sheet(isPresented: $showTemplateLibrary, onDismiss: {
+            libraryBackupAction = nil
+            if let reference = pendingFormReference {
+                pendingFormReference = nil
+                app.openFormStation(template: reference)
+            }
+        }) {
+            TemplateLibrarySheet(store: app.personalTemplates, designer: m, stamps: stamps, initialAction: libraryBackupAction) { reference in pendingFormReference = reference }
         }
         .sheet(isPresented: $showSaveToLibrary) {
             SavePersonalTemplateSheet(store: app.personalTemplates, designer: m)

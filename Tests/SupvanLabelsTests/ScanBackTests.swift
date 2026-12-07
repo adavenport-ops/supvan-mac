@@ -60,6 +60,21 @@ final class ScanBackTests: XCTestCase {
         XCTAssertNil(analysis.measured.contrast)
     }
 
+    func testImportedReferencesRequireSupportedSchemaGeometryAndGuidedArtwork() throws {
+        let strip = ScanBackReference.GuidedStrip.target()
+        var incoming = strip
+        incoming.schema = "future-version"
+        XCTAssertThrowsError(try ScanBackTarget.decodeJSON(incoming.encodeJSON()))
+        incoming = strip
+        incoming.lengthMM += 1
+        XCTAssertThrowsError(try ScanBackTarget.decodeJSON(incoming.encodeJSON()))
+        incoming = strip
+        incoming.expectedCodes = []
+        XCTAssertThrowsError(try ScanBackTarget.decodeJSON(incoming.encodeJSON()))
+        incoming.kind = .importedReference
+        XCTAssertEqual(try ScanBackTarget.decodeJSON(incoming.encodeJSON()), incoming)
+    }
+
     func testQuadValidationRejectsBowtieAndDegenerateQuads() {
         let valid = ScanBackQuad.defaultInset(0.1, 0.2)
         XCTAssertTrue(valid.isValid)

@@ -46,9 +46,16 @@ struct HouseholdKitsView: View {
     @State private var breakerAlignment: HouseholdKits.BreakerAlignment = .alternatingTwoColumn
     @State private var breakerCopies = 1
 
+    private struct StripSheetRequest: Identifiable {
+        let id = UUID()
+        let title: String
+        let items: [NestedStrip.Item]
+    }
+
     @State private var previewIndex = 0
     @State private var rendering = false
     @State private var failure: String?
+    @State private var stripRequest: StripSheetRequest?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -81,6 +88,15 @@ struct HouseholdKitsView: View {
         .onChange(of: cables) { _, _ in previewIndex = 0; failure = nil }
         .onChange(of: spiceText) { _, _ in previewIndex = 0; failure = nil }
         .onChange(of: circuits) { _, _ in previewIndex = 0; failure = nil }
+        .sheet(item: $stripRequest) { request in
+            NestedStripSheetView(
+                source: .custom(title: request.title, items: request.items) { stripLabels in
+                    enqueue(stripLabels, .continuous)
+                    dismiss()
+                },
+                initialMode: .singleRow
+            )
+        }
     }
 
     // MARK: Editors
@@ -292,6 +308,23 @@ struct HouseholdKitsView: View {
         HStack {
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Pack as Strip…") {
+                guard let plan, !rendering else { return }
+                rendering = true
+                Task {
+                    defer { rendering = false }
+                    do {
+                        let items = try await Task.detached(priority: .userInitiated) {
+                            try MacNestedStripBuilder.items(fromKit: plan)
+                        }.value
+                        stripRequest = StripSheetRequest(title: plan.title, items: items)
+                    } catch {
+                        failure = String(describing: error)
+                    }
+                }
+            }
+            .disabled(plan == nil || rendering)
+            .help("Opt-in continuous strip layout with cut marks, feed-direction markers and exact tape comparison.")
             Button(rendering ? "Preparing…" : "Add to Queue") {
                 guard let plan, !rendering else { return }
                 rendering = true

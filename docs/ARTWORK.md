@@ -43,3 +43,7 @@ e11print ~/Labels/ready/pack --simulate
 ```
 
 The accepted formats are PNG, JPEG, HEIC/HEIF, BMP, GIF and TIFF. The first image or frame is used. The input aspect ratio and chosen height set the physical size. The source DPI tag is informational. A prepared label can be up to 300 mm long.
+
+## On-device capture from photos, PDFs and tables
+
+To crop a photo, scan or PDF page on-device, decode barcodes and OCR text into editable native fields, or import tab-separated rows copied from a table, choose **File → Capture & Import…** (`Shift-Command-I`). See [Capture and import](CAPTURE-IMPORT.md).

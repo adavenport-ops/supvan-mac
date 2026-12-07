@@ -349,8 +349,8 @@ struct TemplateLibrarySheet: View {
 
     /// Close this sheet first: the form is presented by the window, and a sheet cannot open over a closing one.
     private func openForm(_ reference: String, _ fill: @escaping (String) -> Void) {
+        fill(reference)
         dismiss()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { fill(reference) }
     }
 
     private func personalRow(_ item: PersonalTemplate) -> some View {
