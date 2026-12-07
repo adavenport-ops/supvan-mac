@@ -106,6 +106,7 @@ struct ContentView: View {
             case .queue: QueueWorkspace()
             case .designer: DesignerView(m: m.designer)
             case .history: PrintHistoryView(browser: $historyBrowser)
+            case .household: HouseholdView()
             case .printer: PrinterWorkspace()
             }
             if m.workspacePage != .queue {

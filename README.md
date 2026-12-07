@@ -94,6 +94,8 @@ macOS asks for Bluetooth permission the first time (for the CLI, it asks on beha
 
 From other apps: Services > Print as Label, `supvanprint://quick?text=...` links for Shortcuts, and dropping images on the Dock icon. [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
 
+Keep a searchable catalogue of what is in each room and bin on the **Household** page. A label's QR opens its record, so moving an item never invalidates the label. [Household catalogue](docs/HOUSEHOLD.md).
+
 For high-resolution photos or illustrations, choose **File → Prepare Artwork…** to fit the source to the tape and compare the printer dots before queueing. [Artwork guide](docs/ARTWORK.md).
 
 Switch between **Queue**, **Designer** and **History** at the top of the main window. Your in-progress design stays open as you move between them. Choose **Describe a Label…** on any page, try one of the examples or enter your own description, then review the printed-dot preview before applying the layers.
@@ -150,6 +152,8 @@ Every frame sent and received is logged in full to `~/Library/Logs/SupvanMac/fra
 | [docs/adr/0001](docs/adr/0001-two-protocol-profiles.md) | Why there are two E11 wire profiles |
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Services menu, `supvanprint://` links, Finder and Dock |
 | [docs/QUICK-LABEL.md](docs/QUICK-LABEL.md) | Quick Label hotkey, menu bar, `e11print quick` |
+| [docs/HOUSEHOLD.md](docs/HOUSEHOLD.md) | Household catalogue, item QR links, maintenance dates, export and import |
+| [docs/LIBRARY-BACKUP.md](docs/LIBRARY-BACKUP.md) | Export and restore My Templates, pins, tags and stamps as one file |
 | [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) | First-print procedure and how to read the test pattern |
 | [docs/ADDING-A-PRINTER.md](docs/ADDING-A-PRINTER.md) | Bringing up another family |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow, style, how to report hardware results |
@@ -190,7 +194,7 @@ e11print --template asset-tag-qr --data assets.xlsx --sheet Laptops
 e11print icons guitar                                # 2,506 icons and 3,263 brand marks, searchable
 ```
 
-See [docs/TEMPLATES.md](docs/TEMPLATES.md) (with a gallery) and [docs/ICONS.md](docs/ICONS.md). The app has a drag-and-drop designer for the same templates: [docs/DESIGNER.md](docs/DESIGNER.md).
+See [docs/TEMPLATES.md](docs/TEMPLATES.md) (with a gallery) and [docs/ICONS.md](docs/ICONS.md). The app has a drag-and-drop designer for the same templates: [docs/DESIGNER.md](docs/DESIGNER.md). Back up or move your personal templates and stamps with **Templates → Export Library Backup…** and **Restore from Backup…**: [docs/LIBRARY-BACKUP.md](docs/LIBRARY-BACKUP.md).
 
 ## MCP server
 
