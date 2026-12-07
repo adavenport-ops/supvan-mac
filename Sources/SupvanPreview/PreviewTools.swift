@@ -99,6 +99,7 @@ extension PreviewService {
         shareProps["expires_in_minutes"] = ["type": "integer", "minimum": 1, "maximum": .number(limits.maxShareLifetime / 60)]
 
         return [
+            .suggestLabelProject,
             Tool(name: "list_templates",
                  description: "List the built-in starter templates: id, size, tape, the fields each needs and sample values. Does not print.",
                  inputSchema: ["type": "object", "properties": [:]]) { _ in

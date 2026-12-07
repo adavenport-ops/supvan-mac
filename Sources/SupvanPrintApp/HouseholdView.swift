@@ -16,24 +16,38 @@ private struct HouseholdPage: View {
     @ObservedObject var model: HouseholdModel
     @EnvironmentObject private var app: AppModel
     @State private var showLookup = false
+    @State private var suggestProject = false
     @State private var lookupText = ""
 
     var body: some View {
         let items = model.visibleItems
         let isEditing = model.isDirty || (model.draft != nil && model.draft?.id == nil)
         VStack(spacing: 0) {
-            toolbar
+            if !model.book.items.isEmpty || model.draft != nil {
+                toolbar
+                DisclosureGroup("Find labels for a project", isExpanded: $suggestProject) {
+                    HouseholdProjectView().padding(.vertical, 6)
+                }.padding(.horizontal, 16).padding(.bottom, 8)
+            }
             if model.notice != nil || model.problem != nil {
                 banner.padding(.horizontal, 16).padding(.bottom, 8)
             }
             Divider()
             if model.book.items.isEmpty, model.draft == nil {
-                ContentUnavailableView {
-                    Label("No household items", systemImage: "shippingbox")
-                } description: {
-                    Text("Add the bins, shelves and appliances you want to find later. Each gets a label whose QR code opens its record here, and moving an item never invalidates the label.")
-                } actions: {
-                    Button("Add Item") { model.beginNewItem() }.buttonStyle(.borderedProminent)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Find labels for a project").font(.title2.bold())
+                        HouseholdProjectView()
+                        Divider()
+                        Text("Track a household item").font(.headline)
+                        Text("Give a bin, shelf or appliance a QR label so you can find its record later.")
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            Button("Add Item") { model.beginNewItem() }
+                            Button("Import Catalogue…") { importCatalogue() }
+                            Button("Look Up Label Code…") { lookupText = ""; showLookup = true }
+                        }
+                    }.padding(24).frame(maxWidth: 600, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if items.isEmpty && !isEditing {
