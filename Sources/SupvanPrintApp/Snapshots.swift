@@ -1,7 +1,9 @@
 #if os(macOS)
 import AppKit
+import CoreGraphics
 import SupvanCore
 import SupvanLabels
+import SupvanMac
 import SwiftUI
 
 // `SupvanPrint --snapshots <folder>`: draw every main screen offscreen, light
@@ -94,6 +96,10 @@ enum Snapshots {
         }
         await shot("household", CGSize(width: 1100, height: 700)) { ContentView() }
         await shot("household-compact", CGSize(width: 900, height: 560)) { ContentView() }
+        home.roomFilter = "Loft"
+        home.attentionOnly = true
+        await shot("household-no-maintenance", CGSize(width: 900, height: 560)) { ContentView() }
+        home.clearFilters()
         m.queue.removeAll { $0.displayName == "Water filter" }
         m.selection = m.queue.first?.id
         m.designer.openTemplate("wifi-qr")
@@ -118,6 +124,11 @@ enum Snapshots {
         m.designer.canvasPage = .edit
         await shot("scan-proof", CGSize(width: 440, height: 420)) {
             ScanProofView(template: m.designer.template, record: m.designer.previewRecord, profile: m.profile)
+        }
+        if let sampleScanBack = makeSampleScanBackViewModel(profile: m.profile) {
+            await shot("scan-back", CGSize(width: 960, height: 660)) {
+                ScanBackView(app: m, viewModel: sampleScanBack)
+            }
         }
         await shot("contact-sheet", CGSize(width: 860, height: 600)) { BatchContactSheetView() }
         await shot("household-kits", CGSize(width: 600, height: 590)) {
@@ -164,9 +175,58 @@ enum Snapshots {
                 let csv = file.appendingPathComponent("Kitchen inventory.csv")
                 if (try? "Item,Made,Use by\nChilli,2026-12-06,2027-03-06\nSoup,2026-12-07,2027-02-07\n".write(to: csv, atomically: true, encoding: .utf8)) != nil {
                     await shot("spreadsheet", CGSize(width: 740, height: 470)) {
-                        BatchImportView(url: csv, templateID: "snapshot-food-date", template: template, values: [:], profile: .eSeries, dateContext: .init()) { _ in }
+                        BatchImportView(url: csv, templateID: "snapshot-food-date", template: template, values: [:], profile: .eSeries, dateContext: .init(),
+                                        reuseAsJob: { _ in }) { _ in }
                     }
                 }
+            }
+        }
+        if let template = StarterTemplates.named("food-date") {
+            // Re-usable spreadsheet job: a saved job, a repeat import with every kind of difference, the renamed-column
+            // repair and the record. Synthetic sheets in a temporary folder; the real job store is not touched.
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-jobs-\(UUID().uuidString)", isDirectory: true)
+            if (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil {
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let store = SpreadsheetJobStore(directory: folder.appendingPathComponent("jobs"))
+                var clock = Date(timeIntervalSince1970: 1_796_600_000)
+                var printed: [PrintBatch] = []
+                func jobModel() -> SpreadsheetJobModel {
+                    SpreadsheetJobModel(context: .init(templateID: "snapshot-jobs", template: template, values: [:], dateContext: .init(),
+                                                       defaultCopies: 1, gapMM: 0),
+                                        store: store, history: { printed }, now: { clock })
+                }
+                func sheet(_ name: String, _ text: String) -> URL {
+                    let url = folder.appendingPathComponent(name)
+                    try? text.write(to: url, atomically: true, encoding: .utf8)
+                    return url
+                }
+                let first = sheet("Freezer meals.csv", "Code,Item,Made,Use by,Qty\nF-01,Chilli,2026-12-01,2027-03-01,6\nF-02,Soup,2026-12-02,2027-02-02,2\nF-03,Lasagne,2026-12-03,2027-03-03,4\nF-04,Stock,2026-12-04,2027-06-04,3\n")
+                let setup = jobModel()
+                await setup.startNewJob(file: first)
+                await shot("spreadsheet-job-setup", CGSize(width: 860, height: 560)) { SpreadsheetJobView(model: setup, profile: .eSeries) }
+                setup.name = "Freezer meals"
+                setup.createJob()
+                _ = try? setup.commit { _ in }
+                clock.addTimeInterval(3600)
+                printed = [PrintBatch(date: clock, labels: ["F-01": 6, "F-02": 2].map { key, copies in
+                    var label = SavedLabel(path: "/designer/\(key)", name: "Freezer meals · \(key)", copies: copies)
+                    label.done = true
+                    return label
+                })]
+                clock.addTimeInterval(3600)
+                let second = sheet("Freezer meals v2.csv", "Qty,Code,Item,Made,Use by\n8,F-01,Chilli,2026-12-01,2027-03-01\n2,F-02,Soup (spicy),2026-12-02,2027-02-02\n4,F-03,Lasagne,2026-12-03,2027-03-03\n5,F-05,Dal,2026-12-06,2027-03-06\n3,F-05,Rice,2026-12-06,2027-03-06\n2,F-06,Curry,2026-12-06,2027-03-06\n")
+                let review = jobModel()
+                if let job = review.jobs.first { await review.openJob(job, file: second) }
+                await shot("spreadsheet-job-review", CGSize(width: 860, height: 560)) { SpreadsheetJobView(model: review, profile: .eSeries) }
+                let renamed = sheet("Freezer meals v3.csv", "code,Meal,Made on,Use by date,Copies\nF-01,Chilli,2026-12-01,2027-03-01,8\nF-02,Soup,2026-12-02,2027-02-02,2\n")
+                let repair = jobModel()
+                if let job = repair.jobs.first { await repair.openJob(job, file: renamed) }
+                await shot("spreadsheet-job-reconnect", CGSize(width: 860, height: 560)) { SpreadsheetJobView(model: repair, profile: .eSeries) }
+                let record = jobModel()
+                if let job = record.jobs.first { record.showLedger(for: job) }
+                await shot("spreadsheet-job-record", CGSize(width: 860, height: 560)) { SpreadsheetJobView(model: record, profile: .eSeries) }
+                let list = jobModel()
+                await shot("spreadsheet-job-list", CGSize(width: 860, height: 560)) { SpreadsheetJobView(model: list, profile: .eSeries) }
             }
         }
         await shot("quick-label", CGSize(width: 620, height: 340)) { QuickLabelView(close: {}) }
@@ -243,6 +303,36 @@ enum Snapshots {
         host.cacheDisplay(in: host.bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]) else { return false }
         return (try? png.write(to: url)) != nil
+    }
+
+    private static func makeSampleScanBackViewModel(profile: ProtocolProfile) -> ScanBackViewModel? {
+        let target = ScanBackReference.GuidedStrip.target(profile: profile)
+        let src = target.bitmap
+        // Render a clean synthetic desk photo with top 2 rows clipped (matching ADR 0004) for UI review.
+        let scale = 3
+        let padX = 120, padY = 120
+        let stripW = src.width * scale, stripH = src.height * scale
+        let imgW = stripW + 2 * padX, imgH = stripH + 2 * padY
+        var pixels = [UInt8](repeating: 48, count: imgW * imgH)
+        for sy in 0..<stripH {
+            let dotY = sy / scale
+            for sx in 0..<stripW {
+                let dotX = sx / scale
+                let clipped = dotY < 2 || dotX < 2 || dotX >= src.width - 1
+                let isInk = !clipped && src[dotX, dotY]
+                pixels[(padY + sy) * imgW + (padX + sx)] = isInk ? 36 : 242
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let cg = CGImage(width: imgW, height: imgH, bitsPerComponent: 8, bitsPerPixel: 8,
+                               bytesPerRow: imgW, space: CGColorSpaceCreateDeviceGray(),
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+              let result = try? ScanBackAnalyzer.analyze(photo: cg, target: target) else { return nil }
+        let vm = ScanBackViewModel(profile: profile, initialSource: .guidedStrip)
+        vm.reportDensityNote = 5
+        vm.seedForPreview(photo: cg, photoName: "sample-strip-photo.png", result: result)
+        return vm
     }
 }
 #endif

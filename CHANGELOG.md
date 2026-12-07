@@ -32,6 +32,7 @@ Versioning: [SemVer](https://semver.org/).
 - Map a spreadsheet quantity column and review the label count and estimated tape before queueing.
 
 - Map spreadsheet columns to label fields, preview individual rows, omit rows and remember named column matches for later imports.
+- Save a named, re-usable spreadsheet job with a stable key column. Import a newer copy of the sheet to compare added, changed, unchanged and removed rows and quantity differences, and queue only what is missing: a quantity that goes from 6 to 8 proposes 2, but only once six are confirmed or marked printed. Queued, interrupted and unconfirmed labels are never reprinted silently, and renamed columns, missing or repeated keys and bad quantities explain what to fix. See docs/SPREADSHEET-JOBS.md.
 - Add a date layer with a local date, optional time and calendar-day offset. Reprinting uses the artwork approved for the original label.
 - Reprint the last label or an individual saved print directly from Queue or History.
 - Inspect printer and Bluetooth values, set a starting roll balance and track confirmed prints from the Mac app, CLI and MCP server in the Printer workspace.
