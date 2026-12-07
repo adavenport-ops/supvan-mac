@@ -14,6 +14,20 @@ final class HelpLibraryTests: XCTestCase {
         XCTAssertNotNil(library.imageURL("help-images/project-pantry-review-light.png", from: "HOUSEHOLD.md"))
     }
 
+    func testLibraryLoadsFromAnAliasedMacOSPath() throws {
+        let root = URL(fileURLWithPath: "/tmp/supvan-help-test-\(UUID().uuidString)", isDirectory: true)
+        let notes = root.appendingPathComponent("adr", isDirectory: true)
+        try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let path = "adr/0001-sample.md"
+        try "# Sample Help\n\nPrinter notes".write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        let library = HelpLibrary(root: root)
+        XCTAssertEqual(library.article(path)?.title, "Sample Help")
+        XCTAssertEqual(library.search("printer notes").first?.article.id, path)
+        XCTAssertEqual(library.destination(for: try XCTUnwrap(URL(string: path)), from: "HELP.md"), .init(path))
+    }
+
     func testBodySearchReturnsSectionsAndSupportsPartialWords() throws {
         let library = HelpLibrary.bundled
         let matches = library.search("TRUSTED wif")

@@ -108,11 +108,11 @@ struct HelpLibrary {
         let root = root?.resolvingSymlinksInPath()
         self.root = root
         var articles: [Article] = []
-        if let root, let paths = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) {
-            for case let url as URL in paths where url.pathExtension == "md" {
-                let prefix = root.path + "/"
-                guard url.path.hasPrefix(prefix), let markdown = try? String(contentsOf: url, encoding: .utf8) else { continue }
-                articles.append(Article(id: String(url.path.dropFirst(prefix.count)), markdown: markdown))
+        if let root, let paths = FileManager.default.enumerator(atPath: root.path) {
+            for case let path as String in paths where (path as NSString).pathExtension == "md" {
+                let url = root.appendingPathComponent(path)
+                guard let markdown = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                articles.append(Article(id: path, markdown: markdown))
             }
         }
         self.articles = articles.sorted {
