@@ -202,6 +202,14 @@ public enum ScanBackAnalyzer {
             }
         }
 
+        var detectedMode = ScanBackAlignmentMode.automaticRectangle
+        if target.kind != .guidedReferenceStrip, bestScore < 0.45,
+           let textQuad = PrintedTextAlignment.candidate(photo: photo, reference: refBitmap) {
+            let rectangleScore = bestScore
+            consider(textQuad)
+            if bestScore > rectangleScore { detectedMode = .printedText }
+        }
+
         // For the Guided Reference Strip, project the four detected interior fiducials back to
         // original photo space and re-rectify once cleanly from the source photo so outer staircase
         // edges are never clipped by slightly tight Vision rectangle bounds.
@@ -229,7 +237,7 @@ public enum ScanBackAnalyzer {
         let analysis = ScanBackEvaluator.evaluate(
             target: target,
             rectified: bestGrayscale,
-            alignmentMode: bestQuad != nil ? .automaticRectangle : .missingReference,
+            alignmentMode: bestQuad != nil ? detectedMode : .missingReference,
             quad: bestQuad,
             decodedCodes: combinedCodes,
             decoderEngine: "Apple Vision"
