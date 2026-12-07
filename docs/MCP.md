@@ -136,3 +136,24 @@ Call `build_household_kit` with `{"kit":"cable_pairs","items":[{"end_a":"Desk","
 Call `fill_template_form` with `{"template":"radio-unit-tag","values":{"unit":"R-07","channel":"Channel 4","holder":"Front desk"},"copies":3}` to preview a saved or starter template with only its fields changed. It applies the Mac app's Fill and Print Form review: every field needs a value, a QR code or barcode that would not scan is refused, and copies are 1 to 99. It never edits the template. `build_patch_panel_strip` with `{"ports":12,"pitch_mm":14.5,"labels":["NAS-01","Switch 1"]}` previews a graduated strip and reports its divider columns. Both preview by default; `stage: true` creates a job for the existing `confirm_print` step. See [FORM-STATION.md](FORM-STATION.md).
 
 Use `suggest_label_project` with a short project description such as `{"project":"I want a wire label"}` over stdio or local HTTP. Each suggestion includes the starter ID, fields, length and icon. For the single-name wire flag, fill `wire-flag` with `{"name":"Monitor HDMI"}`. Preview via `fill_template_form` on stdio or `preview_label` with `template_id` and `fields` on HTTP. The suggestion tool reads the bundled catalogue and never stages a job.
+
+
+### Review a project list
+
+Call `build_project_label_set` over stdio or loopback HTTP. For example:
+
+```json
+{
+  "project": "I'm organising my pantry",
+  "items": [
+    {"name": "Red lentils", "detail": "Dry goods", "copies": 2},
+    {"name": "Plain flour"},
+    {"name": "plain flour"},
+    {"name": "Brown rice"}
+  ]
+}
+```
+
+The response includes row numbers, which matching entries were skipped, a printable contact sheet, a label count and estimated continuous tape. The example selects four labels and estimates 180 mm. Use `proof_order` to map contact-sheet positions back to source rows. For larger sets call again with a different `page`. Supply `existing_labels` to check known names, optionally in the form `Name · Detail`. The Mac app checks names in its own Queue and History.
+
+To make edits, submit the revised name, detail, copies or include choice and review the updated proof. Set `include` to true to keep a duplicate deliberately. Once you have approved a version, resend its inputs with `stage: true` and its `review_id`. The stdio response contains one job for the usual `confirm_print`. Local HTTP creates one pending ticket per selected row, with its quantity, for review on the paired Mac. Projects use one size of continuous tape per set and add no dates automatically.

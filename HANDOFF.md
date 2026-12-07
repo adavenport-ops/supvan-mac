@@ -5,7 +5,7 @@ status section at the end of each working session.
 
 ## Everyday projects and current workflows
 
-Start in Household with a project such as “desk cables”. The single-name wire flag takes one field and renders it on both faces. Quick Label suggests a named pictogram for matching text. The same catalogue powers `suggest_label_project` over stdio and the local HTTP MCP. [Household research plan](https://github.com/adavenport-ops/supvan-mac/issues/109)
+Start in Household with a project such as “desk cables”. The single-name wire flag takes one field and renders it on both faces. Quick Label suggests a named pictogram for matching text. **Make a Label Set** takes one item per line, provides editable proofs and quantities, flags matching names, and estimates total tape. Use `build_project_label_set` from either MCP transport. The same catalogue powers `suggest_label_project` over stdio and the local HTTP MCP. [Household research plan](https://github.com/adavenport-ops/supvan-mac/issues/109)
 
 Queue offers optional nested strips, scanned photo and table capture, a reviewed request inbox and phone capture manifests. Fill and Print keeps template geometry locked. The stock drawer tracks individual rolls. Job Sheet in History exports known counts, their sources and any uncertainty. Private session jobs stay out of the export. Designer alternatives can reuse the current artwork and locked content. [Label requests](docs/LABEL-REQUESTS.md) · [Phone capture](docs/MOBILE-CAPTURE.md) · [Job sheets](docs/JOB-SHEET.md)
 

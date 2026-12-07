@@ -20,7 +20,7 @@ public extension Tool {
         }
         let response: JSON = ["suggestions": .array(results), "next": .string(results.isEmpty
             ? "Ask what objects the person wants to identify, or browse the templates."
-            : "Offer the relevant choices, ask for missing field values and preview the chosen template.")]
+            : "For a list of items, call build_project_label_set. For one label, offer the relevant choices, ask for missing fields and preview the chosen template.")]
         return .text(String(decoding: response.serialized(), as: UTF8.self))
     }
 }

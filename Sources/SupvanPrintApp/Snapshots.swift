@@ -136,6 +136,14 @@ enum Snapshots {
         // Household catalogue: empty first, then invented sample items (nothing is saved).
         m.workspacePage = .household
         await shot("household-empty", CGSize(width: 900, height: 560)) { ContentView() }
+        await shot("project-pantry-review", CGSize(width: 820, height: 600)) {
+            ProjectLabelSetView(project: "I'm organising my pantry", items: [
+                .init(name: "Red lentils", detail: "Dry goods", copies: 2),
+                .init(name: "Plain flour"),
+                .init(name: "plain flour"),
+                .init(name: "Brown rice")
+            ])
+        }
         let home = m.household
         let day = home.todayString
         let samples: [CatalogueDraft] = [

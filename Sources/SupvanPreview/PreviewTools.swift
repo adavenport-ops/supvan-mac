@@ -98,6 +98,57 @@ extension PreviewService {
         return TimeInterval(v) * 60
     }
 
+    private func stageLabels(_ labels: [(art: RenderedLabel, copies: Int, tape: TapeKind)],
+                             lifetime: TimeInterval, principal p: Principal) throws -> ToolResult {
+        let tenant = p.tenant
+        let limits = config.limits
+        let now = config.now()
+        let effectiveLimits = p.limits ?? limits.defaultAgentLimits
+        var reservationID: UUID?
+        if let effectiveLimits {
+            let batchCopies = labels.reduce(0) { $0 + $1.copies }
+            let batchTapeMM = labels.reduce(0) { $0 + $1.art.lengthMM * $1.copies }
+            do {
+                reservationID = try store.quotaTracker.reserve(
+                    clientID: p.credentialID,
+                    copies: batchCopies,
+                    tapeMM: batchTapeMM,
+                    limits: effectiveLimits,
+                    now: now
+                )
+            } catch {
+                throw ToolError("\(error)")
+            }
+        }
+        var staged: [Ticket] = []
+        for label in labels {
+            do {
+                staged.append(try store.add(
+                    makeTicket(label.art, copies: label.copies, tape: label.tape,
+                               lifetime: lifetime, now: now, credentialID: p.credentialID),
+                    tenant: tenant, now: now
+                ))
+            } catch {
+                for t in staged { try? store.revoke(t.id, tenant: tenant, now: now) }   // all or nothing
+                if let reservationID { store.quotaTracker.release(clientID: p.credentialID, eventID: reservationID) }
+                throw ToolError("\(error)")
+            }
+        }
+        let isSensitive = staged.contains(where: \.sensitive)
+        let note = isSensitive
+            ? "Staged in sensitive mode. Raster preview is withheld from assistant output; inspect and approve the exact proof directly on the paired Mac."
+            : "Staged only. Open each job on the Mac, check the proof and approve it there to print."
+        let body: JSON = .object([
+            "printed": false,
+            "note": .string(note),
+            "jobs": .array(staged.map { ticketJSON($0, now: now) }),
+        ])
+        if isSensitive {
+            return ToolResult([.text(Self.text(body))])
+        }
+        return ToolResult([.text(Self.text(body))] + staged.prefix(3).map { .image(data: $0.proofPNG, mimeType: "image/png") })
+    }
+
     func tools(for p: Principal) -> [Tool] {
         let tenant = p.tenant
         let limits = config.limits
@@ -122,6 +173,19 @@ extension PreviewService {
 
         return [
             .suggestLabelProject,
+            .projectLabelSet(profiles: ["e-series"], enterRender: { [rendering] in rendering.gate.enter() },
+                             leaveRender: { [rendering] in rendering.gate.leave() }) { [self] review, _ in
+                guard review.selected.count <= limits.maxRecords else {
+                    throw ToolError("Select at most \(limits.maxRecords) rows for Mac hand-off.")
+                }
+                let labels = try review.selected.map { row -> (RenderedLabel, Int, TapeKind) in
+                    guard let label = row.label, let printed = row.printed else { throw ToolError("A selected row is missing its proof.") }
+                    return (RenderedLabel(name: label.name, lengthMM: review.lengthMM, tapeHint: .continuous,
+                                          bitmap: label.bitmap, printed: printed, warnings: row.warnings, sensitive: false),
+                            label.copies, .continuous)
+                }
+                return try stageLabels(labels, lifetime: limits.defaultTicketLifetime, principal: p)
+            },
             Tool(name: "list_templates",
                  description: "List the built-in starter templates: id, size, tape, the fields each needs and sample values. Does not print.",
                  inputSchema: ["type": "object", "properties": [:]]) { _ in
@@ -183,51 +247,8 @@ extension PreviewService {
                     }
                 } else if a["tape"] != nil { throw ToolError("tape is continuous or dieCut") }
                 let ls = try rendering.labels(from: a, preview: false)
-                let now = config.now()
-                let effectiveLimits = p.limits ?? limits.defaultAgentLimits
-                var reservationID: UUID?
-                if let effectiveLimits {
-                    let batchCopies = ls.count * copies
-                    let batchTapeMM = ls.reduce(0) { $0 + $1.lengthMM } * copies
-                    do {
-                        reservationID = try store.quotaTracker.reserve(
-                            clientID: p.credentialID,
-                            copies: batchCopies,
-                            tapeMM: batchTapeMM,
-                            limits: effectiveLimits,
-                            now: now
-                        )
-                    } catch {
-                        throw ToolError("\(error)")
-                    }
-                }
-                var staged: [Ticket] = []
-                for l in ls {
-                    do {
-                        staged.append(try store.add(
-                            makeTicket(l, copies: copies, tape: explicitTape ?? l.tapeHint ?? .continuous,
-                                       lifetime: lifetime, now: now, credentialID: p.credentialID),
-                            tenant: tenant, now: now
-                        ))
-                    } catch {
-                        for t in staged { try? store.revoke(t.id, tenant: tenant, now: now) }   // all or nothing
-                        if let reservationID { store.quotaTracker.release(clientID: p.credentialID, eventID: reservationID) }
-                        throw ToolError("\(error)")
-                    }
-                }
-                let isSensitive = staged.contains(where: \.sensitive)
-                let note = isSensitive
-                    ? "Staged in sensitive mode. Raster preview is withheld from assistant output; inspect and approve the exact proof directly on the paired Mac."
-                    : "Staged only. Open each job on the Mac, check the proof and approve it there to print."
-                let body: JSON = .object([
-                    "printed": false,
-                    "note": .string(note),
-                    "jobs": .array(staged.map { ticketJSON($0, now: now) }),
-                ])
-                if isSensitive {
-                    return ToolResult([.text(Self.text(body))])
-                }
-                return ToolResult([.text(Self.text(body))] + staged.prefix(3).map { .image(data: $0.proofPNG, mimeType: "image/png") })
+                return try stageLabels(ls.map { ($0, copies, explicitTape ?? $0.tapeHint ?? .continuous) },
+                                       lifetime: lifetime, principal: p)
             },
             Tool(name: "job_status",
                  description: "Status of your staged jobs: pending, claimed, printed, uncertain, declined, revoked, handed_off or expired. Pass job_id for one job.",
