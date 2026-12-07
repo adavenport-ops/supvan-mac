@@ -53,6 +53,13 @@ enum Snapshots {
         m.workspacePage = .designer
         await shot("designer-compact", CGSize(width: 900, height: 560)) { ContentView() }
         await shot("designer", CGSize(width: 1200, height: 640)) { ContentView() }
+        if let original = m.designer.originalProof {
+            let draft = m.designer
+            draft.values["ssid"] = "Guest network"
+            await shot("designer-compare", CGSize(width: 620, height: 580)) {
+                DesignerComparisonView(original: original, current: draft.bitmap, isSaved: false)
+            }
+        }
         await shot("describe", CGSize(width: 600, height: 360)) {
             DescribeLabelView(original: m.designer.template, profile: m.profile) { _ in }
         }
