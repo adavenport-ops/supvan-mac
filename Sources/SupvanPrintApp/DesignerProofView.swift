@@ -54,12 +54,13 @@ struct DesignerProofView: View {
     @StateObject private var display: DisplayScaleModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage("proofLook") private var look: ProofLook = .paper
-    @AppStorage("proofSubstrate") private var substrate: PaperSubstrate = .whiteTape
+    @Binding private var substrate: PaperSubstrate
     @AppStorage("proofZoom") private var zoom: ProofZoom = .actual
     @State private var calibrating = false
 
     @MainActor
-    init(m: DesignerModel, display: DisplayScaleModel? = nil) {
+    init(m: DesignerModel, substrate: Binding<PaperSubstrate> = .constant(.whiteTape), display: DisplayScaleModel? = nil) {
+        _substrate = substrate
         self.m = m
         _display = StateObject(wrappedValue: display ?? DisplayScaleModel())
     }

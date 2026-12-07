@@ -161,6 +161,9 @@ final class AppModel: ObservableObject {
     }
 
     // Stock presets (#24), expiry reminders (#21). Logic lives in AppModel+StockAndReminders.swift.
+    @Published var proofSubstrate: PaperSubstrate = .whiteTape {
+        didSet { if persist { printDefaults.set(proofSubstrate.rawValue, forKey: "proofSubstrate") } }
+    }
     @Published var stockPresets = StockPresetBook()
     @Published var activeStockPresetID: UUID?
     @Published var stockPresetNotice: String?
@@ -453,6 +456,7 @@ final class AppModel: ObservableObject {
             restore(store.loadQueue(), asDone: true)
             cachedTelemetry = self.handover.telemetryStore.load()
             restoreSavedBridgePairingIfPresent()
+            proofSubstrate = printDefaults.string(forKey: "proofSubstrate").flatMap(PaperSubstrate.init(rawValue:)) ?? .whiteTape
             loadStockPresets()
             refreshReminders()
             reminderScheduler.prune()

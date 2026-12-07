@@ -3,6 +3,12 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
+## Designer, stock and proof approvals
+
+Designer includes pixel stamps, responsive frames, a tagged template library, actual-size display calibration and simulated tape finishes. Stock presets remember the preview finish. Atkinson Hyperlegible uses bundled bitmap sizes. Text Artwork captures shaped text as editable-position artwork with portable embedded dots. The scan check reports decoding and quiet-zone results. Queue can preview a whole batch as a paginated contact sheet. [Designer guide](docs/DESIGNER.md)
+
+The installed app includes both MCP executables. The optional preview service runs on loopback. Its proof links open a pending item in Printer for approval. Simulator receipts are recorded separately from physical output. [Local preview](docs/PREVIEW-SERVICE.md) · [Mac approval and Bluetooth handover](docs/BRIDGE-AND-HANDOVER.md)
+
 ## Designer workspace
 
 Label settings and the layer stack have separate inspector tabs. The canvas supports keyboard layer traversal, hatched printer margins, and an original-versus-current comparison that counts added and removed ink. Compare uses the latest successful save or the initially opened artwork as its baseline.

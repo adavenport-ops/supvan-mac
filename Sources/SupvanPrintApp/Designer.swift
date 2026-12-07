@@ -546,7 +546,7 @@ struct DesignerView: View {
                 canvasFocused = true
             }
         }
-        .sheet(isPresented: $showProof) { DesignerProofView(m: m) }
+        .sheet(isPresented: $showProof) { DesignerProofView(m: m, substrate: $app.proofSubstrate) }
         .sheet(isPresented: $showTextArtwork) {
             TextArtworkSheet { bitmap in
                 m.addTextArtwork(bitmap)
