@@ -3,6 +3,14 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
+## Everyday projects and current workflows
+
+Start in Household with a project such as “desk cables”. The single-name wire flag takes one field and renders it on both faces. Quick Label suggests a named pictogram for matching text. The same catalogue powers `suggest_label_project` over stdio and the local HTTP MCP. [Household research plan](https://github.com/adavenport-ops/supvan-mac/issues/109)
+
+Queue offers optional nested strips, scanned photo and table capture, a reviewed request inbox and phone capture manifests. Fill and Print keeps template geometry locked. The stock drawer tracks individual rolls. Job Sheet in History exports known counts, their sources and any uncertainty. Private session jobs stay out of the export. Designer alternatives can reuse the current artwork and locked content. [Label requests](docs/LABEL-REQUESTS.md) · [Phone capture](docs/MOBILE-CAPTURE.md) · [Job sheets](docs/JOB-SHEET.md)
+
+Physical flatbed comparison is deferred until the owner wants a trial. Public hosting, direct mobile BLE and additional printer families remain separate qualification work. [Ricoh trial](https://github.com/adavenport-ops/supvan-mac/issues/110)
+
 ## Designer, stock and proof approvals
 
 Designer includes pixel stamps, responsive frames, a tagged template library, actual-size display calibration and simulated tape finishes. Stock presets remember the preview finish. Atkinson Hyperlegible uses bundled bitmap sizes. Text Artwork captures shaped text as editable-position artwork with portable embedded dots. The scan check reports decoding and quiet-zone results. Queue can preview a whole batch as a paginated contact sheet. [Designer guide](docs/DESIGNER.md)
@@ -17,7 +25,7 @@ Label settings and the layer stack have separate inspector tabs. The canvas supp
 
 Describe a Label includes pantry, linen and workshop examples. The signed Mac app includes the stdio MCP helper and shows its configuration on the Printer page. Physical MCP jobs share the Mac app’s History and Reprint Last, including confirmed copies from a partially completed job. Both preview and staging accept a description. [Client setup](docs/MCP.md)
 
-Queue offers **Print One Sample** when at least two copies are pending. Both wire profiles use the regular queue runner and keep the balance ready for a separate print. The shared icon catalogue includes six household pictograms. Describe a Label and MCP use the same assets.
+Queue offers **Print One Sample** when at least two copies are pending. Both wire profiles use the regular queue runner and keep the balance ready for a separate print. The shared icon catalogue includes sixteen household pictograms. Describe a Label and MCP use the same assets.
 
 ## Numbered labels
 

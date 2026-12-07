@@ -73,6 +73,14 @@ final class JobSheetAppTests: XCTestCase {
         return found
     }
 
+    func testPrivateCopyCountsStayOutOfJobSheets() throws {
+        let model = app(try rig(), persist: false)
+        model.add(designed: [("Session label", page(3), [], 3)], sensitive: true)
+        model.queue[0].copyReview = CopyReview(requested: 3, confirmed: 1)
+        XCTAssertTrue(model.jobSheetInput().queue.isEmpty)
+        XCTAssertEqual(model.queue.count, 1)
+    }
+
     // MARK: Entry points
 
     func testTheMenuReachesTheSheetOverHistoryWithoutAddingAPage() throws {

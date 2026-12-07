@@ -159,7 +159,7 @@ extension AppModel {
         let jobs = persist
             ? SpreadsheetJobStore(directory: store.directory.appendingPathComponent("SpreadsheetJobs", isDirectory: true)).list().jobs
             : []
-        return JobSheetInput(title: "Job sheet", history: history, jobs: jobs, queue: queue.map(saved), generated: Date(),
+        return JobSheetInput(title: "Job sheet", history: history, jobs: jobs, queue: queue.filter { !$0.sensitive }.map(saved), generated: Date(),
                              connected: observedConnectedHardware ?? rejectedHardware, stock: detectedStock, presets: stockPresets)
     }
 
