@@ -115,6 +115,7 @@ public enum NestedStrip {
         /// and always ignored for `.photo` content).
         public let allowsTrimBlankMargin: Bool
         public let allowsRotation: Bool
+        public let restriction: RefusalReason?
 
         public init(id: String = UUID().uuidString,
                     name: String,
@@ -125,7 +126,7 @@ public enum NestedStrip {
                     contentKind: ContentKind = .general,
                     barcodes: [BarcodeRequirement] = [],
                     allowsTrimBlankMargin: Bool? = nil,
-                    allowsRotation: Bool = true) {
+                    allowsRotation: Bool = true, restriction: RefusalReason? = nil) {
             self.id = id
             self.name = name
             self.bitmap = bitmap
@@ -140,6 +141,7 @@ public enum NestedStrip {
             } else {
                 self.allowsTrimBlankMargin = allowsTrimBlankMargin ?? true
             }
+            self.restriction = restriction
             self.allowsRotation = allowsRotation
         }
 
@@ -216,7 +218,8 @@ public enum NestedStrip {
                 contentKind: requirements.isEmpty ? .general : .barcode,
                 barcodes: requirements,
                 allowsTrimBlankMargin: allowsTrimBlankMargin,
-                allowsRotation: allowsRotation
+                allowsRotation: allowsRotation,
+                restriction: try template.expiryReminder(record: record, dateContext: dateContext) == nil ? nil : .expiryReminder
             )
         }
     }
@@ -320,6 +323,8 @@ public enum NestedStrip {
         case insufficientCutClearance(requestedDots: Int, minimumDots: Int, resultingLaneHeight: Int)
         case invalidStripLength(requestedMM: Int, validRange: ClosedRange<Int>)
         case emptyBitmap
+        case pendingCopyReview
+        case expiryReminder
         case tooTallForTwoUp(itemWidth: Int, itemHeight: Int, maxLaneHeight: Int, wouldFitRotated: Bool, contentKind: ContentKind)
         case tooTallForHead(itemWidth: Int, itemHeight: Int, printableHeight: Int, contentKind: ContentKind)
         case exceedsMaxStripLength(requiredMM: Int, maxStripLengthMM: Int)
@@ -337,6 +342,10 @@ public enum NestedStrip {
                 return "Cut clearance of \(requested) dots leaves only \(laneHeight) dots per lane (minimum \(NestedStrip.minimumLaneHeightDots) dots)."
             case .invalidStripLength(let requested, let range):
                 return "Maximum strip length \(requested) mm is outside the allowed \(range.lowerBound)–\(range.upperBound) mm range."
+            case .pendingCopyReview:
+                return "Review the usable copies in Queue before packing this label."
+            case .expiryReminder:
+                return "Print this label separately to keep its expiry reminder."
             case .emptyBitmap:
                 return "Label contains no printable dots."
             case .tooTallForTwoUp(let w, let h, let maxH, let wouldFitRotated, let kind):
@@ -512,6 +521,10 @@ public enum NestedStrip {
         var preparedByID: [PreparedItem] = []
 
         for item in items {
+            if let restriction = item.restriction {
+                refusals.append(Refusal(itemID: item.id, itemName: item.name, reason: restriction))
+                continue
+            }
             switch prepareItem(item, geometry: geometry, options: options) {
             case .success(let prepared):
                 preparedByID.append(prepared)

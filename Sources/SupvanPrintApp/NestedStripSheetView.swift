@@ -29,29 +29,27 @@ enum MacNestedStripBuilder {
     /// zones and decode health are strictly preserved on the emitted strip.
     @MainActor
     static func items(fromPending model: AppModel, detectBarcodes: Bool = true) -> [NestedStrip.Item] {
-        model.pending.map { item in
-            let layout = model.layout(for: item)
-            let barcodes = detectBarcodes ? detectBarcodeRequirements(in: item.image) : []
-            let contentKind: NestedStrip.ContentKind
-            if !item.designed {
-                contentKind = .photo
-            } else if !barcodes.isEmpty {
-                contentKind = .barcode
-            } else {
-                contentKind = .general
-            }
-            return NestedStrip.Item(
-                id: item.id.uuidString,
-                name: item.displayName,
-                bitmap: item.image,
-                copies: model.copies(for: item),
-                separateLengthMM: layout.labelLengthMM,
-                requiredTape: item.requiredTape,
-                contentKind: contentKind,
-                barcodes: barcodes,
-                allowsTrimBlankMargin: item.designed
-            )
+        let items = model.pending.map { item in
+            let restriction: NestedStrip.RefusalReason?
+            if item.copyReview != nil { restriction = .pendingCopyReview }
+            else if item.reminder != nil { restriction = .expiryReminder }
+            else { restriction = nil }
+            return NestedStrip.Item(id: item.id.uuidString, name: item.displayName, bitmap: item.image,
+                             copies: model.copies(for: item), separateLengthMM: model.layout(for: item).labelLengthMM,
+                             requiredTape: item.requiredTape, contentKind: item.designed ? .general : .photo,
+                             allowsTrimBlankMargin: item.designed, restriction: restriction)
         }
+        return detectBarcodes ? items.map(scanningBarcodes) : items
+    }
+
+    static func scanningBarcodes(_ item: NestedStrip.Item) -> NestedStrip.Item {
+        guard item.restriction == nil else { return item }
+        let codes = detectBarcodeRequirements(in: item.bitmap)
+        guard !codes.isEmpty else { return item }
+        return NestedStrip.Item(id: item.id, name: item.name, bitmap: item.bitmap, copies: item.copies,
+                                separateLengthMM: item.separateLengthMM, requiredTape: item.requiredTape,
+                                contentKind: item.contentKind == .photo ? .photo : .barcode, barcodes: codes,
+                                allowsTrimBlankMargin: item.allowsTrimBlankMargin, allowsRotation: item.allowsRotation)
     }
 
     /// Build `NestedStrip.Item` entries directly from a `HouseholdKitPlan`, retaining
@@ -82,7 +80,6 @@ enum MacNestedStripBuilder {
         )
     }
 
-    @MainActor
     static func plan(items: [NestedStrip.Item], options: NestedStrip.Options) -> NestedStrip.Plan {
         NestedStrip.plan(items, options: options, decoder: MacScanPreflight.decoder())
     }
@@ -94,19 +91,17 @@ enum MacNestedStripBuilder {
     @discardableResult
     static func stage(_ plan: NestedStrip.Plan,
                       into model: AppModel,
-                      skipPackedSourceRows: Bool = false) -> Int {
-        guard plan.canStage else { return 0 }
+                      skipPackedSourceRows: Bool = false,
+                      originalRows: [NestedStrip.Item]? = nil) -> Int {
+        guard plan.canStage, !model.busy, plan.options.activeTape == activeTape(for: model),
+              plan.options.profile == model.profile else { return 0 }
+        if let originalRows, originalRows != items(fromPending: model, detectBarcodes: false) { return 0 }
         let labels = plan.strips.map(\.labelBatchLabel)
         let placedIDs = Set(plan.strips.flatMap { $0.placements.map(\.itemID) })
 
-        if skipPackedSourceRows && !placedIDs.isEmpty {
-            for item in model.pending where placedIDs.contains(item.id.uuidString) {
-                model.update(item.id) { $0.skip = true }
-            }
-        }
-
         let firstIndexBefore = model.queue.count
-        model.add(rendered: labels, requiredTape: .continuous)
+        let skipped = skipPackedSourceRows ? Set(placedIDs.compactMap(UUID.init(uuidString:))) : []
+        model.add(rendered: labels, requiredTape: .continuous, skipping: skipped)
         if model.queue.indices.contains(firstIndexBefore) {
             model.selection = model.queue[firstIndexBefore].id
         }
@@ -156,7 +151,15 @@ struct NestedStripSheetView: View {
     @State private var selectedStripIndex = 0
     @State private var zoom: CGFloat = 0
 
-    @State private var cachedItems: [NestedStrip.Item] = []
+    private struct PreviewRequest: Equatable {
+        let options: NestedStrip.Options
+        let revision: Int
+    }
+
+    @State private var cachedItems: [NestedStrip.Item]?
+    @State private var originalRows: [NestedStrip.Item]?
+    @State private var revision = 0
+    @State private var queueChanged = false
     @State private var plan: NestedStrip.Plan?
 
     init(source: Source = .queue, initialMode: NestedStrip.Mode = .twoUp) {
@@ -191,8 +194,22 @@ struct NestedStripSheetView: View {
     }
 
     var body: some View {
-        let activePlan = plan ?? MacNestedStripBuilder.plan(items: cachedItems, options: currentOptions)
+        let request = PreviewRequest(options: currentOptions, revision: revision)
+        Group {
+            if let activePlan = plan {
+                planView(activePlan)
+            } else {
+                VStack(spacing: 16) {
+                    ProgressView("Preparing strip proof…")
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
+            }
+        }
+        .frame(width: 900, height: 650)
+        .task(id: request) { await prepare(request.options) }
+    }
 
+    private func planView(_ activePlan: NestedStrip.Plan) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             headerBar(plan: activePlan)
             Divider()
@@ -205,6 +222,10 @@ struct NestedStripSheetView: View {
                 Divider()
             }
 
+            if queueChanged {
+                Text("The queue or printer changed. Review this updated proof before staging.")
+                    .font(.callout).padding(8)
+            }
             comparisonStrip(plan: activePlan)
             Divider()
 
@@ -224,15 +245,6 @@ struct NestedStripSheetView: View {
             Divider()
             footerBar(plan: activePlan)
         }
-        .frame(width: 900, height: 650)
-        .onAppear { reloadItemsAndPlan() }
-        .onChange(of: mode) { _, _ in recomputePlan() }
-        .onChange(of: cutClearanceDots) { _, _ in recomputePlan() }
-        .onChange(of: maxStripLengthMM) { _, _ in recomputePlan() }
-        .onChange(of: allowRotation) { _, _ in recomputePlan() }
-        .onChange(of: includeFeedMarkers) { _, _ in recomputePlan() }
-        .onChange(of: m.profileRaw) { _, _ in recomputePlan() }
-        .onChange(of: m.tapeRaw) { _, _ in recomputePlan() }
     }
 
     // MARK: Sections
@@ -530,7 +542,7 @@ struct NestedStripSheetView: View {
             }
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)
-            .disabled(!plan.canStage)
+            .disabled(!plan.canStage || plan.options != currentOptions || m.busy)
         }
         .padding(12)
     }
@@ -542,30 +554,50 @@ struct NestedStripSheetView: View {
         return plan.strips[min(max(0, selectedStripIndex), plan.strips.count - 1)]
     }
 
-    private func reloadItemsAndPlan() {
-        switch source {
-        case .queue:
-            cachedItems = MacNestedStripBuilder.items(fromPending: m)
-        case .custom(_, let items, _):
-            cachedItems = items
+    private func prepare(_ options: NestedStrip.Options) async {
+        let inputs: [NestedStrip.Item]
+        if let cachedItems {
+            inputs = cachedItems
+        } else {
+            switch source {
+            case .queue:
+                let rows = MacNestedStripBuilder.items(fromPending: m, detectBarcodes: false)
+                originalRows = rows
+                let scan = Task.detached(priority: .userInitiated) {
+                    var prepared: [NestedStrip.Item] = []
+                    for row in rows {
+                        if Task.isCancelled { break }
+                        prepared.append(MacNestedStripBuilder.scanningBarcodes(row))
+                    }
+                    return prepared
+                }
+                inputs = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+            case .custom(_, let items, _):
+                inputs = items
+            }
+            guard !Task.isCancelled else { return }
+            cachedItems = inputs
         }
-        recomputePlan()
-    }
-
-    private func recomputePlan() {
-        let computed = MacNestedStripBuilder.plan(items: cachedItems, options: currentOptions)
-        plan = computed
-        if selectedStripIndex >= computed.strips.count {
-            selectedStripIndex = max(0, computed.strips.count - 1)
-        }
+        let result = await Task.detached(priority: .userInitiated) {
+            MacNestedStripBuilder.plan(items: inputs, options: options)
+        }.value
+        guard !Task.isCancelled else { return }
+        plan = result
+        selectedStripIndex = min(selectedStripIndex, max(0, result.strips.count - 1))
     }
 
     private func stage(_ plan: NestedStrip.Plan) {
         guard plan.canStage else { return }
         switch source {
         case .queue:
-            MacNestedStripBuilder.stage(plan, into: m, skipPackedSourceRows: skipPackedSourceRows)
-            dismiss()
+            if MacNestedStripBuilder.stage(plan, into: m, skipPackedSourceRows: skipPackedSourceRows, originalRows: originalRows) > 0 {
+                dismiss()
+            } else {
+                queueChanged = true
+                cachedItems = nil
+                self.plan = nil
+                revision += 1
+            }
         case .custom(_, _, let onStage):
             onStage(plan.strips.map(\.labelBatchLabel))
             dismiss()

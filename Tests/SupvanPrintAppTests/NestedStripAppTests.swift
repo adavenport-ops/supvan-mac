@@ -188,6 +188,25 @@ final class NestedStripAppTests: XCTestCase {
         model.disconnect()
     }
 
+    @MainActor
+    func testStripReviewRespectsUpdatedCopiesAndIndividualPrintDecisions() throws {
+        let model = AppModel(persist: false)
+        model.tapeKind = .continuous
+        let dots = Bitmap(width: 64, height: 16, data: Array(repeating: 1, count: 64 * 16))
+        model.add(designed: [("Shelf A", dots, [], 1), ("Shelf B", dots, [], 1), ("Shelf C", dots, [], 1)])
+        model.queue[1].reminder = ExpiryReminderRequest(title: "Shelf B", expiry: "2027-01-01", daysBefore: 1)
+        model.queue[2].copyReview = CopyReview(requested: 3, confirmed: 1)
+        let reviewed = MacNestedStripBuilder.items(fromPending: model, detectBarcodes: false)
+        let plan = MacNestedStripBuilder.plan(items: reviewed, options: MacNestedStripBuilder.defaultOptions(for: model))
+        XCTAssertTrue(plan.canStage)
+        XCTAssertTrue(plan.refusals.contains { $0.reason == .expiryReminder })
+        XCTAssertTrue(plan.refusals.contains { $0.reason == .pendingCopyReview })
+        model.queue[0].copies = 2
+        XCTAssertEqual(MacNestedStripBuilder.stage(plan, into: model, skipPackedSourceRows: true, originalRows: reviewed), 0)
+        XCTAssertEqual(model.queue.count, 3)
+        XCTAssertFalse(model.queue.contains(where: \.skip))
+    }
+
     // MARK: Household Kits Preservation & Die-Cut Guard
 
     @MainActor
