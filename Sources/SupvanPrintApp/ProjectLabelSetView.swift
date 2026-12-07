@@ -61,12 +61,18 @@ struct ProjectLabelSetView: View {
                         }
                     }
                 }
-                Button("Add Item", systemImage: "plus") { items.append(.init(name: "")) }
-                    .disabled(items.count >= ProjectLabelSet.maxRows)
+                HStack {
+                    Button("Add Item", systemImage: "plus") { items.append(.init(name: "")) }
+                        .disabled(items.count >= ProjectLabelSet.maxRows)
+                    Spacer()
+                    if let approved {
+                        let count = approved.estimate.labels
+                        Text("\(count) \(count == 1 ? "label" : "labels") · \(approved.estimate.tapeMM) mm estimated continuous tape")
+                            .font(.headline.monospacedDigit())
+                            .accessibilityIdentifier("project-tape-estimate")
+                    }
+                }
                 if let approved {
-                    Text("\(approved.estimate.labels) labels · \(approved.estimate.tapeMM) mm estimated continuous tape")
-                        .font(.headline.monospacedDigit())
-                        .accessibilityIdentifier("project-tape-estimate")
                     ForEach(approved.problems, id: \.self) { Text($0).foregroundStyle(.red).font(.callout) }
                 } else if let problem {
                     Text(problem).foregroundStyle(.red)
@@ -117,6 +123,7 @@ struct ProjectLabelSetView: View {
 
     private func rowEditor(_ index: Int, _ row: ProjectLabelSet.Row?) -> some View {
         let number = index + 1
+        let copies = items[index].copies
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 Toggle(isOn: Binding(
@@ -129,7 +136,7 @@ struct ProjectLabelSetView: View {
                     .accessibilityLabel("Name for label \(number)")
                 TextField("Optional second line", text: $items[index].detail)
                     .accessibilityLabel("Second line for label \(number)")
-                Stepper("\(items[index].copies) copies", value: $items[index].copies, in: 1...50)
+                Stepper("\(copies) \(copies == 1 ? "copy" : "copies")", value: $items[index].copies, in: 1...50)
                     .monospacedDigit()
                     .accessibilityLabel("Copies for label \(number)")
                     .accessibilityValue("\(items[index].copies)")
@@ -138,7 +145,7 @@ struct ProjectLabelSetView: View {
             if let row {
                 HStack(alignment: .top, spacing: 12) {
                     if let bitmap = row.printed {
-                        DotsImage(bitmap: bitmap, pointsPerDot: 0.55)
+                        DotsImage(bitmap: bitmap, pointsPerDot: 0.49)
                             .accessibilityLabel("Print proof for \(row.item.name)")
                     }
                     VStack(alignment: .leading, spacing: 2) {
