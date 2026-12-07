@@ -194,7 +194,7 @@ See [docs/TEMPLATES.md](docs/TEMPLATES.md) (with a gallery) and [docs/ICONS.md](
 
 ## MCP server
 
-Supvan Print includes a local MCP server for Codex, Claude and other stdio clients. Open **Printer → Connect an MCP client** for the configuration. A client can describe a pantry jar, a parts drawer or a QR inventory tag, show the actual print dots and tape estimate, then print after confirmation. [Setup and examples](docs/MCP.md)
+Supvan Print includes a local MCP server for Codex, Claude and other stdio clients. Open **Printer → Connect an MCP client** for the configuration. A client can describe a pantry jar, a parts drawer or a QR inventory tag, show the actual print dots and tape estimate, then print after confirmation. [Setup and examples](docs/MCP.md). A separate [loopback-only preview service](docs/PREVIEW-SERVICE.md) lets HTTP assistants render proofs and stage jobs without any printer access.
 
 ## Known limitations and roadmap
 

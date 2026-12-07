@@ -104,6 +104,9 @@ For physical output, a paired Mac could collect approved jobs over an outbound c
 
 Use authenticated Streamable HTTP with an explicit origin policy and scoped access for previews, staging and approval. [MCP transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) · [MCP authorisation](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
 
+## Reaching it from a web or phone assistant
+
+`supvan-mcp` is stdio only. For assistants that need HTTP, the separate [local preview service](PREVIEW-SERVICE.md) offers preview and stage-only tools on loopback, with no printer access.
 ## Household kits
 
 Call `build_household_kit` with `{"kit":"cable_pairs","items":[{"end_a":"Desk","end_b":"Switch"}],"copies":3}` to preview six 70 mm flags and their 420 mm tape estimate. Choose `spice_rack` with a list of names or `breaker_panel` with numbered circuit titles. A preview is the default. Pass `stage: true` to create a job for the existing confirmation step.
