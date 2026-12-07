@@ -20,6 +20,7 @@ struct PrinterWorkspace: View {
                     PrinterDoctorView(showSupportedPrinters: $showFamilyGuide)
                     BridgeApprovalsSection()
                     RollUsageView()
+                    StockDrawerSection()
                 StockPresetsSection()
                 ScanBackPrinterSection()
                 if m.connected { PrinterDetailsView(m: m) }
