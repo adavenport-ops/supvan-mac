@@ -7,6 +7,8 @@ Open **Household → Find labels for a project → Start on Phone…** in Supvan
 3. Choose **Review labels** after editing. Check the dots, total quantity and estimated continuous tape. Choose **Send to Mac**.
 4. The Mac shows the submitted PNGs, quantities and tape estimate. Choose **Approve and Add to Queue** to keep the set. Print later using the usual Queue controls.
 
+You can also [create a project set directly on the Mac](HOUSEHOLD.md#create-a-project-label-set).
+
 The phone sends one set per session. Edits stay in the open browser page until sent. If you refresh or close Safari, scan the code again and re-enter any unsent edits. Closing the Mac window stops the session. The temporary listener expires after 20 minutes. A submission that arrived before expiry can still be reviewed in the open Mac window. Project sets use the printer profile selected when the session starts.
 
 ## Local connection

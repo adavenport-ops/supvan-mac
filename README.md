@@ -9,6 +9,8 @@ Native macOS driver, CLI and app for **Supvan** thermal label printers, sold as
 **Katasymbol** and other brands. Crisp 1:1 output over Bluetooth LE, no phone needed.
 First target: the **Katasymbol E11**.
 
+Open **Help → Supvan Print Help** in the Mac app to search the bundled guides. The [guide directory](docs/HELP.md), [product spec](docs/PRODUCT-SPEC.md) and [design system](docs/DESIGN-SYSTEM.md) are also available here.
+
 ## Goals
 
 - **1:1 output.** Every pixel of your image is one dot on the head. No scaling, smoothing or dithering.

@@ -21,6 +21,9 @@ codesign --force --sign - "$APP/Contents/MacOS/supvan-preview"
 # Contents/Resources, not the bundle root: codesign rejects files at the root,
 # and SupvanLabels looks in Contents/Resources first (LabelResources.swift).
 for b in "$(dirname "$BIN")"/*.bundle; do [ -e "$b" ] && cp -R "$b" "$APP/Contents/Resources/"; done
+# Copy the versioned Help source, illustrations and linked reference files together.
+mkdir -p "$APP/Contents/Resources/Help"
+cp -R docs/. "$APP/Contents/Resources/Help/"
 # Shortcuts actions (docs/LABEL-REQUESTS.md). SwiftPM does not run Xcode's App Intents metadata step, so run it
 # here from the compiler's constant-value files. Best effort: without it the app is complete, but Shortcuts does not
 # list "Preview Label" and "Request a Label". Needs Xcode (not only the Command Line Tools).
