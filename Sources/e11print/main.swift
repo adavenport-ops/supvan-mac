@@ -203,7 +203,7 @@ func labels(_ o: Options) throws -> [Label] {
         let decoder = cliBarcodeDecoder()
         return try records.enumerated().map { n, rec in
             let filled = try t.filled(with: rec, dateContext: dateContext)
-            let r = try Renderer.render(filled)
+            let r = try Renderer.renderResolved(filled)
             let printed = try layout.printedDots(for: r.bitmap)
             let scan = try ScanPreflight.evaluate(filledTemplate: filled, printedDots: printed, layout: layout, decoder: decoder)
             let name = records.count == 1 ? t.name : "\(t.name) row \(n + 1)"

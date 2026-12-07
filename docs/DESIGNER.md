@@ -31,9 +31,10 @@ If you have changed the layout or a template field, opening another file, choosi
 | Select all | **Edit → Select All** (Command-A) selects all layers. In a text field it selects the text. |
 | Move | Drag a selected layer to move the whole selection. Snap applies to the group's top-left corner in 1-dot or 1 mm (8-dot) increments. A whole drag is one undo step. |
 | Nudge | Arrow keys move the selection 1 dot. Shift-arrow moves it 1 mm. |
+| Resize | With one layer selected, Option-arrow resizes it along the visible axis. Hold Shift for an 8-dot step. Icons snap to their stored sizes. Barcodes support height changes. Embedded images keep their native dimensions. |
 | Duplicate, delete | Command-D duplicates the selection. Delete removes it. |
 | Align | With two or more layers selected, choose **Align Layers** in the inspector. Align edges or centres to the selection in one undoable step. |
-| Rotate | Click **Left** or **Right** in the inspector to turn the selection by 90°. A multi-selection turns as one group and keeps its top-left bound fixed. |
+| Rotate | Press Command-Option-R on the canvas to turn clockwise, or click **Left** or **Right** in the inspector to turn the selection by 90°. A multi-selection turns as one group and keeps its top-left bound fixed. |
 | Order | Bring Forward and Send Backward in the inspector move selected layers one step while preserving their drawing order. |
 | Undo, redo | Command-Z, Shift-Command-Z. 200 steps. |
 | Stamps | **Add Layer → Stamp…** opens the pixel stamp editor (see below). |

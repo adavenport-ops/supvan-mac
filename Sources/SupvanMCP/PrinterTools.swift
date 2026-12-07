@@ -200,7 +200,7 @@ public final class PrinterTools: @unchecked Sendable {
             return o.compactMapValues { v in
                 switch v {
                 case .string(let s): return s
-                case .number(let n): return n == n.rounded() ? String(Int(n)) : String(n)
+                case .number(let n): return Int(exactly: n).map { String($0) } ?? String(n)
                 case .bool(let b): return String(b)
                 default: return nil
                 }
@@ -235,7 +235,7 @@ public final class PrinterTools: @unchecked Sendable {
         guard records.count <= 200 else { throw ToolError("at most 200 labels per job") }
         return try records.enumerated().map { n, rec in
             let filled = try t.filled(with: rec, dateContext: dateContext)
-            let r = try Renderer.render(filled)
+            let r = try Renderer.renderResolved(filled)
             return try prepare(r.bitmap, name: records.count == 1 ? t.name : "\(t.name) row \(n + 1)",
                                extraWarnings: r.warnings, s: s2, filledTemplate: filled)
         }

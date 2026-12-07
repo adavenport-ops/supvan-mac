@@ -12,6 +12,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     // Closing the workspace leaves the menu bar extra and global shortcut available.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        QuickLabelController.shared.app?.designer.prepareToClose() == .cancel ? .terminateCancel : .terminateNow
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows visible: Bool) -> Bool {
         guard !visible, let app = QuickLabelController.shared.app else { return true }
         app.showWorkspace(app.workspacePage)

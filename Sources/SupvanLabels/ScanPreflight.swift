@@ -327,7 +327,7 @@ public enum ScanPreflight {
                                 profile: ProtocolProfile = .eSeries,
                                 decoder: BarcodeDecoder? = nil) throws -> Report {
         let filled = try template.filled(with: record, dateContext: dateContext)
-        let rendered = try Renderer.render(filled)
+        let rendered = try Renderer.renderResolved(filled)
         let layout = LabelLayout(labelLengthMM: filled.lengthMM, profile: profile)
         let printed = try layout.printedDots(for: rendered.bitmap)
         return try evaluate(filledTemplate: filled, printedDots: printed, layout: layout, decoder: decoder)
