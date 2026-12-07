@@ -77,9 +77,17 @@ struct SupvanPrintApp: App {
                 }
                 Button("Label Designer") { model.showWorkspace(.designer) }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("Household Kits…") { model.openHouseholdKits() }
                 Button("Describe a Label…") { model.describeLabel() }
                 Button("Quick Label…") { QuickLabelController.shared.show() }
                     .keyboardShortcut("l", modifiers: [.command, .option])
+            }
+            CommandGroup(after: .pasteboard) {
+                Button("Paste URL as QR") {
+                    model.showWorkspace(.queue)
+                    model.pasteURLAsQR()
+                }
+                .keyboardShortcut("v", modifiers: [.command, .option, .shift])
             }
         }
         Window("Printer Setup", id: WindowRequest.Scene.setup.rawValue) {

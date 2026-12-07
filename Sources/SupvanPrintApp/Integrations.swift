@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationDidBecomeActive(_ notification: Notification) {
         QuickLabelController.shared.app?.refreshPrintUsage()
         QuickLabelController.shared.app?.refreshHistory()
+        QuickLabelController.shared.app?.refreshPersonalTemplates()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

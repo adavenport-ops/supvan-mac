@@ -37,6 +37,22 @@ public struct FontFace: Sendable {
         return glyphs[s.value] ?? glyphs[0x3F] // "?" for anything not in the table
     }
 
+    /// Whether this face contains an exact glyph for `c` without falling back to `?`.
+    public func supports(_ c: Character) -> Bool {
+        if c == "\n" || c == "\r\n" { return true }
+        return c.unicodeScalars.count == 1 && c.unicodeScalars.allSatisfy { glyphs[$0.value] != nil }
+    }
+
+    /// Distinct characters in `text` that are missing from this face and render as `?`.
+    public func unsupportedCharacters(in text: String) -> [Character] {
+        var seen = Set<Character>()
+        var unsupported: [Character] = []
+        for c in text where !supports(c) {
+            if seen.insert(c).inserted { unsupported.append(c) }
+        }
+        return unsupported
+    }
+
     /// Advance width of a single line, in dots.
     public func width(of text: String) -> Int {
         text.reduce(0) { $0 + (glyph($1)?.advance ?? 0) }

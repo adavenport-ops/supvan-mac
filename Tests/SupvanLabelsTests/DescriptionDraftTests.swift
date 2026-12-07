@@ -155,4 +155,32 @@ final class DescriptionDraftTests: XCTestCase {
             XCTAssertThrowsError(try draft.template(on: original, profile: .eSeries))
         }
     }
+
+    func testDescribedLabelTranslatesSupportedEmojiToRepeatedMarksAndRejectsUnsupported() throws {
+        let draft = try DescriptionDraft.interpreting("A label reading “Chili oil 🌶️🌶️🌶️”")
+        let (set, name) = try XCTUnwrap(Icons.find("home:chili-pepper"))
+        for profile in ProtocolProfile.allCases {
+            let template = try draft.template(on: original, profile: profile)
+            let rendered = try Renderer.render(template)
+            XCTAssertEqual(rendered.warnings, [])
+            XCTAssertEqual(LabelLayout(labelLengthMM: template.lengthMM, profile: profile).warnings(for: rendered.bitmap), [])
+            let icons = template.elements.compactMap { element -> Template.Element.Icon? in
+                guard case .icon(let icon) = element else { return nil }
+                return icon
+            }
+            XCTAssertEqual(icons.map(\.name), ["home:chili-pepper", "home:chili-pepper", "home:chili-pepper"])
+            for icon in icons {
+                let native = try XCTUnwrap(set.bitmap(name, atMost: icon.size))
+                let off = (icon.size - native.size) / 2
+                for y in 0..<native.size {
+                    for x in 0..<native.size {
+                        XCTAssertEqual(rendered.bitmap[icon.x + off + x, icon.y + off + y], native.ink[y][x])
+                    }
+                }
+            }
+        }
+        XCTAssertThrowsError(try DescriptionDraft(title: "Chili oil 🌶️ 🧰").template(on: original, profile: .eSeries)) { error in
+            XCTAssertTrue("\(error)".contains("🧰"), "\(error)")
+        }
+    }
 }

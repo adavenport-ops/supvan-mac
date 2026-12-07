@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "Large print",
+  "summary": "Accessible 64 px bold print in a clear frame for low-vision household labels",
+  "lengthMM": 70,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "label": "PAPRIKA" },
+  "elements": [
+    { "type": "box", "x": 4, "y": 4, "w": 552, "h": 90, "thickness": 3 },
+    { "type": "text", "x": 16, "y": 8, "w": 528, "h": 82, "text": "{{label}}", "size": 64, "align": "center", "valign": "middle", "fit": true }
+  ]
+}

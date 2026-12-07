@@ -35,6 +35,8 @@ public enum Renderer {
                 warnings += try drawQR(q, on: &c, index: n)
             case .icon(let i):
                 warnings += try drawIcon(i, on: &c, index: n)
+            case .frame(let f):
+                warnings += drawFrame(f, on: &c, index: n)
             case .image(let i):
                 guard i.hasValidDimensions, let bitmap = i.bitmap.bitmap else {
                     throw LabelError.template("Image \(n + 1) has an invalid bitmap")
@@ -82,6 +84,12 @@ public enum Renderer {
             }
         }
         var warnings: [String] = []
+        let unsupported = face.unsupportedCharacters(in: t.text)
+        if !unsupported.isEmpty {
+            let list = unsupported.prefix(6).map(String.init).joined(separator: " ")
+            let plural = unsupported.count == 1 ? "" : "s"
+            warnings.append("Text \(index + 1) contains unsupported glyph\(plural) (\(list)) that will print as ?")
+        }
         if !fits(face, lines) {
             warnings.append("Text \(index + 1) (\"\(t.text.prefix(24))\") does not fit its \(t.w) x \(t.h) dot box at \(face.pixelSize) px; it is clipped")
         }

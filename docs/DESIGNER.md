@@ -26,7 +26,7 @@ If you have changed the layout or a template field, opening another file, choosi
 
 | Action | How |
 |---|---|
-| Add | Choose **Add Layer** in the toolbar for text, dates, images, icons, QR codes, barcodes, boxes and lines. |
+| Add | Choose **Add Layer** in the toolbar for text, dates, images, icons, stamps, QR codes, barcodes, boxes, lines and frames. |
 | Select | Click the topmost layer on the canvas or a row in Layers. Command-click or Shift-click toggles individual layers. Click empty canvas or press Escape to clear. |
 | Select all | **Edit → Select All** (Command-A) selects all layers. In a text field it selects the text. |
 | Move | Drag a selected layer to move the whole selection. Snap applies to the group's top-left corner in 1-dot or 1 mm (8-dot) increments. A whole drag is one undo step. |
@@ -36,19 +36,40 @@ If you have changed the layout or a template field, opening another file, choosi
 | Rotate | Click **Left** or **Right** in the inspector to turn the selection by 90°. A multi-selection turns as one group and keeps its top-left bound fixed. |
 | Order | Bring Forward and Send Backward in the inspector move selected layers one step while preserving their drawing order. |
 | Undo, redo | Command-Z, Shift-Command-Z. 200 steps. |
-| Icons | **Add Layer → Icon…** opens a searchable picker over 2,506 icons and 3,263 brand marks. |
+| Stamps | **Add Layer → Stamp…** opens the pixel stamp editor (see below). |
+| Frames | **Add Layer → Frame** adds a decorative border sized to the printable part of the label. |
+| Icons | **Add Layer → Icon…** opens a searchable picker over household pictograms, 2,506 Lucide icons and 3,263 brand marks. |
+| Rating marks | **Add Layer → Rating Marks…** inserts repeated 1-bit marks (such as three chili peppers or stars) or translates supported emoji in one undoable edit. |
 
 The inspector shows property controls for a single layer or the layer count and group actions for a multi-selection. Each selected layer is outlined on the canvas.
 
 Text, shapes, barcodes, QR codes, icons and images stay editable after turning. Rotation moves whole dots and is saved with the template. A turned layer can extend past the label edge.
 
-Anything that runs off the label gets a dashed orange outline, and the bar under the canvas lists every warning: clipped text, barcodes that won't scan, ink in the unprintable columns.
+Anything that runs off the label gets a dashed orange outline, and the bar under the canvas lists every warning: clipped text, unsupported glyphs that would print as `?`, barcodes that won't scan, ink in the unprintable columns.
+
+## Rating marks and emoji
+
+Choose **Add Layer → Rating Marks…** to insert 1 to 5 repeated monochrome marks (such as three chili peppers, flames, stars, hearts, water drops, snowflakes or suns) at an exact stored dot size with configurable spacing. You can also enter supported household emoji (for example `Chili oil 🌶️🌶️🌶️`) in the same sheet, in **Describe a Label…**, or in a selected text layer's inspector via **Convert Emoji to Monochrome Marks**. Each conversion creates editable native-dot icon layers in one undoable step. Characters missing from both the bitmap font and the emoji map raise an explicit warning instead of silently printing `?`.
 
 ## Image layers
 
 Choose **Add Layer → Image…** and select a PNG, BMP, GIF or TIFF up to 2,400 × 96 pixels. The designer converts the first frame to monochrome using the current print threshold. Each pixel occupies one printer dot. White and transparent pixels leave the layer below visible. If ink extends past the label, the renderer warns and keeps the visible portion at its original size.
 
 Move the image by dragging, nudging or entering its X and Y position in the inspector. The template embeds the monochrome dots, so the original file can be moved or deleted after import.
+
+## Pixel stamps
+
+**Add Layer → Stamp…** opens a pixel editor where each cell is one printer dot. Draw with the pencil, eraser, line, rectangle and filled rectangle. A stamp is 16 to 88 dots on each side (width and height are set separately; **New** starts a blank square at 16, 24, 32, 48, 64 or 88). **Mirror left/right** and **Mirror top/bottom** repeat every mark across the centre lines, erasing included. **Remove 1-Dot Speckles** deletes inked dots with no inked neighbour (diagonals count), the single dots a thermal head prints unevenly. Undo and redo cover each stroke and each whole-grid action.
+
+Name the drawing and choose **Save Stamp**. Stamps are kept in `~/Library/Application Support/SupvanMac/stamps.json` on this Mac, newest first under **My Stamps**. Click one to edit it (**Save Changes** updates it in place, **Save as New** keeps the original), or Control-click to insert or delete it. A damaged file is renamed `stamps.damaged-<n>.json` and never overwritten.
+
+**Insert in Label** embeds the dots as an ordinary image layer at their native size, so the drawing prints exactly as it looks in the grid. Because the dots live in the label, editing or deleting a stamp later does not change labels that already use it, and a saved label opens on any Mac. The stamp stays at its inserted size; move it like any image.
+
+## Frames
+
+**Add Layer → Frame** offers six styles: Rounded Border, Double Line, Apothecary Notch (ticket corners), Dashed Cut Guide, Corner Brackets and Corner Flourish. A new frame is sized to the printable area of the selected profile with a 1-dot margin, so on the E11 nothing lands in the unprintable top rows or end columns. The inspector shows **Clear inside**: the rectangle no frame ink enters, for text and artwork.
+
+A frame marked **Resize with label length** keeps its margins when you change the label length (or height) in the inspector: lengthen a 35 mm label to 55 mm and the border stretches with it, with the same dots at the corners. Turn it off to keep the frame where it is. Other layers never move. Click a frame's border to select it; clicking inside selects the layers it surrounds.
 
 ## Copy layers between labels
 
@@ -78,7 +99,7 @@ Queued and printed labels retain the dated bitmap. Reprint from Queue, History o
 
 ## Files and printing
 
-Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any bundled starter. Choose **Add to queue → This label** to stage the current label in Queue. Start printing when you are ready.
+Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The **Templates** menu starts from any bundled starter, opens **Browse Template Library…** to search Starters and **My Templates** by name, tag (Kitchen, Cables, Kids, Workshop or custom tags) or pin state, and offers **Save to My Templates…** for atomic library saves. Pinning a personal template adds it to the menu bar extra and the Templates menu for quick reopen; renaming updates both the display name and `my:<slug>` ID atomically while preserving tags and pins. Standalone **Open** and **Save** continue working with loose `.json` files anywhere on your Mac. Choose **Add to queue → This label** to stage the current label in Queue. Start printing when you are ready.
 
 ### Tape preflight
 
@@ -112,6 +133,10 @@ Choose **Create Draft** to see the printer-dot preview at the current label dime
 
 All drafting happens on the Mac. On a compatible Mac, Apple’s on-device Foundation Models framework can identify verbatim text and QR data, and suggest a border and text alignment. The built-in layout interpreter also works on macOS 14 and when Apple Intelligence is unavailable.
 
+### Scoped draft editing (non-destructive)
+
+To adjust selected layers on an existing design without replacing unrelated layers (such as QR codes, icons, dates or embedded images), click **Scoped Edit** in the Designer toolbar or selected-layer inspector. Resize text, move or nudge layers in dots or millimetres, snap to printable edges, or enter a scoped instruction such as `resize text to 32 and move right 8 dots`. Review the live 1-bit preview and pending change list, then choose **Apply Changes** to commit in a single undoable step (Command-Z restores the prior layout and selection).
+
 To illustrate a draft, ask for `a cat icon` or `an icon of a turtle`. For example, `Make a label for Spare keys with a cat icon` works offline. **Choose Icon** searches the bundled Lucide catalogue. Select a different icon or choose **Remove** to update the preview. The designer creates a separate, editable icon layer at its native dot size and reserves clear space for any QR code.
 
 ## Numbered labels
@@ -119,3 +144,25 @@ To illustrate a draft, ask for `a cat icon` or `an icon of a turtle`. For exampl
 Choose **Numbered storage** in the template gallery for a 45 mm bin or box label. In the Designer, open **Add to Queue → Numbered series…**, choose the field to number, enter the first value and select a count from 1 to 200. Starting at `BIN-001` with a count of six produces `BIN-001` through `BIN-006` and estimates 270 mm of continuous tape. Use **Last** to check the longest identifier before queueing.
 
 To number your own design, use the same field (for example `{{number}}`) in any text, QR or barcode layers that should change together. The trailing digits increment and keep their original minimum width. Every other field keeps its Designer value. The queue receives one copy of each identifier, in order, ready for the usual cut and print controls.
+
+## Scan proof
+
+Choose **Scan Proof** in the Designer toolbar to inspect QR codes and Code 128 barcodes on the exact post-layout printed dots for the active printer profile. The popover checks 4-module QR and 10-module Code 128 quiet zones (including rotated 90°, 180° and 270° codes), edge clipping, overlapping ink and 1-dot thermal risk, and runs Apple Vision on both the raw printed dots and a simulated thermal bloom copy. It reports expected versus decoded payloads alongside explicit limitations (bloom is an approximation; physical tape contrast, burn density and camera optics still affect real-world reads).
+
+## Batch contact sheet
+
+In Queue, choose **Contact Sheet…** below the pending list to preview a numbered contact sheet of all waiting labels with identifiers, copy counts, cut/die-cut boundaries, estimated tape and tracked roll usage. Large queues paginate automatically at up to 24 labels per page while keeping every pending label in the full manifest so none are silently omitted. You can export the active page as a 1-bit PNG.
+
+## Household kits
+
+Open **File → Household Kits…**, the menu bar extra, or **Add to Queue → Household kits…** in the Designer to stage matched multi-label kits using the standard queue and tape estimate:
+
+- **Cable Pairs**: generates two 70 mm two-sided wrap flags per cable (`End A → End B` and `End B → End A`), with inverted emphasis on the local end and mirrored destination text, staged in paired order.
+- **Spice Rack**: locks every jar label to one shared font size so short and long names align across the rack, with optional frame, inverted pill and uppercase styles.
+- **Breaker Panel**: generates left/right alternating two-column switch labels with a locked title font size and inverted circuit number badges.
+
+## Editing and comparing a design
+
+Use the **Label** inspector for stock, dimensions and field values. **Layers** lists the stack from front to back and shows controls for the selection. With the canvas focused, press **]** for the next layer or **[** for the previous one. Arrow keys move the selection by one dot, or one millimetre with Shift. Layer rows expose their type, contents, position and size to VoiceOver. Hatched bands mark the printer’s unprintable area.
+
+Switch the canvas to **Compare** to inspect the original and current artwork at the same scale. Separate added-ink and removed-ink proofs include changes beyond the end of a shortened label. Saving establishes the new comparison baseline. When the most recent physical print in History includes a complete stored page, choose **Compare with → Last print** to compare the current layout with the dots sent for that label. Short artwork is centred on its full tape page for this comparison.

@@ -184,6 +184,7 @@ private struct QueueWorkspace: View {
                 Menu {
                     Button("Prepare Artwork…") { m.openArtworkPanel() }
                     Button("Paste") { m.paste() }
+                    Button("Paste URL as QR") { m.pasteURLAsQR() }
                     Divider()
                     Button("Add Test Pattern") { m.addTestPattern() }
                     Toggle("Show Debug Panel", isOn: $showDebug)
@@ -200,6 +201,7 @@ struct QueueList: View {
     @EnvironmentObject var m: AppModel
     @State private var confirmClear = false
     @State private var croppedSample: QueueItem?
+    @State private var showContactSheet = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -283,6 +285,12 @@ struct QueueList: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(e.labels) label\(e.labels == 1 ? "" : "s") · \(e.tapeMM) mm\(e.seconds.map { " · about \(QueuePlan.duration($0))" } ?? "")")
                         .foregroundStyle(.secondary)
+                    Button("Contact Sheet…") { showContactSheet = true }
+                        .font(.body)
+                        .help("Preview a numbered contact sheet for all pending labels in the batch.")
+                        .sheet(isPresented: $showContactSheet) {
+                            BatchContactSheetView()
+                        }
                     if e.labels > 1, let first = m.pending.first {
                         Button("Print One Sample") {
                             if m.cropsImportedImage(first) { croppedSample = first }
