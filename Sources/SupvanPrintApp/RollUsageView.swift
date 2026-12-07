@@ -68,8 +68,11 @@ struct RollUsageView: View {
                         Text("About \(remaining / length) more at \(length) mm each.").foregroundStyle(.secondary)
                     }
                 }
+                if let named = model.loadedDrawerRoll, named.usageRoll == roll {
+                    Text("Roll: \(named.name)").font(.caption).foregroundStyle(.secondary)
+                }
                 Text(roll.tag == nil
-                     ? "Enter what’s left whenever you change untagged rolls. Adjust for jams, feeds and prints made elsewhere."
+                     ? "Enter what’s left whenever you change untagged rolls, or name each roll in the tape drawer below so it keeps its own balance. Adjust for jams, feeds and prints made elsewhere."
                      : "Estimate from your starting amount and confirmed prints. Adjust for jams, feeds and prints made elsewhere.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {

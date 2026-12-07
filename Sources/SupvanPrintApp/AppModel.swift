@@ -166,6 +166,12 @@ final class AppModel: ObservableObject {
         didSet { if persist { printDefaults.set(proofSubstrate.rawValue, forKey: "proofSubstrate") } }
     }
     @Published var stockPresets = StockPresetBook()
+    // Tape drawer: named rolls, their balances, cost and notes. Logic lives in AppModel+StockDrawer.swift.
+    @Published var stockDrawer = StockDrawer()
+    @Published var drawerError: String?
+    @Published var drawerNotice: String?
+    @Published var drawerWarnings: [String] = []
+    @Published var drawerUnknownChip: String?
     @Published var activeStockPresetID: UUID?
     @Published var stockPresetNotice: String?
     @Published var stockPresetError: String?
@@ -225,9 +231,13 @@ final class AppModel: ObservableObject {
 
     /// Bind to the live transport. The remembered printer and Simulator setting may change.
     var usagePrinter: UUID? {
-        guard connected, !simulatedConnection else { return nil }
+        guard connected else { return nil }
+        // Tests stand a physical printer's Bluetooth identity in front of a simulated transport. Never set in the app.
+        if let usagePrinterForTesting { return usagePrinterForTesting }
+        guard !simulatedConnection else { return nil }
         return bluetoothDetails?.identifier
     }
+    var usagePrinterForTesting: UUID?
 
     private var alignments: PrinterAlignmentStore
 
@@ -260,7 +270,18 @@ final class AppModel: ObservableObject {
 
     func setRollRemaining(_ amount: Int) {
         guard persist, !busy, !servicingPrinter, let printer = usagePrinter, let roll = usageRoll else { return }
+        // A named drawer roll records the correction in its own history, in the same locked step.
+        if let named = stockDrawer.loadedRoll(on: printer), named.usageRoll == roll {
+            if !correctDrawerRoll(named.id, to: amount, basis: .unstated) { usageError = drawerError }
+            return
+        }
         saveUsage { $0.setRemaining(amount, for: roll, printer: printer) }
+    }
+
+    /// Take a ledger value written by a drawer transaction, which has just read the file under its lock.
+    func adoptUsage(_ usage: PrintUsage) {
+        if usage != printUsage { printUsage = usage }
+        if usageError != nil { usageError = nil }
     }
 
     private enum UsageRefreshError: LocalizedError {
@@ -453,6 +474,7 @@ final class AppModel: ObservableObject {
         defer { restored = persist }
         if persist {
             refreshPrintUsage()
+            refreshStockDrawer()
             history = store.loadHistory()
             restore(store.loadQueue(), asDone: true)
             cachedTelemetry = self.handover.telemetryStore.load()
@@ -766,6 +788,7 @@ final class AppModel: ObservableObject {
             if let tape { tapeKind = tape.kind }
             connected = true
             autoApplyStockPreset()
+            observeDrawerStock()
             message = nil
             refreshPrintUsage()
             publishTelemetry(connected: true, owner: "Supvan Print")
@@ -805,6 +828,8 @@ final class AppModel: ObservableObject {
         model = nil
         firmware = nil
         bluetoothDetails = nil
+        drawerWarnings = []
+        drawerUnknownChip = nil
         protocolReplies = [:]
         statusReadAt = nil
         sessionReplies = nil
@@ -935,6 +960,7 @@ final class AppModel: ObservableObject {
         tapeNeedsRecheck = false
         updateStatus(status)
         autoApplyStockPreset()
+        observeDrawerStock()
     }
 
     func recheckTape(bluetooth scope: BluetoothReadScope? = nil) async {

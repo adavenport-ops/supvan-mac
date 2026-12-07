@@ -316,8 +316,14 @@ struct QueueList: View {
                                 Label("Estimated roll shortage · \(needed - remaining) \(roll.kind == .continuous ? "mm" : "labels")", systemImage: "exclamationmark.triangle")
                             }
                             .buttonStyle(.link)
-                            .help("Open Printer to check the remaining stock")
+                            .help(m.loadedDrawerRoll.flatMap { $0.usageRoll == roll ? "“\($0.name)” has \(remaining) \(roll.kind == .continuous ? "mm" : "labels") recorded. Open Printer to check it." : nil }
+                                  ?? "Open Printer to check the remaining stock")
                         }
+                    }
+                    if let cost = m.queueTapeCost {
+                        Text("Tape cost about \(DrawerFormat.money(minorUnits: cost.minorUnits, currency: cost.currency)) · \(cost.rollName)")
+                            .foregroundStyle(.secondary)
+                            .help("From the price and roll length you entered for “\(cost.rollName)”")
                     }
                 }
                 .font(.caption).monospacedDigit()

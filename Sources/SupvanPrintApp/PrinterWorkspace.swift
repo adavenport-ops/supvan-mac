@@ -18,6 +18,7 @@ struct PrinterWorkspace: View {
                     .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
                 BridgeApprovalsSection()
                 RollUsageView()
+                StockDrawerSection()
                 StockPresetsSection()
                 if m.connected { PrinterDetailsView(m: m) }
                 Divider()

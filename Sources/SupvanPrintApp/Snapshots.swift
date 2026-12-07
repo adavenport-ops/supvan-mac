@@ -35,6 +35,21 @@ enum Snapshots {
         }
         try? m.stockPresets.save(StockPreset(name: "15 mm White", kind: .continuous, density: 5, widthMM: 15))
         try? m.stockPresets.save(StockPreset(name: "40 × 12 mm Die-cut", kind: .dieCut, density: 6, widthMM: 12, lengthMM: 40))
+        // Tape drawer: two untagged rolls of the same stock and one chip roll, with a price and a note.
+        var drawerIDs = [UUID]()
+        for (name, tag, amount, basis, price) in [("Studio white A", nil, 340, BalanceBasis.measured, RollPurchase(priceMinor: 699, currency: "GBP", rollAmount: 8000)),
+                                                  ("Studio white B", nil, 800, .estimated, nil),
+                                                  ("Clear chip roll", "AABBCCDDEEFF12", 1200, .counted, nil)] as [(String, String?, Int, BalanceBasis, RollPurchase?)] {
+            var draft = DrawerRollDraft()
+            draft.name = name; draft.widthMM = 15; draft.tag = tag; draft.startingAmount = amount; draft.basis = basis; draft.purchase = price
+            if let id = m.addDrawerRoll(draft) { drawerIDs.append(id) }
+        }
+        if drawerIDs.count == 3 {
+            m.loadDrawerRoll(drawerIDs[0], on: UUID())
+            m.addDrawerTest(MaterialTest(at: Date(), environment: .freezer, temperatureC: -18, durationHours: 72, surface: "glass jar",
+                                         result: .partial, note: "Corners lifted after two days."), to: drawerIDs[2])
+            m.drawerNotice = nil
+        }
         m.quickText = "Spare cables"
         m.quickIcon = "cable"
 
@@ -69,6 +84,14 @@ enum Snapshots {
             ScanProofView(template: m.designer.template, record: m.designer.previewRecord, profile: m.profile)
         }
         await shot("contact-sheet", CGSize(width: 860, height: 600)) { BatchContactSheetView() }
+        await shot("stock-drawer", CGSize(width: 820, height: 330)) { StockDrawerSection().padding(20) }
+        if let id = drawerIDs.last {
+            await shot("stock-drawer-detail", CGSize(width: 600, height: 700)) { DrawerRollDetailView(rollID: id) }
+        }
+        if let id = drawerIDs.first {
+            await shot("stock-drawer-detail-cost", CGSize(width: 600, height: 700)) { DrawerRollDetailView(rollID: id) }
+        }
+        await shot("stock-drawer-add", CGSize(width: 520, height: 640)) { DrawerAddRollView() }
         await shot("household-kits", CGSize(width: 600, height: 590)) {
             HouseholdKitsView(profile: .eSeries, gapMM: 0) { _, _ in }
         }

@@ -69,6 +69,11 @@ public struct PrintUsage: Codable, Equatable, Sendable {
         guard amount >= 0 else { return }
         printers[printer.uuidString, default: Printer()].rolls[roll.key] = amount
     }
+
+    /// Forget one slot's balance. Confirmed counts and run checkpoints are untouched.
+    public mutating func clearRemaining(for roll: UsageRoll, printer: UUID) {
+        printers[printer.uuidString]?.rolls[roll.key] = nil
+    }
 }
 
 /// Lock a stable sibling before read/modify/atomic replace, so overlapping app
@@ -76,6 +81,7 @@ public struct PrintUsage: Codable, Equatable, Sendable {
 public struct PrintUsageStore: Sendable {
     public let directory: URL
     private var file: URL { directory.appendingPathComponent("print-usage.json") }
+    var lockFile: URL { directory.appendingPathComponent("print-usage.lock") }
 
     public init(directory: URL) { self.directory = directory }
 
@@ -91,13 +97,15 @@ public struct PrintUsageStore: Sendable {
 
     @discardableResult
     public func update(_ change: (inout PrintUsage) throws -> Void) throws -> PrintUsage {
-        try withStorageLock(directory.appendingPathComponent("print-usage.lock")) {
+        try withStorageLock(lockFile) {
             var usage = try load()
             try change(&usage)
-            try JSONEncoder().encode(usage).write(to: file, options: .atomic)
+            try write(usage)
             return usage
         }
     }
+
+    func write(_ usage: PrintUsage) throws { try JSONEncoder().encode(usage).write(to: file, options: .atomic) }
 }
 
 func withStorageLock<T>(_ url: URL, perform: () throws -> T) throws -> T {
