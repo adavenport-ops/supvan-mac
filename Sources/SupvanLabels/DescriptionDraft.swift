@@ -31,13 +31,95 @@ public struct DescriptionDraft: Equatable, Sendable {
     public var qr: String
     public var icon: String?
     public var style: DraftStyle
+    public var dateField: LabelDateField?
+    public var embeddedArtwork: Template.Element.Image?
 
-    public init(title: String = "", subtitle: String = "", qr: String = "", icon: String? = nil, style: DraftStyle = DraftStyle()) {
+    public init(title: String = "", subtitle: String = "", qr: String = "", icon: String? = nil,
+                style: DraftStyle = DraftStyle(), dateField: LabelDateField? = nil,
+                embeddedArtwork: Template.Element.Image? = nil) {
         self.title = title
         self.subtitle = subtitle
         self.qr = qr
         self.icon = icon
         self.style = style
+        self.dateField = dateField
+        self.embeddedArtwork = embeddedArtwork
+    }
+
+    /// Extract locked literal facts from an existing template when it contains concrete values
+    /// (title, subtitle, date field, QR payload, catalogue icon or embedded artwork).
+    /// Returns nil when the template has no extractable content.
+    public static func fromExisting(_ template: Template, record: [String: String] = [:],
+                                    dateContext: LabelDateContext = .init()) -> Self? {
+        let resolvedRecord = TemplatePatch.resolvedRecord(for: template, values: record, fallbackToSamples: true)
+        var texts: [Template.Element.Text] = []
+        var dateField: LabelDateField?
+        var qr = ""
+        var icon: String?
+        var artwork: Template.Element.Image?
+        var framed = false
+        var centred = false
+
+        for element in template.elements {
+            switch element {
+            case .text(let t):
+                if let df = t.dateField {
+                    if dateField == nil { dateField = df }
+                } else {
+                    let filledText = Template.fill(t.text, resolvedRecord)
+                    if !filledText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        var copy = t
+                        copy.text = filledText
+                        texts.append(copy)
+                    }
+                }
+            case .qr(let q):
+                if qr.isEmpty {
+                    let filledQR = Template.fill(q.data, resolvedRecord)
+                    if !filledQR.isEmpty { qr = filledQR }
+                }
+            case .icon(let i):
+                if icon == nil {
+                    let filledIcon = Template.fill(i.name, resolvedRecord)
+                    if let (set, name) = Icons.find(filledIcon), set.id != "brands" {
+                        icon = set.id == "home" ? "home:" + name : name
+                    }
+                }
+            case .image(let img):
+                if artwork == nil { artwork = img }
+            case .box(let b) where b.fill != true:
+                if b.w >= Int(Double(template.widthDots) * 0.8), b.h >= Int(Double(template.heightDots) * 0.7) {
+                    framed = true
+                }
+            case .frame:
+                framed = true
+            default:
+                continue
+            }
+        }
+
+        // Order text layers top-to-bottom, then left-to-right so primary title comes first.
+        texts.sort { a, b in
+            if abs(a.y - b.y) > 4 { return a.y < b.y }
+            if a.size != b.size { return a.size > b.size }
+            return a.x < b.x
+        }
+        let title = texts.first?.text ?? ""
+        let subtitle = texts.count > 1 ? texts[1].text : ""
+        if let first = texts.first, first.align == .center { centred = true }
+
+        guard !title.isEmpty || !subtitle.isEmpty || !qr.isEmpty || icon != nil || dateField != nil || artwork != nil else {
+            return nil
+        }
+        return DescriptionDraft(
+            title: title,
+            subtitle: subtitle,
+            qr: qr,
+            icon: icon,
+            style: DraftStyle(framed: framed, centred: centred),
+            dateField: dateField,
+            embeddedArtwork: artwork
+        )
     }
 
     /// Explicit quotes have priority over a model's proposed source spans.
@@ -163,6 +245,15 @@ public struct DescriptionDraft: Equatable, Sendable {
             draft.subtitle = ""
             recognised = true
         }
+        if matches(#"\b(no|without|remove)\s+(?:the\s+)?date\b"#, directions) {
+            draft.dateField = nil
+            recognised = true
+        } else if matches(#"\b(?:add|with|include)\s+(?:a\s+|the\s+)?(?:today['’]?s?\s+)?date\b"#, directions) {
+            if draft.dateField == nil {
+                draft.dateField = LabelDateField(format: .isoDate, daysOffset: 0)
+            }
+            recognised = true
+        }
         if wantsQR, !assigned.contains("qr") {
             if removesQR {
                 draft.qr = ""
@@ -174,8 +265,8 @@ public struct DescriptionDraft: Equatable, Sendable {
         guard recognised || (previous != nil && suggested != nil && suggested != previous?.style) else {
             throw LabelError.template("Quote the text to print, or request a border or centred text. For example, Label “Spare keys”.")
         }
-        guard !draft.title.isEmpty || !draft.qr.isEmpty || draft.icon != nil else {
-            throw LabelError.template("Include a title, QR value or catalogue icon for this label.")
+        guard !draft.title.isEmpty || !draft.qr.isEmpty || draft.icon != nil || draft.dateField != nil || draft.embeddedArtwork != nil else {
+            throw LabelError.template("Include a title, date, QR value or artwork for this label.")
         }
         return draft
     }
@@ -244,9 +335,12 @@ public struct DescriptionDraft: Equatable, Sendable {
     }
 
     /// Sizes layers inside the actual printable region. QR codes reserve four clear modules on each edge.
-    public func template(on original: Template, profile: ProtocolProfile) throws -> Template {
-        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !qr.isEmpty || icon != nil else {
-            throw LabelError.template("Enter a title, QR value or icon.")
+    public func template(on original: Template, profile: ProtocolProfile,
+                         dateContext: LabelDateContext = .init()) throws -> Template {
+        let hasDate = dateField != nil
+        let hasArtwork = embeddedArtwork != nil
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !qr.isEmpty || icon != nil || hasDate || hasArtwork else {
+            throw LabelError.template("Enter a title, date, QR value or artwork.")
         }
         guard (5...Template.maximumLengthMM).contains(original.lengthMM), (8...headDots).contains(original.heightDots) else {
             throw LabelError.template("Invalid label dimensions.")
@@ -271,6 +365,7 @@ public struct DescriptionDraft: Equatable, Sendable {
         }
         let resolvedTitle = titleTranslation.cleanedText
         let resolvedSubtitle = subtitleTranslation.cleanedText
+        let formattedDate = try dateField?.value(in: dateContext)
 
         let edge = profile.edgeLoss
         let offsetY = (headDots - original.heightDots) / 2
@@ -288,34 +383,56 @@ public struct DescriptionDraft: Equatable, Sendable {
         if style.framed {
             elements.append(.box(.init(x: left, y: top, w: right - left, h: bottom - top, thickness: 1)))
         }
-        let hasText = !resolvedTitle.isEmpty || !resolvedSubtitle.isEmpty
-        let textMinimum = [(resolvedTitle, BitmapFont.bold), (resolvedSubtitle, BitmapFont.regular)].flatMap { text, font in
+        let hasText = !resolvedTitle.isEmpty || !resolvedSubtitle.isEmpty || hasDate
+        var textWords = [(resolvedTitle, BitmapFont.bold), (resolvedSubtitle, BitmapFont.regular)].flatMap { text, font in
             text.split(separator: " ").map { font.faces[0].width(of: String($0)) }
-        }.max() ?? 0
+        }
+        if let formattedDate {
+            textWords.append(BitmapFont.regular.faces[0].width(of: formattedDate))
+        }
+        let textMinimum = textWords.max() ?? 0
         // The first 24-dot master preserves the detail of the catalogue's outline drawings.
         let iconGap = hasText ? 4 : 0
         let iconMinimum = icon == nil ? 0 : 24 + iconGap
+        let artworkGap = (hasText || icon != nil) ? 4 : 0
+        let artworkMinimum = embeddedArtwork.map { $0.bitmap.width + artworkGap } ?? 0
         let marksGap = 4
-        let marksLeadGap = (hasText || icon != nil) ? 4 : 0
+        let marksLeadGap = (hasText || icon != nil || hasArtwork) ? 4 : 0
         let marksMinimum = translatedMarks.isEmpty ? 0 : MonochromeMarks.rowDimensions(count: translatedMarks.count, size: 16, spacing: marksGap).width + marksLeadGap
         if !qr.isEmpty {
             let code = try QRCode.encode(text: qr)
-            let scale = min(h, w - textMinimum - iconMinimum - marksMinimum) / (code.size + 8)
-            if scale < 2 && (icon != nil || !translatedMarks.isEmpty) {
-                throw LabelError.template("The icon and QR code need more room. Remove the icon, shorten the data or choose a larger label.")
+            let scale = min(h, w - textMinimum - iconMinimum - artworkMinimum - marksMinimum) / (code.size + 8)
+            if scale < 2 && (icon != nil || hasArtwork || !translatedMarks.isEmpty) {
+                throw LabelError.template("The artwork and QR code need more room. Remove the artwork, shorten the data or choose a larger label.")
             }
             guard scale >= 2 else { throw LabelError.template("The QR data needs more space to scan. Shorten it or choose a larger label.") }
             let reserve = (code.size + 8) * scale
-            let qrX = !hasText && icon == nil && translatedMarks.isEmpty ? x + (w - reserve) / 2 : x + w - reserve
+            let qrX = !hasText && icon == nil && !hasArtwork && translatedMarks.isEmpty ? x + (w - reserve) / 2 : x + w - reserve
             elements.append(.qr(.init(x: qrX + 4 * scale, y: y + (h - reserve) / 2 + 4 * scale,
                                       size: code.size * scale, data: qr)))
             w -= reserve
+        }
+        if let artwork = embeddedArtwork {
+            guard artwork.bitmap.width <= w, artwork.bitmap.height <= h else {
+                throw LabelError.template("The selected artwork (\(artwork.bitmap.width) × \(artwork.bitmap.height) dots) does not fit inside this layout.")
+            }
+            let artX = (hasText || icon != nil || !translatedMarks.isEmpty) ? x : x + (w - artwork.bitmap.width) / 2
+            let artY = y + (h - artwork.bitmap.height) / 2
+            var placed = artwork
+            placed.x = artX
+            placed.y = artY
+            placed.rotation = nil
+            elements.append(.image(placed))
+            if hasText || icon != nil || !translatedMarks.isEmpty {
+                x += artwork.bitmap.width + artworkGap
+                w -= artwork.bitmap.width + artworkGap
+            }
         }
         if let icon {
             guard let (set, name) = Self.draftIcon(icon) else {
                 throw LabelError.template("Choose a household or Lucide icon.")
             }
-            let limit = min(h, w - textMinimum - iconGap - marksMinimum, hasText || !qr.isEmpty || !translatedMarks.isEmpty ? 48 : 88)
+            let limit = min(h, w - textMinimum - iconGap - marksMinimum, hasText || !qr.isEmpty || hasArtwork || !translatedMarks.isEmpty ? 48 : 88)
             guard let size = set.sizes.last(where: { $0 >= 24 && $0 <= limit }) else {
                 throw LabelError.template("The icon needs at least 24 clear dots. Remove it or choose a larger label.")
             }
@@ -343,15 +460,57 @@ public struct DescriptionDraft: Equatable, Sendable {
         }
         if hasText {
             guard w > 0 else { throw LabelError.template("Choose a longer label for text next to the QR code.") }
-            let split = resolvedTitle.isEmpty ? 0 : resolvedSubtitle.isEmpty ? h : h * 3 / 5
             let align: Template.HAlign = style.centred ? .center : .left
-            if !resolvedTitle.isEmpty {
-                elements.append(.text(.init(x: x, y: y, w: w, h: split, text: resolvedTitle, size: 48,
+            let hasTitle = !resolvedTitle.isEmpty
+            let hasSubtitle = !resolvedSubtitle.isEmpty
+            if hasTitle && hasSubtitle, let dateField {
+                let titleH = h * 5 / 9
+                let bottomY = y + titleH
+                let bottomH = h - titleH
+                elements.append(.text(.init(x: x, y: y, w: w, h: titleH, text: resolvedTitle, size: 48,
                                             weight: .bold, align: align, fit: true)))
-            }
-            if !resolvedSubtitle.isEmpty {
-                elements.append(.text(.init(x: x, y: y + split, w: w, h: h - split, text: resolvedSubtitle, size: 24,
+                let dateText = formattedDate ?? ""
+                let dateFace = BitmapFont.regular.face(atMost: 16)
+                let dateW = min(w / 2, dateFace.width(of: dateText) + 4)
+                let subMinW = BitmapFont.regular.faces[0].width(of: resolvedSubtitle)
+                if w - dateW - 6 >= max(24, min(subMinW, w / 2)) {
+                    let subW = w - dateW - 6
+                    elements.append(.text(.init(x: x, y: bottomY, w: subW, h: bottomH, text: resolvedSubtitle, size: 20,
+                                                weight: .regular, align: align, fit: true)))
+                    elements.append(.text(.init(x: x + subW + 6, y: bottomY, w: dateW, h: bottomH, text: "", size: 16,
+                                                weight: .regular, align: .right, fit: true, dateField: dateField)))
+                } else {
+                    let subH = bottomH / 2
+                    elements.append(.text(.init(x: x, y: bottomY, w: w, h: subH, text: resolvedSubtitle, size: 16,
+                                                weight: .regular, align: align, fit: true)))
+                    elements.append(.text(.init(x: x, y: bottomY + subH, w: w, h: bottomH - subH, text: "", size: 16,
+                                                weight: .regular, align: align, fit: true, dateField: dateField)))
+                }
+            } else if hasTitle, let dateField {
+                let titleH = h * 3 / 5
+                elements.append(.text(.init(x: x, y: y, w: w, h: titleH, text: resolvedTitle, size: 48,
+                                            weight: .bold, align: align, fit: true)))
+                elements.append(.text(.init(x: x, y: y + titleH, w: w, h: h - titleH, text: "", size: 20,
+                                            weight: .regular, align: align, fit: true, dateField: dateField)))
+            } else if hasSubtitle, let dateField {
+                let subH = h * 3 / 5
+                elements.append(.text(.init(x: x, y: y, w: w, h: subH, text: resolvedSubtitle, size: 24,
                                             weight: .regular, align: align, fit: true)))
+                elements.append(.text(.init(x: x, y: y + subH, w: w, h: h - subH, text: "", size: 20,
+                                            weight: .regular, align: align, fit: true, dateField: dateField)))
+            } else if let dateField {
+                elements.append(.text(.init(x: x, y: y, w: w, h: h, text: "", size: 32,
+                                            weight: .bold, align: align, fit: true, dateField: dateField)))
+            } else {
+                let split = resolvedTitle.isEmpty ? 0 : resolvedSubtitle.isEmpty ? h : h * 3 / 5
+                if hasTitle {
+                    elements.append(.text(.init(x: x, y: y, w: w, h: split, text: resolvedTitle, size: 48,
+                                                weight: .bold, align: align, fit: true)))
+                }
+                if hasSubtitle {
+                    elements.append(.text(.init(x: x, y: y + split, w: w, h: h - split, text: resolvedSubtitle, size: 24,
+                                                weight: .regular, align: align, fit: true)))
+                }
             }
         }
         var template = original

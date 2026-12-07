@@ -32,6 +32,9 @@ final class LabelDescriptionExampleTests: XCTestCase {
                 XCTAssertEqual(draft.subtitle, "Pantry shelf")
                 XCTAssertEqual(draft.icon, "cat")
                 XCTAssertEqual(draft.qr, "pantry:07")
+            case .bilingual:
+                XCTAssertEqual(draft.title, "Red lentils")
+                XCTAssertEqual(draft.subtitle, "Lentejas rojas")
             }
 
             for lengthMM in [44, 50] {
