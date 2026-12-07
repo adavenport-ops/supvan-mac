@@ -477,6 +477,9 @@ final class AppModel: ObservableObject {
          bridgeNow: @escaping @Sendable () -> Date = { Date() }) {
         _profileRaw = AppStorage(wrappedValue: ProtocolProfile.eSeries.rawValue, "profile", store: printDefaults)
         _density = AppStorage(wrappedValue: 5, "density", store: printDefaults)
+        _cutModeRaw = AppStorage(wrappedValue: "", "cutMode", store: printDefaults)
+        _storedCutInterval = AppStorage(wrappedValue: CutMode.defaultInterval, "cutIntervalSeconds", store: printDefaults)
+        _legacyManualCuts = AppStorage(wrappedValue: false, "cutBetweenLabels", store: printDefaults)
         _cueModeRaw = AppStorage(wrappedValue: PrintCueMode.off.rawValue, "printCueMode", store: printDefaults)
         let realServices = persist && !RuntimeEnvironment.isTesting
         self.cueOutput = cueOutput ?? (realServices ? SystemCueOutput() : SilentCueOutput())

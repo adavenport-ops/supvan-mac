@@ -235,7 +235,11 @@ final class FormStationModelTests: XCTestCase {
         let saved = try save("radio-unit-tag")
         let before = try Data(contentsOf: saved.fileURL)
         let log = directory.appendingPathComponent("frames.log")
-        let app = AppModel(persist: false, log: FrameLogFile(url: log))
+        let suite = "form-station-queue-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = AppModel(persist: false, log: FrameLogFile(url: log), printDefaults: defaults)
+        XCTAssertEqual(app.cutMode, .continuous)
         app.forceSimulator = true
         let model = FormStationModel(library: library, initial: saved.id)
         fill(model, ["unit": "R-07", "channel": "Channel 4", "holder": "Front desk"])
