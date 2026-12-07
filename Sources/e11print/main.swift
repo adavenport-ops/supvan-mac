@@ -3,6 +3,7 @@
 //   e11print scan
 //   e11print status
 //   e11print test-pattern [--length 50] [--tape continuous]
+//   e11print reference-strip      the 55 mm Scan Back reference strip: edge staircases, scale bar, QR codes
 //   e11print [print] <file.png | folder/> [options]
 //   e11print [print] --template <t.json> [--data rows.csv|.xlsx | --field name=value ...] [options]
 //   e11print quick "Line one" ["Line two"] [--icon name] [--length mm] [options]
@@ -83,7 +84,7 @@ func parse(_ args: [String]) -> Options {
     while i < args.count {
         let a = args[i]
         switch a {
-        case "scan", "status", "test-pattern", "print", "render", "templates", "icons", "quick", "prepare":
+        case "scan", "status", "test-pattern", "reference-strip", "print", "render", "templates", "icons", "quick", "prepare":
             if o.paths.isEmpty && o.command == "print" { o.command = a } else { o.paths.append(a) }
         case "--tape":
             o.tapeSet = true
@@ -133,7 +134,7 @@ func parse(_ args: [String]) -> Options {
 }
 
 let usage = """
-usage: e11print scan | status | test-pattern [options] | [print] <file.png|folder> [options]
+usage: e11print scan | status | test-pattern [options] | reference-strip [options] | [print] <file.png|folder> [options]
        e11print prepare <image|folder> --out <new-folder> [--height-mm 1-12] [--mode illustration|photo|silhouette]
        e11print quick "line one" ["line two"] [--icon name] [options]
        e11print templates | icons <search words>
@@ -178,6 +179,14 @@ func labels(_ o: Options) throws -> [Label] {
         let b = TestPattern.borderAndGrid(lengthMM: len)
         let layout = LabelLayout(labelLengthMM: len, profile: o.profile)
         return [Label(name: "test pattern \(len) mm", page: b, lengthMM: len, warnings: layout.warnings(for: b))]
+    }
+    if o.command == "reference-strip" {
+        // The Scan Back Guided Reference Strip (ScanBack.swift): one-dot staircases on all four edges
+        // show exactly how many rows and columns this printer drops. docs/HARDWARE-TEST.md explains the reading.
+        let b = ScanBackReference.GuidedStrip.bitmap()
+        let len = ScanBackReference.GuidedStrip.lengthMM
+        let layout = LabelLayout(labelLengthMM: len, profile: o.profile)
+        return [Label(name: "reference strip \(len) mm", page: b, lengthMM: len, warnings: layout.warnings(for: b))]
     }
     if o.command == "quick" {
         guard !o.paths.isEmpty else { fail("quick needs text, e.g. `e11print quick \"Spare cables\"`") }
