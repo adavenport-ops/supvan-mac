@@ -200,7 +200,7 @@ extension PrinterTools {
         return obj.compactMapValues { value in
             switch value {
             case .string(let s): return s
-            case .number(let n): return n == n.rounded() ? String(Int(n)) : String(n)
+            case .number(let n): return Int(exactly: n).map { String($0) } ?? String(n)
             case .bool(let b): return String(b)
             default: return nil
             }

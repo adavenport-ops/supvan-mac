@@ -22,6 +22,7 @@ final class DesignerModel: ObservableObject {
     @Published private(set) var bitmap = Bitmap(width: 400, height: 96, data: [UInt8](repeating: 0, count: 400 * 96))
     @Published private(set) var problems: [String] = []
     private var rendered = Result<RenderResult, Error>.failure(LabelError.template("The label preview is unavailable."))
+    @Published private(set) var originalProof: Bitmap?
     @Published var fileURL: URL?
     @Published private(set) var personalTemplateSlug: String?
     private(set) var documentID = UUID()
@@ -154,6 +155,7 @@ final class DesignerModel: ObservableObject {
         values = [:]
         fileURL = url
         personalTemplateSlug = personalSlug ?? url.flatMap { templateLibrary.slug(forFileURL: $0) }
+        originalProof = try? renderedPreview().bitmap
     }
 
     func applyDescription(_ draft: Template, replacing original: Template, document: UUID) throws {
@@ -189,6 +191,41 @@ final class DesignerModel: ObservableObject {
             e = .text(date)
         }
         editor.add(e)
+    }
+
+    /// Insert a row of monochrome rating marks (and optional translated text) in one undoable edit.
+    func insertRatingMarks(icons: [String], text: String? = nil, size: Int = 24, spacing: Int = 4, invert: Bool = false) {
+        let valid = icons.filter { Icons.find($0) != nil }
+        guard !valid.isEmpty else { return }
+        let hasText = !(text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        if let problem = RatingMarksSheet.fitProblem(template: template, count: valid.count, size: size,
+                                                    spacing: spacing, hasText: hasText) {
+            problems = [problem]
+            return
+        }
+        let row = MonochromeMarks.rowDimensions(count: valid.count, size: size, spacing: spacing)
+        let selectionBounds = editor.selection.map { bounds(at: $0) }
+        let preferredY = selectionBounds.map { min($0.y + 8, max(0, template.heightDots - row.height)) }
+            ?? max(0, (template.heightDots - row.height) / 2)
+        let cleanedText = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if cleanedText.isEmpty {
+            let preferredX = selectionBounds.map { $0.x + 8 } ?? 8
+            let x = max(0, min(preferredX, max(0, template.widthDots - row.width)))
+            editor.insertMonochromeMarks(valid, size: size, spacing: spacing, x: x, y: preferredY, invert: invert)
+        } else {
+            let textH = max(row.height, min(40, template.heightDots - 16))
+            let textY = max(0, min(preferredY, template.heightDots - textH))
+            let availableW = max(40, template.widthDots - 16 - row.width - spacing)
+            let textW = min(200, availableW)
+            let textElement: Template.Element = .text(.init(x: 8, y: textY, w: textW, h: textH,
+                                                            text: cleanedText, size: min(32, textH),
+                                                            weight: .bold, fit: true, invert: invert ? true : nil))
+            let markX = min(8 + textW + spacing, max(0, template.widthDots - row.width))
+            let markY = textY + max(0, (textH - row.height) / 2)
+            let markElements = MonochromeMarks.rowElements(icons: valid, size: size, spacing: spacing,
+                                                           x: markX, y: markY, invert: invert)
+            editor.add([textElement] + markElements)
+        }
     }
 
     func reportClipboardProblem(_ error: Error) { problems = ["\(error)"] }
@@ -261,6 +298,7 @@ final class DesignerModel: ObservableObject {
             try saved.encoded().write(to: url, options: .atomic)
             savedFieldEdits.merge(values) { _, typed in typed }
             baseline = saved
+            originalProof = try? renderedPreview().bitmap
             fileURL = url
             personalTemplateSlug = templateLibrary.slug(forFileURL: url)
             if personalTemplateSlug != nil { onLibraryChanged() }
@@ -344,6 +382,9 @@ struct DesignerView: View {
 
     @ObservedObject var m: DesignerModel
     @State private var showIcons = false
+    @State private var showStamps = false
+    @StateObject private var stamps = StampEditorModel()
+    @State private var showRatingMarks = false
     @State private var showSeries = false
     @State private var showTemplateLibrary = false
     @State private var showSaveToLibrary = false
@@ -394,12 +435,19 @@ struct DesignerView: View {
                     Button { addLayer("date") } label: { Label("Date", systemImage: "calendar") }
                     Button { m.importImage(threshold: app.threshold); canvasFocused = true } label: { Label("Image…", systemImage: "photo") }
                     Button { showIcons = true } label: { Label("Icon…", systemImage: "star.square") }
+                    Button { showStamps = true } label: { Label("Stamp…", systemImage: "pencil.and.scribble") }
+                    Button { showRatingMarks = true } label: { Label("Rating Marks…", systemImage: "flame") }
                     Divider()
                     Button { addLayer("qr") } label: { Label("QR Code", systemImage: "qrcode") }
                     Button { addLayer("barcode") } label: { Label("Barcode", systemImage: "barcode") }
                     Divider()
                     Button { addLayer("box") } label: { Label("Box", systemImage: "rectangle") }
                     Button { addLayer("line") } label: { Label("Line", systemImage: "line.diagonal") }
+                    Menu {
+                        ForEach(Template.Element.Frame.Style.allCases, id: \.self) { style in
+                            Button(style.displayName) { m.addFrame(style); canvasFocused = true }
+                        }
+                    } label: { Label("Frame", systemImage: "square.dashed") }
                 } label: {
                     Label("Add Layer", systemImage: "plus").labelStyle(.titleAndIcon)
                 }
@@ -412,7 +460,7 @@ struct DesignerView: View {
                     }
                 }
                 Divider()
-                Button { m.beginScopedEdit() } label: { Label("Scoped Edit", systemImage: "slider.horizontal.3").labelStyle(.titleAndIcon) }
+                Button { m.beginScopedEdit() } label: { Label("Edit Selection", systemImage: "slider.horizontal.3").labelStyle(.titleAndIcon) }
                     .help("Edit selected layers non-destructively with preview and undo")
                     .disabled(m.template.elements.isEmpty)
                 Divider()
@@ -455,6 +503,19 @@ struct DesignerView: View {
         }
         .sheet(isPresented: $showSaveToLibrary) {
             SavePersonalTemplateSheet(store: app.personalTemplates, designer: m)
+        }
+        .sheet(isPresented: $showStamps) {
+            StampEditorView(model: stamps, insert: { dots in
+                m.insertStamp(dots)
+                showStamps = false
+                canvasFocused = true
+            }, close: { showStamps = false })
+        }
+        .sheet(isPresented: $showRatingMarks) {
+            RatingMarksSheet(template: m.template) { icons, text, size, spacing, invert in
+                m.insertRatingMarks(icons: icons, text: text, size: size, spacing: spacing, invert: invert)
+                canvasFocused = true
+            }
         }
         .sheet(isPresented: $showSeries) {
             NumberedLabelsView(template: m.template, values: m.designValues, profile: m.profile, gapMM: app.estimatedGapMM) { labels in
@@ -507,6 +568,7 @@ enum DesignerZoom: Hashable {
 
 /// The design raster, selection outlines and pointer all use the same display scale.
 struct DesignCanvas: View {
+    @State private var comparing = false
     @ObservedObject var m: DesignerModel
     @FocusState.Binding var focused: Bool
     @State private var pointer: PointerInteraction?
@@ -519,83 +581,114 @@ struct DesignCanvas: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            GeometryReader { viewport in
-                let scale = m.zoom.pointsPerDot(width: m.bitmap.width, height: m.bitmap.height, viewport: viewport.size)
-                ScrollView([.horizontal, .vertical]) {
-                    label(at: scale)
-                        .padding(DesignerZoom.canvasPadding)
-                        .frame(minWidth: viewport.size.width, minHeight: viewport.size.height)
-                }
-            }
-            .background {
-                Color(nsColor: .underPageBackgroundColor).onTapGesture {
-                    m.editor.select(nil)
-                    focused = true
-                }
-            }
-            .focusable()
-            .focused($focused)
-            .focusEffectDisabled()
-            .onCommand(#selector(NSResponder.selectAll(_:))) {
-                m.editor.selectAll()
-            }
-            .onCopyCommand(perform: copyAction)
-            .onPasteCommand(of: [DesignerModel.layerType]) { (providers: [NSItemProvider]) in
-                if let provider = providers.first { m.pasteLayers(from: provider) }
-            }
-            .onKeyPress(phases: [.down, .repeat]) { press in
-                let step = press.modifiers.contains(.shift) ? 8 : 1
-                switch press.key {
-                case .leftArrow: m.editor.nudge(dx: -step, dy: 0)
-                case .rightArrow: m.editor.nudge(dx: step, dy: 0)
-                case .upArrow: m.editor.nudge(dx: 0, dy: -step)
-                case .downArrow: m.editor.nudge(dx: 0, dy: step)
-                case .delete, .deleteForward: m.editor.deleteSelection()
-                case .escape: m.editor.select(nil)
-                default:
-                    if press.characters == "d" && press.modifiers.contains(.command) { m.editor.duplicateSelection() } else { return .ignored }
-                }
-                return .handled
-            }
             HStack {
-                Menu {
-                    Button("Copy Layers") { m.copyLayers() }.disabled(m.editor.selectedIndices.isEmpty)
-                    Button("Paste Layers") { m.pasteLayers(); focused = true }
-                } label: { Label("Layer clipboard", systemImage: "clipboard") }
-                .menuStyle(.borderlessButton).labelStyle(.iconOnly).fixedSize()
-                .help("Copy or paste layers")
-                Picker("Snap", selection: $m.snap) {
-                    Text("1 dot").tag(1)
-                    Text("1 mm").tag(8)
+                Picker("Designer canvas", selection: $comparing) {
+                    Text("Edit").tag(false)
+                    Text("Compare").tag(true)
                 }
-                .pickerStyle(.segmented).frame(width: 150)
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Spacer()
-                ViewThatFits(in: .horizontal) {
-                    Text("\(m.template.lengthMM) mm · \(m.bitmap.width) × \(m.bitmap.height) dots")
-                    Text("\(m.template.lengthMM) mm")
+                Text(m.template.name).font(.headline).lineLimit(1)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            Divider()
+            if comparing {
+                if let original = m.originalProof, let current = try? m.renderedPreview().bitmap {
+                    DesignerProofPicker(original: original, current: current, isSaved: m.fileURL != nil,
+                                        layout: LabelLayout(labelLengthMM: m.template.lengthMM, profile: m.profile))
+                } else {
+                    ContentUnavailableView("Proof unavailable", systemImage: "rectangle.on.rectangle",
+                                           description: Text("Resolve the rendering warnings to compare the artwork."))
                 }
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                .help("\(m.bitmap.width) × \(m.bitmap.height) printer dots")
-                Spacer()
-                Picker("Zoom", selection: $m.zoom) {
-                    Text("Fit to Window").tag(DesignerZoom.fit)
-                    Divider()
-                    ForEach(1...12, id: \.self) { value in
-                        Text("\(value)×").tag(DesignerZoom.multiple(value))
+            } else {
+                GeometryReader { viewport in
+                    let scale = m.zoom.pointsPerDot(width: m.bitmap.width, height: m.bitmap.height, viewport: viewport.size)
+                    ScrollView([.horizontal, .vertical]) {
+                        label(at: scale)
+                            .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                            .overlay(alignment: .topLeading) {
+                                LabelMillimetreRuler(widthDots: m.bitmap.width, zoom: scale)
+                                    .frame(width: CGFloat(m.bitmap.width) * scale, height: 19)
+                                    .offset(y: -21)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                            .padding(DesignerZoom.canvasPadding)
+                            .frame(minWidth: viewport.size.width, minHeight: viewport.size.height)
                     }
                 }
-                .labelsHidden().fixedSize()
-                .accessibilityLabel("Canvas zoom")
-                .help("Fit the whole label or choose a fixed zoom")
+                .background {
+                    Color(nsColor: .controlBackgroundColor).onTapGesture {
+                        m.editor.select(nil)
+                        focused = true
+                    }
+                }
+                .focusable()
+                .focused($focused)
+                .focusEffectDisabled()
+                .onCommand(#selector(NSResponder.selectAll(_:))) {
+                    m.editor.selectAll()
+                }
+                .onCopyCommand(perform: copyAction)
+                .onPasteCommand(of: [DesignerModel.layerType]) { (providers: [NSItemProvider]) in
+                    if let provider = providers.first { m.pasteLayers(from: provider) }
+                }
+                .onKeyPress(phases: [.down, .repeat]) { press in
+                    let step = press.modifiers.contains(.shift) ? 8 : 1
+                    switch press.key {
+                    case "[" where press.modifiers.isEmpty: m.editor.selectAdjacentLayer(forward: false)
+                    case "]" where press.modifiers.isEmpty: m.editor.selectAdjacentLayer(forward: true)
+                    case .leftArrow: m.editor.nudge(dx: -step, dy: 0)
+                    case .rightArrow: m.editor.nudge(dx: step, dy: 0)
+                    case .upArrow: m.editor.nudge(dx: 0, dy: -step)
+                    case .downArrow: m.editor.nudge(dx: 0, dy: step)
+                    case .delete, .deleteForward: m.editor.deleteSelection()
+                    case .escape: m.editor.select(nil)
+                    default:
+                        if press.characters == "d" && press.modifiers.contains(.command) { m.editor.duplicateSelection() } else { return .ignored }
+                    }
+                    return .handled
+                }
+                HStack {
+                    Menu {
+                        Button("Copy Layers") { m.copyLayers() }.disabled(m.editor.selectedIndices.isEmpty)
+                        Button("Paste Layers") { m.pasteLayers(); focused = true }
+                    } label: { Label("Layer clipboard", systemImage: "clipboard") }
+                    .menuStyle(.borderlessButton).labelStyle(.iconOnly).fixedSize()
+                    .help("Copy or paste layers")
+                    Picker("Snap", selection: $m.snap) {
+                        Text("1 dot").tag(1)
+                        Text("1 mm").tag(8)
+                    }
+                    .pickerStyle(.segmented).frame(width: 150)
+                    Spacer()
+                    ViewThatFits(in: .horizontal) {
+                        Text("\(m.template.lengthMM) mm · \(m.bitmap.width) × \(m.bitmap.height) dots")
+                        Text("\(m.template.lengthMM) mm")
+                    }
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .help("\(m.bitmap.width) × \(m.bitmap.height) printer dots")
+                    Spacer()
+                    Picker("Zoom", selection: $m.zoom) {
+                        Text("Fit to Window").tag(DesignerZoom.fit)
+                        Divider()
+                        ForEach(1...12, id: \.self) { value in
+                            Text("\(value)×").tag(DesignerZoom.multiple(value))
+                        }
+                    }
+                    .labelsHidden().fixedSize()
+                    .accessibilityLabel("Canvas zoom")
+                    .help("Fit the whole label or choose a fixed zoom")
+                }
+                .padding(8)
             }
-            .padding(8)
         }
+        .onChange(of: m.documentID) { _, _ in comparing = false }
     }
 
     private func label(at z: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             DotsImage(bitmap: m.bitmap, pointsPerDot: z)
-            UnprintableBands(profile: m.profile, zoom: z)
+            UnprintableBands(profile: m.profile, heightDots: m.bitmap.height, zoom: z)
             if z >= 6 { DotGrid(widthDots: m.bitmap.width, heightDots: m.bitmap.height, zoom: z) }
             ForEach(m.outOfBounds, id: \.self) { i in
                 outline(m.bounds(at: i), z: z).stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
@@ -660,18 +753,31 @@ struct DesignCanvas: View {
 /// Tinted bands follow the measured printable area of the selected profile.
 struct UnprintableBands: View {
     let profile: ProtocolProfile
+    let heightDots: Int
     let zoom: CGFloat
 
     var body: some View {
         SwiftUI.Canvas { ctx, size in
             let loss = profile.edgeLoss
-            let red = GraphicsContext.Shading.color(.red.opacity(0.25))
             let left = CGFloat(loss.left) * zoom, right = CGFloat(loss.right) * zoom
-            let top = CGFloat(loss.top) * zoom, bottom = CGFloat(loss.bottom) * zoom
-            ctx.fill(Path(CGRect(x: 0, y: 0, width: left, height: size.height)), with: red)
-            ctx.fill(Path(CGRect(x: size.width - right, y: 0, width: right, height: size.height)), with: red)
-            ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: top)), with: red)
-            ctx.fill(Path(CGRect(x: 0, y: size.height - bottom, width: size.width, height: bottom)), with: red)
+            let leadingRows = (headDots - heightDots) / 2
+            let top = CGFloat(max(0, loss.top - leadingRows)) * zoom
+            let bottom = CGFloat(max(0, loss.bottom - (headDots - heightDots - leadingRows))) * zoom
+            var bands = Path()
+            for rect in [CGRect(x: 0, y: 0, width: left, height: size.height),
+                         CGRect(x: size.width - right, y: 0, width: right, height: size.height),
+                         CGRect(x: 0, y: 0, width: size.width, height: top),
+                         CGRect(x: 0, y: size.height - bottom, width: size.width, height: bottom)] where !rect.isEmpty {
+                bands.addRect(rect)
+            }
+            ctx.clip(to: bands)
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.red.opacity(0.22)))
+            var hatching = Path()
+            for x in stride(from: -size.height, through: size.width, by: 6) {
+                hatching.move(to: CGPoint(x: x, y: size.height))
+                hatching.addLine(to: CGPoint(x: x + size.height, y: 0))
+            }
+            ctx.stroke(hatching, with: .color(.black.opacity(0.65)), lineWidth: 1)
         }
         .allowsHitTesting(false)
     }

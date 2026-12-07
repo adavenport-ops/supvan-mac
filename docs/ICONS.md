@@ -4,7 +4,7 @@
 
 ## Household pictograms
 
-Open **Household** in the Designer icon picker. The six original pictograms depict a pantry jar, freezer bag, cable bin, seed packet, linen stack and parts drawer. Search by the object or its contents, for example “screws” or “towel”. A description such as `A label reading “Oats” with a pantry-jar icon` uses the same artwork. For templates, use a qualified ID such as `home:pantry-jar`.
+Open **Household** in the Designer icon picker. The 13 original pictograms cover storage (pantry jar, freezer bag, cable bin, seed packet, linen stack, parts drawer) and household care (dishwasher top rack, freezer safe, hand wash, microwave safe, no tumble dry, nut free and chili pepper). Search by the object, care task or contents, for example “screws”, “allergy” or “care”. A description such as `A label reading “Oats” with a pantry-jar icon` uses the same artwork. For templates, use a qualified ID such as `home:pantry-jar` or `home:nut-free`.
 
 The editable 16-dot originals live in `Resources/Icons/home.txt`. Run `python3 scripts/gen-home-icons.py` to regenerate the six stored sizes.
 

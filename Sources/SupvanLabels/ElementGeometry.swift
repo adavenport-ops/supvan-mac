@@ -88,6 +88,7 @@ extension Template.Element {
         case .icon(let i): return i.frame(bitmapSize: i.size)
         case .image(let i):
             return DotRect(x: i.x, y: i.y, w: i.hasValidDimensions ? i.bitmap.width : 0, h: i.hasValidDimensions ? i.bitmap.height : 0)
+        case .frame(let f): return DotRect(x: f.x, y: f.y, w: f.w, h: f.h)
         }
     }
 
@@ -102,6 +103,10 @@ extension Template.Element {
         case .qr(let q): numbers = [q.x, q.y, q.size]
         case .icon(let i): numbers = [i.x, i.y, i.size]
         case .image: return true
+        case .frame(let f):
+            let side = 1...Frame.maximumSide
+            guard side.contains(f.w), side.contains(f.h), Frame.thicknessRange.contains(f.thickness ?? 2) else { return false }
+            numbers = [f.x, f.y]
         }
         return numbers.allSatisfy { Int32(exactly: $0) != nil }
     }

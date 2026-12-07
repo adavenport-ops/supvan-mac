@@ -1,11 +1,55 @@
+import SupvanCore
+import SupvanMac
+import XCTest
+
+final class ArtworkSilhouetteTests: XCTestCase {
+    func testUniformRegionsProduceNoOutline() {
+        for value in [0.0, 128.0, 255.0] {
+            let samples = [Double](repeating: value, count: 16 * 12)
+            for threshold in [1.0, 64.0, 144.0, 254.0] {
+                let dots = ArtworkSilhouette.outline(samples, width: 16, height: 12, threshold: threshold)
+                XCTAssertEqual(dots.count, 16 * 12)
+                XCTAssertTrue(dots.allSatisfy { $0 == 0 }, "uniform \(value) at threshold \(threshold)")
+            }
+        }
+    }
+
+    func testSilhouetteExtractsHollowTwoDotOutlineAndRespectsThreshold() {
+        let width = 12, height = 10
+        var samples = [Double](repeating: 255.0, count: width * height)
+        for y in 2..<8 {
+            for x in 3..<9 {
+                samples[y * width + x] = 0.0
+            }
+        }
+        let dots = ArtworkSilhouette.outline(samples, width: width, height: height, threshold: 144)
+        XCTAssertEqual(dots, ArtworkSilhouette.outline(samples, width: width, height: height, threshold: 144))
+        // Exterior background and interior fill stay clear.
+        XCTAssertEqual(dots[0 * width + 0], 0)
+        XCTAssertEqual(dots[5 * width + 6], 0)
+        // Both sides of the vertical step edge form a crisp 2-dot thermal outline.
+        XCTAssertEqual(dots[5 * width + 2], 1)
+        XCTAssertEqual(dots[5 * width + 3], 1)
+        XCTAssertEqual(dots[5 * width + 8], 1)
+        XCTAssertEqual(dots[5 * width + 9], 1)
+        // Top and bottom horizontal edges are inked.
+        XCTAssertEqual(dots[1 * width + 6], 1)
+        XCTAssertEqual(dots[2 * width + 6], 1)
+        XCTAssertEqual(dots[7 * width + 6], 1)
+        XCTAssertEqual(dots[8 * width + 6], 1)
+
+        // Moderate contrast (Δ = 120) appears below threshold and vanishes above it.
+        let moderate = samples.map { $0 == 0.0 ? 100.0 : 220.0 }
+        XCTAssertTrue(ArtworkSilhouette.outline(moderate, width: width, height: height, threshold: 100).contains(1))
+        XCTAssertTrue(ArtworkSilhouette.outline(moderate, width: width, height: height, threshold: 160).allSatisfy { $0 == 0 })
+    }
+}
+
 #if canImport(ImageIO) && canImport(CoreGraphics)
 import CoreGraphics
 import Foundation
 import ImageIO
-import SupvanCore
-import SupvanMac
 import UniformTypeIdentifiers
-import XCTest
 
 final class ArtworkPreparerTests: XCTestCase {
     private var directory: URL!
@@ -90,6 +134,36 @@ final class ArtworkPreparerTests: XCTestCase {
             XCTAssertTrue(try ArtworkPreparer.prepare(black, heightDots: 8, mode: .photo, threshold: threshold).data.allSatisfy { $0 == 1 })
             XCTAssertTrue(try ArtworkPreparer.prepare(white, heightDots: 8, mode: .photo, threshold: threshold).data.allSatisfy { $0 == 0 })
         }
+    }
+
+    func testSilhouetteExtractsToolOutlineAndKeepsRawImportUnmodified() throws {
+        // Dark shape on light background (Δ = 192) scaled down to native height.
+        let source = try image("tool", width: 96, height: 64) { x, y in
+            let inside = (24..<72).contains(x) && (16..<48).contains(y)
+            return (inside ? 48 : 240, 255)
+        }
+        let outline = try ArtworkPreparer.prepare(source, heightDots: 32, mode: .silhouette, threshold: 144)
+        XCTAssertEqual(outline.width, 48)
+        XCTAssertEqual(outline.height, 32)
+        XCTAssertEqual(outline, try ArtworkPreparer.prepare(source, heightDots: 32, mode: .silhouette, threshold: 144))
+        // Centre of the dark shape and outer corners remain uninked; outline surrounds it.
+        XCTAssertFalse(outline[0, 0])
+        XCTAssertFalse(outline[24, 16])
+        XCTAssertTrue(outline[12, 16])
+        XCTAssertTrue(outline[35, 16])
+        XCTAssertTrue(outline[24, 8])
+        XCTAssertTrue(outline[24, 23])
+
+        // Raising the outline threshold past the source contrast clears weak edges.
+        let strict = try ArtworkPreparer.prepare(source, heightDots: 32, mode: .silhouette, threshold: 220)
+        XCTAssertTrue(strict.data.allSatisfy { $0 == 0 })
+
+        // Raw 1:1 image loading still imports the solid source pixels unchanged.
+        let raw = try ImageLoader.load(source, threshold: 144).bitmap
+        XCTAssertEqual(raw.width, 96)
+        XCTAssertEqual(raw.height, 64)
+        XCTAssertTrue(raw[48, 32])
+        XCTAssertFalse(raw[0, 0])
     }
 
     func testRejectsInvalidHeightWideOutputAndUnreadableSource() throws {

@@ -269,6 +269,7 @@ struct ScopedDraftEditView: View {
         case .icon(let i): return i.name
         case .box(let b): return "\(b.w) × \(b.h)"
         case .line(let l): return "\(l.x1),\(l.y1)–\(l.x2),\(l.y2)"
+        case .frame(let f): return f.style.displayName
         case .image(let i): return "\(i.bitmap.width) × \(i.bitmap.height)"
         }
     }

@@ -254,13 +254,24 @@ public struct DescriptionDraft: Equatable, Sendable {
         guard [title, subtitle, qr].allSatisfy({ $0.utf8.count <= 2048 }) else {
             throw LabelError.template("Keep each field within 2,048 bytes.")
         }
-        for (text, font) in [(title, BitmapFont.bold), (subtitle, BitmapFont.regular)] {
-            guard let face = font.faces.first, text.allSatisfy({ c in
-                c.unicodeScalars.count == 1 && c.unicodeScalars.allSatisfy { face.glyphs[$0.value] != nil }
-            }) else {
-                throw LabelError.template("The printer font cannot draw one or more characters. Edit the text or use artwork.")
-            }
+        let titleTranslation = MonochromeMarks.translate(title, font: .bold)
+        let subtitleTranslation = MonochromeMarks.translate(subtitle, font: .regular)
+        var unsupported: [Character] = []
+        for glyph in titleTranslation.unsupportedGlyphs + subtitleTranslation.unsupportedGlyphs
+            where !unsupported.contains(glyph) {
+            unsupported.append(glyph)
         }
+        guard unsupported.isEmpty else {
+            let list = unsupported.prefix(6).map(String.init).joined(separator: " ")
+            throw LabelError.template("The printer font cannot draw \(list). Edit the text or use supported emoji or artwork.")
+        }
+        let translatedMarks = titleTranslation.marks + subtitleTranslation.marks
+        guard translatedMarks.count <= MonochromeMarks.maximumEmojiMarks else {
+            throw LabelError.template("Use at most \(MonochromeMarks.maximumEmojiMarks) emoji marks on one described label.")
+        }
+        let resolvedTitle = titleTranslation.cleanedText
+        let resolvedSubtitle = subtitleTranslation.cleanedText
+
         let edge = profile.edgeLoss
         let offsetY = (headDots - original.heightDots) / 2
         let top = max(0, edge.top - offsetY) + 1
@@ -277,22 +288,25 @@ public struct DescriptionDraft: Equatable, Sendable {
         if style.framed {
             elements.append(.box(.init(x: left, y: top, w: right - left, h: bottom - top, thickness: 1)))
         }
-        let hasText = !title.isEmpty || !subtitle.isEmpty
-        let textMinimum = [(title, BitmapFont.bold), (subtitle, BitmapFont.regular)].flatMap { text, font in
+        let hasText = !resolvedTitle.isEmpty || !resolvedSubtitle.isEmpty
+        let textMinimum = [(resolvedTitle, BitmapFont.bold), (resolvedSubtitle, BitmapFont.regular)].flatMap { text, font in
             text.split(separator: " ").map { font.faces[0].width(of: String($0)) }
         }.max() ?? 0
         // The first 24-dot master preserves the detail of the catalogue's outline drawings.
         let iconGap = hasText ? 4 : 0
         let iconMinimum = icon == nil ? 0 : 24 + iconGap
+        let marksGap = 4
+        let marksLeadGap = (hasText || icon != nil) ? 4 : 0
+        let marksMinimum = translatedMarks.isEmpty ? 0 : MonochromeMarks.rowDimensions(count: translatedMarks.count, size: 16, spacing: marksGap).width + marksLeadGap
         if !qr.isEmpty {
             let code = try QRCode.encode(text: qr)
-            let scale = min(h, w - textMinimum - iconMinimum) / (code.size + 8)
-            if scale < 2 && icon != nil {
+            let scale = min(h, w - textMinimum - iconMinimum - marksMinimum) / (code.size + 8)
+            if scale < 2 && (icon != nil || !translatedMarks.isEmpty) {
                 throw LabelError.template("The icon and QR code need more room. Remove the icon, shorten the data or choose a larger label.")
             }
             guard scale >= 2 else { throw LabelError.template("The QR data needs more space to scan. Shorten it or choose a larger label.") }
             let reserve = (code.size + 8) * scale
-            let qrX = !hasText && icon == nil ? x + (w - reserve) / 2 : x + w - reserve
+            let qrX = !hasText && icon == nil && translatedMarks.isEmpty ? x + (w - reserve) / 2 : x + w - reserve
             elements.append(.qr(.init(x: qrX + 4 * scale, y: y + (h - reserve) / 2 + 4 * scale,
                                       size: code.size * scale, data: qr)))
             w -= reserve
@@ -301,25 +315,42 @@ public struct DescriptionDraft: Equatable, Sendable {
             guard let (set, name) = Self.draftIcon(icon) else {
                 throw LabelError.template("Choose a household or Lucide icon.")
             }
-            let limit = min(h, w - textMinimum - iconGap, hasText || !qr.isEmpty ? 48 : 88)
+            let limit = min(h, w - textMinimum - iconGap - marksMinimum, hasText || !qr.isEmpty || !translatedMarks.isEmpty ? 48 : 88)
             guard let size = set.sizes.last(where: { $0 >= 24 && $0 <= limit }) else {
                 throw LabelError.template("The icon needs at least 24 clear dots. Remove it or choose a larger label.")
             }
-            let iconX = hasText ? x : x + (w - size) / 2
+            let iconX = (hasText || !translatedMarks.isEmpty) ? x : x + (w - size) / 2
             elements.append(.icon(.init(x: iconX, y: y + (h - size) / 2, size: size, name: set.id == "home" ? "home:" + name : name)))
             x += size + iconGap
             w -= size + iconGap
         }
+        if !translatedMarks.isEmpty {
+            let maxSize = hasText ? 32 : 48
+            let candidates = MonochromeMarks.allowedSizes.filter { $0 <= min(h, maxSize) }
+            guard let markSize = candidates.last(where: { candidate in
+                let rowW = MonochromeMarks.rowDimensions(count: translatedMarks.count, size: candidate, spacing: marksGap).width
+                return rowW + (hasText ? 4 : 0) <= w - textMinimum
+            }) else {
+                throw LabelError.template("The translated marks need more room. Use fewer marks or choose a larger label.")
+            }
+            let row = MonochromeMarks.rowDimensions(count: translatedMarks.count, size: markSize, spacing: marksGap)
+            let markX = hasText ? x + w - row.width : x + (w - row.width) / 2
+            let markY = y + (h - markSize) / 2
+            elements.append(contentsOf: MonochromeMarks.rowElements(icons: translatedMarks, size: markSize, spacing: marksGap, x: markX, y: markY))
+            if hasText {
+                w -= row.width + 4
+            }
+        }
         if hasText {
             guard w > 0 else { throw LabelError.template("Choose a longer label for text next to the QR code.") }
-            let split = title.isEmpty ? 0 : subtitle.isEmpty ? h : h * 3 / 5
+            let split = resolvedTitle.isEmpty ? 0 : resolvedSubtitle.isEmpty ? h : h * 3 / 5
             let align: Template.HAlign = style.centred ? .center : .left
-            if !title.isEmpty {
-                elements.append(.text(.init(x: x, y: y, w: w, h: split, text: title, size: 48,
+            if !resolvedTitle.isEmpty {
+                elements.append(.text(.init(x: x, y: y, w: w, h: split, text: resolvedTitle, size: 48,
                                             weight: .bold, align: align, fit: true)))
             }
-            if !subtitle.isEmpty {
-                elements.append(.text(.init(x: x, y: y + split, w: w, h: h - split, text: subtitle, size: 24,
+            if !resolvedSubtitle.isEmpty {
+                elements.append(.text(.init(x: x, y: y + split, w: w, h: h - split, text: resolvedSubtitle, size: 24,
                                             weight: .regular, align: align, fit: true)))
             }
         }

@@ -524,6 +524,16 @@ public enum TemplatePatch {
             if let size = u.size { guard (8...headDots).contains(size) else { throw LabelError.template("Icon size must be 8 to \(headDots) dots.") }; v.size = size }
             if let invert = u.invert { v.invert = invert }
             return .icon(v)
+        case .frame(var frame):
+            frame.w = u.w ?? frame.w
+            frame.h = u.h ?? frame.h
+            frame.thickness = u.thickness ?? frame.thickness
+            guard (1...Template.Element.Frame.maximumSide).contains(frame.w),
+                  (1...Template.Element.Frame.maximumSide).contains(frame.h),
+                  Template.Element.Frame.thicknessRange.contains(frame.thickness ?? 2) else {
+                throw LabelError.template("Choose a supported frame size and thickness.")
+            }
+            return .frame(frame)
         case .image:
             throw LabelError.template("Image \(index + 1) supports move, nudge, align, rotate or delete.")
         }
@@ -546,6 +556,7 @@ public enum TemplatePatch {
         case .barcode: return "barcode"
         case .qr: return "qr"
         case .icon: return "icon"
+        case .frame: return "frame"
         case .image: return "image"
         }
     }
@@ -558,6 +569,7 @@ public enum TemplatePatch {
         case .barcode(let b): return b.data
         case .qr(let q): return q.data
         case .icon(let i): return i.name
+        case .frame(let f): return f.style.displayName
         case .image(let i): return "\(i.bitmap.width) × \(i.bitmap.height)"
         }
     }

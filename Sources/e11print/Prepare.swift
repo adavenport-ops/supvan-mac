@@ -7,7 +7,15 @@ import SupvanMac
 /// Offline export. Publish the whole batch together and refuse to overwrite a destination.
 func exportArtwork(_ o: Options) throws {
     guard !o.paths.isEmpty, let out = o.out else { fail("prepare needs images or a folder and --out <new-folder>") }
-    guard let mode = ArtworkMode(rawValue: o.artworkMode ?? "illustration") else { fail("--mode is illustration or photo") }
+    let modeName = (o.artworkMode ?? "illustration").lowercased()
+    let mode: ArtworkMode
+    if modeName == "outline" {
+        mode = .silhouette
+    } else if let parsed = ArtworkMode(rawValue: modeName) {
+        mode = parsed
+    } else {
+        fail("--mode is illustration, photo or silhouette")
+    }
     let height = o.artworkHeight ?? 11
     guard (1...12).contains(height) else { fail("--height-mm is 1–12") }
     let fm = FileManager.default
