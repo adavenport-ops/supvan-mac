@@ -127,6 +127,12 @@ struct ContentView: View {
             m.historyFocus = nil
         }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
+        .sheet(item: $m.formStationRoute) { route in
+            switch route.kind {
+            case .fill(let reference): FormStationView(reference: reference, library: m.templateLibrary).environmentObject(m)
+            case .patchStrip: PatchPanelStripView().environmentObject(m)
+            }
+        }
         .alert(item: $m.croppedReprint) { item in
             let copies = m.copies(for: item)
             return Alert(title: Text("Reprint cropped artwork?"),

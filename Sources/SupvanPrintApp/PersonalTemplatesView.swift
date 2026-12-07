@@ -89,6 +89,8 @@ struct TemplateLibrarySheet: View {
     @ObservedObject var designer: DesignerModel
     @StateObject private var backup: LibraryBackupModel
     private let initialAction: BackupAction?
+    /// Opens the locked Fill and Print Form on a template reference.
+    private let fill: ((String) -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     @State private var query = ""
@@ -107,10 +109,12 @@ struct TemplateLibrarySheet: View {
     @State private var customTags = ""
     @State private var deleting: PersonalTemplate?
 
-    init(store: PersonalTemplateStore, designer: DesignerModel, stamps: StampEditorModel, initialAction: BackupAction? = nil) {
+    init(store: PersonalTemplateStore, designer: DesignerModel, stamps: StampEditorModel,
+         initialAction: BackupAction? = nil, fill: ((String) -> Void)? = nil) {
         self.store = store
         self.designer = designer
         self.initialAction = initialAction
+        self.fill = fill
         _backup = StateObject(wrappedValue: LibraryBackupModel(templates: store, stamps: stamps))
     }
 
@@ -343,6 +347,12 @@ struct TemplateLibrarySheet: View {
         }
     }
 
+    /// Close this sheet first: the form is presented by the window, and a sheet cannot open over a closing one.
+    private func openForm(_ reference: String, _ fill: @escaping (String) -> Void) {
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { fill(reference) }
+    }
+
     private func personalRow(_ item: PersonalTemplate) -> some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
@@ -403,6 +413,12 @@ struct TemplateLibrarySheet: View {
             .fixedSize()
             .accessibilityLabel("Actions for \(item.template.name)")
 
+            if let fill {
+                Button("Fill…") { openForm(item.id, fill) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Fill in this template's fields with its layout locked")
+            }
             Button("Open") {
                 designer.openTemplate(item.id)
                 dismiss()
@@ -428,6 +444,12 @@ struct TemplateLibrarySheet: View {
                     .lineLimit(2)
             }
             Spacer()
+            if let fill {
+                Button("Fill…") { openForm(entry.id, fill) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Fill in this example's fields with its layout locked")
+            }
             Button("Open") {
                 designer.replace(with: entry.template)
                 dismiss()

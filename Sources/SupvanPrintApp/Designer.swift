@@ -467,6 +467,8 @@ struct DesignerView: View {
                     Button("Save to My Templates…") { showSaveToLibrary = true }
                     Button("Export Library Backup…") { libraryBackupAction = .export; showTemplateLibrary = true }
                     Button("Restore from Backup…") { libraryBackupAction = .restore; showTemplateLibrary = true }
+                    Button("Fill and Print Form…") { app.openFormStation(template: m.personalTemplateSlug.map { PersonalTemplate.namespacePrefix + $0 }) }
+                    Button("Patch Panel Strip…") { app.openPatchPanelStrip() }
                     PersonalTemplatesMenuSection(store: app.personalTemplates) { slug in
                         m.openTemplate(PersonalTemplate.namespacePrefix + slug)
                     }
@@ -566,7 +568,7 @@ struct DesignerView: View {
             }
         }
         .sheet(isPresented: $showTemplateLibrary, onDismiss: { libraryBackupAction = nil }) {
-            TemplateLibrarySheet(store: app.personalTemplates, designer: m, stamps: stamps, initialAction: libraryBackupAction)
+            TemplateLibrarySheet(store: app.personalTemplates, designer: m, stamps: stamps, initialAction: libraryBackupAction) { reference in app.openFormStation(template: reference) }
         }
         .sheet(isPresented: $showSaveToLibrary) {
             SavePersonalTemplateSheet(store: app.personalTemplates, designer: m)

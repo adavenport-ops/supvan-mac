@@ -199,6 +199,10 @@ For a hand-cut label, Scan Back can also align distinct words across two or more
 
 In Queue, choose **Contact Sheet…** below the pending list to preview a numbered contact sheet of all waiting labels with identifiers, copy counts, cut/die-cut boundaries, estimated tape and tracked roll usage. Large queues paginate automatically at up to 24 labels per page while keeping every pending label in the full manifest so none are silently omitted. You can export the active page as a 1-bit PNG.
 
+## Fill and print without editing
+
+To let someone change the words on a saved template while its layout stays locked, use **File → Fill and Print Form…** (or **Templates → Fill and Print Form…** here). Operators fill the named fields, review the exact dots and copies, and add one label to the queue; the template is never changed. **Edit Original in Designer…** is the route back here. [docs/FORM-STATION.md](FORM-STATION.md) also covers patch panel strips (**Templates → Patch Panel Strip…**).
+
 ## Household kits
 
 Open **File → Household Kits…**, the menu bar extra, or **Add to Queue → Household kits…** in the Designer to stage matched multi-label kits using the standard queue and tape estimate:
