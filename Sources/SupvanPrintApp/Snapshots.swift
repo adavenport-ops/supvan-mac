@@ -96,6 +96,10 @@ enum Snapshots {
         }
         await shot("household", CGSize(width: 1100, height: 700)) { ContentView() }
         await shot("household-compact", CGSize(width: 900, height: 560)) { ContentView() }
+        home.roomFilter = "Loft"
+        home.attentionOnly = true
+        await shot("household-no-maintenance", CGSize(width: 900, height: 560)) { ContentView() }
+        home.clearFilters()
         m.queue.removeAll { $0.displayName == "Water filter" }
         m.selection = m.queue.first?.id
         m.designer.openTemplate("wifi-qr")

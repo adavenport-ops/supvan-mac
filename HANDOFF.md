@@ -33,6 +33,12 @@ The Designer's spreadsheet importer supports column matching, reuse after column
 
 The Printer page exposes read-only Bluetooth diagnostics, local print defaults, a searchable family catalogue and roll tracking. Updated CLI and MCP binaries contribute to the same per-user usage ledger. Queue and History can reprint one saved label independently of other pending rows. For stock calibration, transport differences, current limits and the next hardware trials, see [Printer capabilities](docs/PRINTER-CAPABILITIES.md) and [ADR 0006](docs/adr/0006-printer-diagnostics-and-stock.md).
 
+## Household and repeat jobs
+
+The full review is in [the product roadmap](docs/PRODUCT-ROADMAP.md). [Household](docs/HOUSEHOLD.md) records keep the same QR link after a move. [Library backup](docs/LIBRARY-BACKUP.md) previews conflicts and supports keeping both versions. [Spreadsheet Jobs](docs/SPREADSHEET-JOBS.md) compares repeat imports against confirmed or manually accounted-for quantities.
+
+Designer includes Edit, Proof and Compare in the same workspace. For a photographed print, use Scan Back to compare its artwork with a reference. On the original curved E11 sample, the app could align words but could not establish reliable dot-level measurements. A flat guided reference strip on each stock is still needed to qualify optical calibration.
+
 ## 0. Project status (2026-12-06)
 
 - **CI:** green on macOS 15 (Xcode 16.4) and Linux on every merge.
