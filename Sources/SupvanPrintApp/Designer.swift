@@ -23,7 +23,7 @@ final class DesignerModel: ObservableObject {
     @Published private(set) var problems: [String] = []
     private var rendered = Result<RenderResult, Error>.failure(LabelError.template("The label preview is unavailable."))
     /// The instant behind the current preview, so a queued label and its reminder share one date.
-    private var renderedContext = LabelDateContext()
+    private(set) var renderedContext = LabelDateContext()
     @Published private(set) var originalProof: Bitmap?
     @Published var fileURL: URL?
     @Published private(set) var personalTemplateSlug: String?
@@ -589,6 +589,8 @@ enum DesignerZoom: Hashable {
 /// The design raster, selection outlines and pointer all use the same display scale.
 struct DesignCanvas: View {
     @State private var comparing = false
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguishShapes
+    @Environment(\.colorSchemeContrast) private var contrast
     @ObservedObject var m: DesignerModel
     @FocusState.Binding var focused: Bool
     @State private var pointer: PointerInteraction?
@@ -644,6 +646,13 @@ struct DesignCanvas: View {
                 }
                 .focusable()
                 .focused($focused)
+                .overlay {
+                    if focused {
+                        RoundedRectangle(cornerRadius: 3)
+                            .strokeBorder(Color.accentColor, lineWidth: contrast == .increased ? 3 : 1.5)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
                 .focusEffectDisabled()
                 .onCommand(#selector(NSResponder.selectAll(_:))) {
                     m.editor.selectAll()
@@ -654,6 +663,16 @@ struct DesignCanvas: View {
                 }
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     let step = press.modifiers.contains(.shift) ? 8 : 1
+                    if [.leftArrow, .rightArrow, .upArrow, .downArrow].contains(press.key) {
+                        let modifiers = press.modifiers.intersection([.command, .control, .option, .shift])
+                        guard !modifiers.contains(.command), !modifiers.contains(.control) else { return .ignored }
+                        if modifiers.contains(.option) {
+                            let horizontal = press.key == .leftArrow || press.key == .rightArrow
+                            let negative = press.key == .leftArrow || press.key == .upArrow
+                            return m.editor.resizeSelectedLayer(horizontal: horizontal, step: negative ? -step : step)
+                                ? .handled : .ignored
+                        }
+                    }
                     switch press.key {
                     case "[" where press.modifiers.isEmpty: m.editor.selectAdjacentLayer(forward: false)
                     case "]" where press.modifiers.isEmpty: m.editor.selectAdjacentLayer(forward: true)
@@ -711,7 +730,13 @@ struct DesignCanvas: View {
             UnprintableBands(profile: m.profile, heightDots: m.bitmap.height, zoom: z)
             if z >= 6 { DotGrid(widthDots: m.bitmap.width, heightDots: m.bitmap.height, zoom: z) }
             ForEach(m.outOfBounds, id: \.self) { i in
-                outline(m.bounds(at: i), z: z).stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                let path = outline(m.bounds(at: i), z: z)
+                if distinguishShapes || contrast == .increased {
+                    path.stroke(.white, lineWidth: 4)
+                    path.stroke(.black, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                } else {
+                    path.stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
             }
             ForEach(Array(m.editor.selectedIndices), id: \.self) { index in
                 outline(m.bounds(at: index), z: z).stroke(Color.accentColor, lineWidth: 2)

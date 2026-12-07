@@ -97,6 +97,7 @@ struct Inspector: View {
                         Button { m.editor.rotateSelection(clockwise: true, record: m.previewRecord) } label: {
                             Label("Right", systemImage: "rotate.right")
                         }
+                        .keyboardShortcut("r", modifiers: [.command, .option])
                         .accessibilityLabel("Rotate clockwise 90 degrees")
                         .help("Rotate clockwise 90°")
                         if let element = m.editor.selected {
@@ -119,7 +120,9 @@ struct Inspector: View {
     }
 
     private var layerList: some View {
-        Section("Layers · \(m.template.elements.count)") {
+        let outside = Set(m.outOfBounds)
+        let resolved = try? m.template.filled(with: m.previewRecord, dateContext: m.renderedContext)
+        return Section("Layers · \(m.template.elements.count)") {
             ForEach(Array(m.template.elements.enumerated().reversed()), id: \.offset) { i, e in
                 let selected = m.editor.selectedIndices.contains(i)
                 Button {
@@ -138,8 +141,8 @@ struct Inspector: View {
                 .buttonStyle(.plain)
                 .padding(.vertical, 1)
                 .background(selected ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 4))
-                .accessibilityLabel("\(e.kindName), \(summary(e))")
-                .accessibilityValue(layerPosition(i))
+                .accessibilityLabel("\(e.kindName), \(summary(resolved?.elements[i] ?? e))")
+                .accessibilityValue(layerPosition(i, outside: outside.contains(i)))
                 .accessibilityHint("Select to edit. In the canvas, use the bracket keys to select layers and the arrow keys to move them.")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
@@ -159,9 +162,13 @@ struct Inspector: View {
         }
     }
 
-    private func layerPosition(_ index: Int) -> String {
+    private func layerPosition(_ index: Int, outside: Bool) -> String {
         let r = m.bounds(at: index)
-        return "Layer \(index + 1) of \(m.template.elements.count), x \(r.x), y \(r.y), \(r.w) by \(r.h) dots"
+        let x = (Double(r.x) / Double(dotsPerMM)).formatted(.number.precision(.fractionLength(0...3)))
+        let y = (Double(r.y) / Double(dotsPerMM)).formatted(.number.precision(.fractionLength(0...3)))
+        let angle = m.template.elements[index].rotation.rawValue
+        let bounds = outside ? ", extends beyond label" : ""
+        return "Layer \(index + 1) of \(m.template.elements.count), x \(x), y \(y) millimetres, \(r.w) by \(r.h) dots, \(angle) degrees\(bounds)"
     }
 
     func summary(_ e: Template.Element) -> String {
