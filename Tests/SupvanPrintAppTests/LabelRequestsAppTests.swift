@@ -511,12 +511,17 @@ final class LabelRequestsAppTests: XCTestCase {
         _ = try await largest.perform()
     }
 
-    func testThereAreTwoActionsAndNeitherIsAPrintOrQueueAction() {
-        // Two actions, neither of which names a print or queue operation.
+    func testThereAreFourActionsAndNoneIsAPrintOrQueueAction() {
+        // Four actions, none of which names a print or queue operation. Adding one means adding it here.
         let shortcuts = SupvanPrintShortcuts.appShortcuts
-        XCTAssertEqual(shortcuts.count, 2)
-        let titles = [String(localized: PreviewLabelIntent.title), String(localized: RequestLabelIntent.title)]
-        XCTAssertEqual(titles, ["Preview Label", "Request a Label"])
+        XCTAssertEqual(shortcuts.count, 4)
+        let titles = [String(localized: PreviewLabelIntent.title), String(localized: RequestLabelIntent.title),
+                      String(localized: SuggestLabelIdeasIntent.title), String(localized: DescribeLabelIntent.title)]
+        XCTAssertEqual(titles, ["Preview Label", "Request a Label", "Suggest Label Ideas", "Describe a Label"])
+        for title in titles {
+            XCTAssertFalse(title.localizedCaseInsensitiveContains("print"), title)
+            XCTAssertFalse(title.localizedCaseInsensitiveContains("queue"), title)
+        }
     }
 }
 
