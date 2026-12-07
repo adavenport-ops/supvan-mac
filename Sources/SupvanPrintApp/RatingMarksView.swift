@@ -6,6 +6,7 @@ import SwiftUI
 /// Accessible sheet for inserting repeated monochrome rating marks (e.g. three
 /// chili peppers) or translating supported household emoji into native 1-bit icons.
 struct RatingMarksSheet: View {
+    let template: Template
     let onInsert: (_ icons: [String], _ text: String?, _ size: Int, _ spacing: Int, _ invert: Bool) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var preset = MonochromeMarks.ratingPresets[0]
@@ -41,6 +42,21 @@ struct RatingMarksSheet: View {
             result.append("Enter supported emoji such as 🌶️🌶️🌶️ or ⭐, or clear this field to use the preset mark.")
         }
         return result
+    }
+
+    static func fitProblem(template: Template, count: Int, size: Int, spacing: Int, hasText: Bool) -> String? {
+        let row = MonochromeMarks.rowDimensions(count: count, size: size, spacing: spacing)
+        // The caption layout reserves 8 dots at each end and at least 40 for text.
+        let requiredWidth = row.width + (hasText ? 56 + spacing : 0)
+        guard requiredWidth <= template.widthDots, row.height <= template.heightDots else {
+            return "These marks need more room. Choose smaller marks, reduce the count or lengthen the label."
+        }
+        return nil
+    }
+
+    private var fitProblem: String? {
+        Self.fitProblem(template: template, count: activeIcons.count, size: size, spacing: spacing,
+                        hasText: !(translation?.cleanedText.isEmpty ?? true))
     }
 
     private var previewBitmap: Bitmap? {
@@ -137,8 +153,9 @@ struct RatingMarksSheet: View {
                 }
             }
 
-            if !warnings.isEmpty {
-                Label(warnings.joined(separator: " "), systemImage: "exclamationmark.triangle")
+            let messages = warnings + [fitProblem].compactMap { $0 }
+            if !messages.isEmpty {
+                Label(messages.joined(separator: " "), systemImage: "exclamationmark.triangle")
                     .font(.callout)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -176,7 +193,7 @@ struct RatingMarksSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(activeIcons.isEmpty)
+                .disabled(activeIcons.isEmpty || fitProblem != nil)
             }
         }
         .padding(22)

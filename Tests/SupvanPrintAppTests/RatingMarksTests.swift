@@ -31,6 +31,18 @@ final class RatingMarksTests: XCTestCase {
     }
 
     @MainActor
+    func testMarksAndCaptionMustFitTogetherBeforeInsertion() {
+        let model = DesignerModel()
+        let small = Template(name: "Key", lengthMM: 10, elements: [])
+        model.load(small)
+        model.insertRatingMarks(icons: ["star", "star"], text: "Keys")
+        XCTAssertEqual(model.template, small)
+        XCTAssertTrue(model.problems.contains { $0.contains("more room") })
+        model.insertRatingMarks(icons: ["star", "star"])
+        XCTAssertEqual(model.template.elements.count, 2)
+    }
+
+    @MainActor
     func testUnsupportedGlyphWarnsInDesignerAndEmojiConversionClearsWarning() async throws {
         let model = DesignerModel()
         let template = Template(name: "Kitchen", lengthMM: 50, elements: [

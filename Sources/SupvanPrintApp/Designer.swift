@@ -157,6 +157,12 @@ final class DesignerModel: ObservableObject {
     func insertRatingMarks(icons: [String], text: String? = nil, size: Int = 24, spacing: Int = 4, invert: Bool = false) {
         let valid = icons.filter { Icons.find($0) != nil }
         guard !valid.isEmpty else { return }
+        let hasText = !(text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        if let problem = RatingMarksSheet.fitProblem(template: template, count: valid.count, size: size,
+                                                    spacing: spacing, hasText: hasText) {
+            problems = [problem]
+            return
+        }
         let row = MonochromeMarks.rowDimensions(count: valid.count, size: size, spacing: spacing)
         let selectionBounds = editor.selection.map { bounds(at: $0) }
         let preferredY = selectionBounds.map { min($0.y + 8, max(0, template.heightDots - row.height)) }
@@ -381,7 +387,7 @@ struct DesignerView: View {
             }
         }
         .sheet(isPresented: $showRatingMarks) {
-            RatingMarksSheet { icons, text, size, spacing, invert in
+            RatingMarksSheet(template: m.template) { icons, text, size, spacing, invert in
                 m.insertRatingMarks(icons: icons, text: text, size: size, spacing: spacing, invert: invert)
                 canvasFocused = true
             }
