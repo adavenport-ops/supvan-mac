@@ -57,6 +57,25 @@ public struct StampLibrary: Codable, Equatable, Sendable {
         return stamp
     }
 
+    /// Add a stamp from a backup, keeping its dots and dates. It keeps its id when that is free; otherwise
+    /// (or when `keepSlug` is false, for a renamed copy) the id comes from the name with a numeric suffix.
+    /// Never replaces an existing stamp.
+    @discardableResult
+    public mutating func restore(_ stamp: PersonalStamp, name newName: String? = nil, keepSlug: Bool = true) throws -> PersonalStamp {
+        let name = String((newName ?? stamp.name).trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maximumNameLength))
+        guard !name.isEmpty else { throw LabelError.template("Give the stamp a name.") }
+        guard let dots = stamp.bitmap.bitmap,
+              StampEditor.sideRange.contains(dots.width), StampEditor.sideRange.contains(dots.height),
+              dots.data.contains(where: { $0 != 0 }) else {
+            throw LabelError.template("Stamp \"\(name)\" has invalid or blank dots.")
+        }
+        guard stamps.count < Self.maximumStamps else { throw LabelError.template("The stamp library is full (\(Self.maximumStamps)).") }
+        let slug = keepSlug && !stamps.contains(where: { $0.slug == stamp.slug }) ? stamp.slug : uniqueSlug(for: name)
+        let restored = PersonalStamp(slug: slug, name: name, bitmap: stamp.bitmap, created: stamp.created, modified: stamp.modified)
+        stamps.append(restored)
+        return restored
+    }
+
     public mutating func remove(slug: String) { stamps.removeAll { $0.slug == slug } }
 
     /// Newest edit first.

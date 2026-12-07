@@ -95,7 +95,7 @@ Move the image by dragging, nudging or entering its X and Y position in the insp
 
 Name the drawing and choose **Save Stamp**. Stamps are kept in `~/Library/Application Support/SupvanMac/stamps.json` on this Mac, newest first under **My Stamps**. Click one to edit it (**Save Changes** updates it in place, **Save as New** keeps the original), or Control-click to insert or delete it. A damaged file is renamed `stamps.damaged-<n>.json` and never overwritten.
 
-**Insert in Label** embeds the dots as an ordinary image layer at their native size, so the drawing prints exactly as it looks in the grid. Because the dots live in the label, editing or deleting a stamp later does not change labels that already use it, and a saved label opens on any Mac. The stamp stays at its inserted size; move it like any image.
+**Insert in Label** embeds the dots as an ordinary image layer at their native size, so the drawing prints exactly as it looks in the grid. Stamps are included in [library backups](LIBRARY-BACKUP.md). Because the dots live in the label, editing or deleting a stamp later does not change labels that already use it, and a saved label opens on any Mac. The stamp stays at its inserted size; move it like any image.
 
 ## Frames
 
@@ -131,7 +131,7 @@ Queued and printed labels retain the dated bitmap. Reprint from Queue, History o
 
 ## Files and printing
 
-Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The **Templates** menu starts from any bundled starter, opens **Browse Template Library…** to search Starters and **My Templates** by name, tag (Kitchen, Cables, Kids, Workshop or custom tags) or pin state, and offers **Save to My Templates…** for atomic library saves. Pinning a personal template adds it to the menu bar extra and the Templates menu for quick reopen; renaming updates both the display name and `my:<slug>` ID atomically while preserving tags and pins. Standalone **Open** and **Save** continue working with loose `.json` files anywhere on your Mac. Choose **Add to queue → This label** to stage the current label in Queue. Start printing when you are ready.
+Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The **Templates** menu starts from any bundled starter, opens **Browse Template Library…** to search Starters and **My Templates** by name, tag (Kitchen, Cables, Kids, Workshop or custom tags) or pin state, and offers **Save to My Templates…** for atomic library saves. Pinning a personal template adds it to the menu bar extra and the Templates menu for quick reopen; renaming updates both the display name and `my:<slug>` ID atomically while preserving tags and pins. **Export Library Backup…** and **Restore from Backup…** (also under **Backup** in the library) save and restore your templates, pins, tags and stamps as one file, with a preview of what a restore would add before anything changes: [Back up and restore your library](LIBRARY-BACKUP.md). Standalone **Open** and **Save** continue working with loose `.json` files anywhere on your Mac. Choose **Add to queue → This label** to stage the current label in Queue. Start printing when you are ready.
 
 ### Tape preflight
 

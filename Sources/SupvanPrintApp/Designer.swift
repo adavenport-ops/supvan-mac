@@ -409,6 +409,7 @@ struct DesignerView: View {
     @State private var showSeries = false
     @State private var showScanProof = false
     @State private var showTemplateLibrary = false
+    @State private var libraryBackupAction: TemplateLibrarySheet.BackupAction?
     @State private var showSaveToLibrary = false
     @State private var showTextArtwork = false
     @State private var spreadsheetReview: SpreadsheetReview?
@@ -444,6 +445,8 @@ struct DesignerView: View {
                     Divider()
                     Button("Browse Template Library…") { showTemplateLibrary = true }
                     Button("Save to My Templates…") { showSaveToLibrary = true }
+                    Button("Export Library Backup…") { libraryBackupAction = .export; showTemplateLibrary = true }
+                    Button("Restore from Backup…") { libraryBackupAction = .restore; showTemplateLibrary = true }
                     PersonalTemplatesMenuSection(store: app.personalTemplates) { slug in
                         m.openTemplate(PersonalTemplate.namespacePrefix + slug)
                     }
@@ -539,8 +542,8 @@ struct DesignerView: View {
                 canvasFocused = true
             }
         }
-        .sheet(isPresented: $showTemplateLibrary) {
-            TemplateLibrarySheet(store: app.personalTemplates, designer: m)
+        .sheet(isPresented: $showTemplateLibrary, onDismiss: { libraryBackupAction = nil }) {
+            TemplateLibrarySheet(store: app.personalTemplates, designer: m, stamps: stamps, initialAction: libraryBackupAction)
         }
         .sheet(isPresented: $showSaveToLibrary) {
             SavePersonalTemplateSheet(store: app.personalTemplates, designer: m)
