@@ -29,7 +29,9 @@ A template is a JSON layout in printer dots, with `{{field}}` placeholders. `Sup
 
 ## Starter templates
 
-Sixteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
+Nineteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
+
+Personal templates saved from the Mac app's **My Templates** library live locally in `~/Library/Application Support/SupvanMac/Templates/` as standard version-1 template JSON files alongside a local metadata index (`library-index.json`) for tags and menu-bar pins. Reference them locally as `my:<slug>` in Designer, `supvanprint://designer?template=my:<slug>`, the CLI (`--template my:<slug>`) and local `supvan-mcp` (`list_templates`, `preview_label`, `print_labels`, `inspect_template`, `patch_template`). Slugs are strictly validated to stay inside the managed library directory.
 
 Each carries `sample` values. `e11print render --template <id>` and `preview_label` with no values show the sample; printing never falls back to it, so a missing field is an error. A starter marked `"tape": "die-cut"` selects die-cut tape unless you pass `--tape`.
 
@@ -95,6 +97,18 @@ A large icon beside a title and a note; pick any icon by name. Fields: `icon`, `
 
 ![Icon label](templates/icon-label.png)
 
+### `large-print`, 70 mm
+
+Accessible 64 px bold print in a clear frame for low-vision household labels. Fields: `label`.
+
+![Large print](templates/large-print.png)
+
+### `large-print-qr`, 80 mm
+
+High-contrast large print paired with a scannable inventory link or spoken-note QR and a tactile left edge bar. Fields: `qr`, `item`, `detail`.
+
+![Large print, QR inventory](templates/large-print-qr.png)
+
 ### `name-tag`, 60 mm
 
 Large name with a role or pronouns line under it. Fields: `name`, `role`.
@@ -140,7 +154,8 @@ Scan to save a contact: phones read the QR as a MECARD (iOS Camera and Android b
 | `line` | `x1 y1 x2 y2` plus optional `thickness` (default 2) |
 | `qr` | `x y size data` plus optional `ecc` (`L`, `M`, `Q` or `H`, default `M`). Modules are whole dots, as large as fit in `size` |
 | `icon` | `x y size name` plus optional `invert`. `name` is a bundled icon (`wifi` or `lucide:wifi`) and may be a `{{field}}`. Drawn at the largest stored size that fits `size` (16, 24, 32, 48, 64 or 88 dots), centred. See docs/ICONS.md |
-| `image` | `x y bitmap`. `bitmap` embeds `width`, `height` and `bits` (base64 of row-major bits, most significant bit first, with zero padding in the final byte). Maximum size is 2,400 × 96 dots. Ink is drawn at its original size and paper leaves underlying elements visible. |
+| `image` | `x y bitmap`. `bitmap` embeds `width`, `height` and `bits` (base64 of row-major bits, most significant bit first, with zero padding in the final byte). Maximum size is 2,400 × 96 dots. Ink is drawn at its original size and paper leaves underlying elements visible. The designer's pixel stamp editor inserts its drawings as `image` elements. |
+| `frame` | `x y w h style` plus optional `thickness` (1 to 20, default 2) and `followsLabel`. `style` is `rounded`, `double`, `notched`, `dashed`, `corners` or `flourish`. Drawn from the style and rectangle, at any size up to 2,400 × 2,400 (only dots on the label are drawn). With `followsLabel: true`, changing `lengthMM` or `heightDots` through the designer, `Template` or `TemplateEditor` grows or shrinks the frame by the same amount, keeping its margins; a frame turned a quarter turn follows the label axis it lies along. A JSON file that sets `lengthMM` directly is rendered as written. |
 | `barcode` | `x y h data` plus optional `symbology` (`code128`), `moduleDots` (default 2) and `w` (centre the barcode in this width) |
 
 All element types accept an optional integer `rotation` in clockwise degrees: `0` (the default), `90`, `180` or `270`. Rotation keeps the top-left of the element's bounds fixed and swaps their width and height on quarter turns. Other fields, including image data, line endpoints and the text box size, describe the element before rotation. Barcode bounds use the resolved data and include the quiet zones.

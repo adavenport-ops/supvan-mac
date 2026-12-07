@@ -7,6 +7,8 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- Draw pixel stamps in the Designer (Add Layer → Stamp…). Pencil, eraser, line and rectangle tools, mirroring, a 1-dot speckle cleaner and undo; save stamps to a personal library and insert them as embedded 1:1 image layers.
+- Add decorative frames (Add Layer → Frame): rounded, double line, apothecary notch, dashed cut guide, corner brackets and corner flourish. A frame can follow the label length and is sized inside the printable area. New `frame` template element.
 - Print one sample from a batch and check its fit. Each confirmed sample counts towards the requested copies.
 - Choose from six original household pictograms in the Designer and described labels. MCP can browse icon collections and return text-only matches.
 

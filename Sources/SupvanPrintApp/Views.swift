@@ -179,6 +179,7 @@ private struct QueueWorkspace: View {
                 Menu {
                     Button("Prepare Artwork…") { m.openArtworkPanel() }
                     Button("Paste") { m.paste() }
+                    Button("Paste URL as QR") { m.pasteURLAsQR() }
                     Divider()
                     Button("Add Test Pattern") { m.addTestPattern() }
                     Toggle("Show Debug Panel", isOn: $showDebug)

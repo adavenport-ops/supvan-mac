@@ -8,103 +8,160 @@ struct Inspector: View {
     @ObservedObject var m: DesignerModel
     let focusCanvas: () -> Void
 
+    @State private var layers = false
+
     var body: some View {
-        Form {
-            Section("Label") {
-                TextField("Name", text: Binding(get: { m.template.name }, set: { v in m.editor.setTemplate { $0.name = v } }))
-                Stepper(value: Binding(get: { m.template.lengthMM }, set: { v in m.editor.setTemplate { $0.lengthMM = v } }), in: 5...Template.maximumLengthMM) {
-                    Text("Length \(m.template.lengthMM) mm (\(m.template.widthDots) dots)")
-                }
-                Picker("Tape", selection: Binding(get: { m.template.tape }, set: { v in m.editor.setTemplate { $0.tape = v } })) {
-                    Text("Any tape").tag(nil as String?)
-                    Text("Continuous").tag("continuous" as String?)
-                    Text("Die-cut").tag("die-cut" as String?)
-                }
-                ContainerFitButton(m: m)
+        VStack(spacing: 0) {
+            Picker("Inspector", selection: $layers) {
+                Text("Label").tag(false)
+                Text("Layers").tag(true)
             }
-            if !m.template.fields.isEmpty {
-                Section("Fields") {
-                    ForEach(m.template.fields, id: \.self) { f in
-                        TextField(f, text: Binding(get: { m.values[f] ?? "" }, set: { m.values[f] = $0.isEmpty ? nil : $0 }),
-                                  prompt: Text(m.template.savedValues?[f] ?? m.template.sample?[f] ?? f))
-                    }
-                    Text("Use {{name}} in any text, barcode, QR or icon name to add a field.").font(.caption).foregroundStyle(.secondary)
+            .pickerStyle(.segmented).labelsHidden().padding(10)
+            Divider()
+            Form {
+                if layers {
+                    layerList
+                    selectionControls
+                } else {
+                    labelControls
                 }
             }
-            if let e = m.editor.selected {
-                Section(e.kindName) {
-                    ElementInspector(element: e, apply: { m.editor.update($0) }, refreshDate: m.rerender)
+            .formStyle(.grouped)
+        }
+        .onChange(of: m.editor.selectedIndices) { _, selected in
+            if !selected.isEmpty { layers = true }
+        }
+        .onChange(of: m.documentID) { _, _ in layers = false }
+    }
+
+    @ViewBuilder private var labelControls: some View {
+        Section("Label") {
+            TextField("Name", text: Binding(get: { m.template.name }, set: { v in m.editor.setTemplate { $0.name = v } }))
+            Stepper(value: Binding(get: { m.template.lengthMM }, set: { v in m.editor.setTemplate { $0.lengthMM = v } }), in: 5...Template.maximumLengthMM) {
+                Text("Length \(m.template.lengthMM) mm (\(m.template.widthDots) dots)")
+            }
+            Picker("Tape", selection: Binding(get: { m.template.tape }, set: { v in m.editor.setTemplate { $0.tape = v } })) {
+                Text("Any tape").tag(nil as String?)
+                Text("Continuous").tag("continuous" as String?)
+                Text("Die-cut").tag("die-cut" as String?)
+            }
+            ContainerFitButton(m: m)
+        }
+        if !m.template.fields.isEmpty {
+            Section("Fields") {
+                ForEach(m.template.fields, id: \.self) { f in
+                    TextField(f, text: Binding(get: { m.values[f] ?? "" }, set: { m.values[f] = $0.isEmpty ? nil : $0 }),
+                              prompt: Text(m.template.savedValues?[f] ?? m.template.sample?[f] ?? f))
                 }
-            } else if !m.editor.selectedIndices.isEmpty {
-                Section("\(m.editor.selectedIndices.count) layers selected") {
-                    Menu("Align Layers") {
-                        ForEach(TemplateEditor.LayerAlignment.allCases, id: \.self) { alignment in
-                            Button(alignment.rawValue) {
-                                m.editor.alignSelection(alignment, record: m.previewRecord)
-                                focusCanvas()
-                            }
+                Text("Use {{name}} in any text, barcode, QR or icon name to add a field.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var selectionControls: some View {
+        if let e = m.editor.selected {
+            Section(e.kindName) {
+                ElementInspector(element: e, apply: { m.editor.update($0) }, refreshDate: m.rerender,
+                                 convertEmoji: {
+                                     m.editor.convertEmojiInSelectedText()
+                                     focusCanvas()
+                                 })
+            }
+        } else if !m.editor.selectedIndices.isEmpty {
+            Section("\(m.editor.selectedIndices.count) layers selected") {
+                Menu("Align Layers") {
+                    ForEach(TemplateEditor.LayerAlignment.allCases, id: \.self) { alignment in
+                        Button(alignment.rawValue) {
+                            m.editor.alignSelection(alignment, record: m.previewRecord)
+                            focusCanvas()
                         }
                     }
-                    .help("Align to the edges or centre of the selected group")
                 }
-            } else {
-                Section {
-                    Text("Click a layer to edit it. Command-click or Shift-click to select several.")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
+                .help("Align to the edges or centre of the selected group")
             }
-            if !m.editor.selectedIndices.isEmpty {
-                Section {
-                    LabeledContent("Rotation") {
-                        HStack {
-                            Button { m.editor.rotateSelection(clockwise: false, record: m.previewRecord) } label: {
-                                Label("Left", systemImage: "rotate.left")
-                            }
-                            .accessibilityLabel("Rotate counterclockwise 90 degrees")
-                            .help("Rotate counterclockwise 90°")
-                            Button { m.editor.rotateSelection(clockwise: true, record: m.previewRecord) } label: {
-                                Label("Right", systemImage: "rotate.right")
-                            }
-                            .accessibilityLabel("Rotate clockwise 90 degrees")
-                            .help("Rotate clockwise 90°")
-                            if let element = m.editor.selected {
-                                Text("\(element.rotation.rawValue)°").monospacedDigit()
-                                    .accessibilityLabel("Rotation \(element.rotation.rawValue) degrees clockwise")
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                    }
+        } else {
+            Section {
+                Text("Click a layer to edit it. Command-click or Shift-click to select several.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        if !m.editor.selectedIndices.isEmpty {
+            Section {
+                LabeledContent("Rotation") {
                     HStack {
-                        Button { m.editor.reorder(up: false) } label: { Image(systemName: "square.2.layers.3d.bottom.filled") }.help("Send backward")
-                        Button { m.editor.reorder(up: true) } label: { Image(systemName: "square.2.layers.3d.top.filled") }.help("Bring forward")
-                        Button { m.editor.duplicateSelection() } label: { Image(systemName: "plus.square.on.square") }.help("Duplicate (Command-D)")
-                        Spacer()
-                        Button(role: .destructive) { m.editor.deleteSelection() } label: { Image(systemName: "trash") }.help("Delete")
-                    }
-                }
-            }
-            Section("Layers") {
-                ForEach(Array(m.template.elements.enumerated().reversed()), id: \.offset) { i, e in
-                    let selected = m.editor.selectedIndices.contains(i)
-                    Button {
-                        m.editor.select(i, toggling: DesignerModel.togglesLayerSelection)
-                        focusCanvas()
-                    } label: {
-                        HStack {
-                            Text(e.kindName)
-                            Text(summary(e)).foregroundStyle(.secondary).lineLimit(1)
-                            Spacer()
+                        Button { m.editor.rotateSelection(clockwise: false, record: m.previewRecord) } label: {
+                            Label("Left", systemImage: "rotate.left")
                         }
-                        .contentShape(Rectangle())
+                        .accessibilityLabel("Rotate counterclockwise 90 degrees")
+                        .help("Rotate counterclockwise 90°")
+                        Button { m.editor.rotateSelection(clockwise: true, record: m.previewRecord) } label: {
+                            Label("Right", systemImage: "rotate.right")
+                        }
+                        .accessibilityLabel("Rotate clockwise 90 degrees")
+                        .help("Rotate clockwise 90°")
+                        if let element = m.editor.selected {
+                            Text("\(element.rotation.rawValue)°").monospacedDigit()
+                                .accessibilityLabel("Rotation \(element.rotation.rawValue) degrees clockwise")
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .padding(.vertical, 1)
-                    .background(selected ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 4))
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .buttonStyle(.bordered)
+                }
+                HStack {
+                    Button { m.editor.reorder(up: false) } label: { Image(systemName: "square.2.layers.3d.bottom.filled") }.help("Send backward")
+                    Button { m.editor.reorder(up: true) } label: { Image(systemName: "square.2.layers.3d.top.filled") }.help("Bring forward")
+                    Button("Edit Selection…") { m.beginScopedEdit() }.help("Resize, move or align the selected layers")
+                    Button { m.editor.duplicateSelection() } label: { Image(systemName: "plus.square.on.square") }.help("Duplicate (Command-D)")
+                    Spacer()
+                    Button(role: .destructive) { m.editor.deleteSelection() } label: { Image(systemName: "trash") }.help("Delete")
                 }
             }
         }
-        .formStyle(.grouped)
+    }
+
+    private var layerList: some View {
+        Section("Layers · \(m.template.elements.count)") {
+            ForEach(Array(m.template.elements.enumerated().reversed()), id: \.offset) { i, e in
+                let selected = m.editor.selectedIndices.contains(i)
+                Button {
+                    m.editor.select(i, toggling: DesignerModel.togglesLayerSelection)
+                    focusCanvas()
+                } label: {
+                    HStack {
+                        Image(systemName: symbol(for: e)).frame(width: 16).accessibilityHidden(true)
+                        Text(e.kindName)
+                        Text(summary(e)).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer()
+                        if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, 1)
+                .background(selected ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 4))
+                .accessibilityLabel("\(e.kindName), \(summary(e))")
+                .accessibilityValue(layerPosition(i))
+                .accessibilityHint("Select to edit. In the canvas, use the bracket keys to select layers and the arrow keys to move them.")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+
+    private func symbol(for element: Template.Element) -> String {
+        switch element {
+        case .text(let text): return text.dateField == nil ? "textformat" : "calendar"
+        case .barcode: return "barcode"
+        case .qr: return "qrcode"
+        case .icon: return "star.square"
+        case .box: return "rectangle"
+        case .line: return "line.diagonal"
+        case .image: return "photo"
+        case .frame: return "square.dashed"
+        }
+    }
+
+    private func layerPosition(_ index: Int) -> String {
+        let r = m.bounds(at: index)
+        return "Layer \(index + 1) of \(m.template.elements.count), x \(r.x), y \(r.y), \(r.w) by \(r.h) dots"
     }
 
     func summary(_ e: Template.Element) -> String {
@@ -116,6 +173,7 @@ struct Inspector: View {
         case .box(let b): return "\(b.w) x \(b.h)"
         case .line(let l): return "\(l.x1),\(l.y1) to \(l.x2),\(l.y2)"
         case .image(let i): return "\(i.bitmap.width) × \(i.bitmap.height) dots"
+        case .frame(let f): return "\(f.style.displayName), \(f.w) x \(f.h)"
         }
     }
 }
@@ -136,6 +194,7 @@ struct ElementInspector: View {
     let element: Template.Element
     let apply: (Template.Element) -> Void
     let refreshDate: () -> Void
+    let convertEmoji: () -> Void
     @State private var showIcons = false
 
     var body: some View {
@@ -159,6 +218,17 @@ struct ElementInspector: View {
                     .help("Update all date fields in this preview to the Mac’s current date and time")
             } else {
                 TextField("Text", text: b[\.text], axis: .vertical).lineLimit(1...4)
+                let translation = MonochromeMarks.translate(t.text, font: BitmapFont.named(t.weight ?? .bold))
+                if !translation.marks.isEmpty {
+                    Button("Convert Emoji to Monochrome Marks", action: convertEmoji)
+                        .help("Replace supported emoji with \(translation.marks.count) editable monochrome icon layer\(translation.marks.count == 1 ? "" : "s")")
+                        .accessibilityHint("Replaces supported emoji with editable monochrome icon layers in one undoable step")
+                }
+                if !translation.warnings.isEmpty {
+                    Label(translation.warnings.joined(separator: " "), systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             }
             BoundsFields(x: b[\.x], y: b[\.y], w: b[\.w], h: b[\.h])
             Picker("Text size", selection: b[\.size]) { ForEach(BitmapFont.bold.sizes, id: \.self) { Text("\($0) px").tag($0) } }
@@ -213,6 +283,8 @@ struct ElementInspector: View {
             let b = Bind(v) { apply(.image($0)) }
             PositionFields(x: b[\.x], y: b[\.y])
             LabeledContent("Size", value: "\(element.bounds.w) × \(element.bounds.h) dots")
+        case .frame(let v):
+            FrameInspectorFields(frame: v) { apply(.frame($0)) }
         }
     }
 }

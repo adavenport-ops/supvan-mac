@@ -47,7 +47,9 @@ macOS asks for Bluetooth permission the first time the server connects. Close th
 
 | Tool | Prints? | What it does |
 |---|---|---|
-| `list_templates` | No | Starter templates with their fields and sample values |
+| `list_templates` | No | Built-in starter templates and local personal templates (`my:<slug>`) with tags, pins, fields and samples |
+| `inspect_template` | No | Layer IDs, dot bounds, unused printable regions, warnings and 1-bit proof for a template |
+| `patch_template` | No | Atomic edits (`resize_text`, `move`, `nudge`, `place_edge`, `align`, `swap_icon`, `border`, `resize_length`, etc.) via `TemplateEditor`, returning updated `template_json` and 1-bit proof |
 | `search_icons` | No | Icons by name or tag, with a preview sheet |
 | `printer_status` | No | Model, firmware, battery, loaded tape, errors |
 | `preview_label` | No | PNG(s) rendered exactly as they would print, with scan preflight and warnings |
@@ -86,7 +88,13 @@ Call `batch_contact_sheet` with any `preview_label` input (such as a `series`, `
 
 ## Browse icon collections
 
-Call `search_icons` with `{"set":"home"}` for all six household pictograms and their preview sheet. Add `"query":"pantry"` to narrow the results or `"preview":false` to receive only names and tags. Use the returned qualified ID in a template to reproduce the exact artwork in the proof.
+Call `search_icons` with `{"set":"home"}` for all 13 household storage and care pictograms and their preview sheet. Add `"query":"care"` or `"query":"pantry"` to narrow the results, or `"preview":false` to receive only names and tags. Use the returned qualified ID in a template to reproduce the exact artwork in the proof.
+
+## Personal templates and interactive patching
+
+Templates saved in **My Templates** on the Mac (`~/Library/Application Support/SupvanMac/Templates/`) appear in local `list_templates` under the `my:<slug>` namespace (for example `my:lunchbox-nut-free`), with their tags and pin state and without exposing filesystem paths. Filter `list_templates` with `query`, `tag`, `source` (`starter` or `personal`) or `pinned_only: true`, and pass `my:<slug>` as `template` to `preview_label`, `print_labels`, `inspect_template` or `patch_template`.
+
+Use `inspect_template` to read layer indices/IDs (`el-0`, `el-1`, …), dot bounds, unused printable regions and clipping warnings. Use `patch_template` with a `patches` array (`resize_text`, `move`, `nudge`, `place_edge`, `update_field`, `resize_length`, `align`, `swap_icon`, `border`, `rotate`, `add`, `delete`, `reorder`) to adjust specific layers via `TemplateEditor` while leaving unrelated layers intact. `patch_template` never prints and never modifies files on disk; it returns the updated `template_json`, change summary, warnings and 1-bit PNG proof ready for `preview_label` or `print_labels`.
 
 ## Proposed hosted service
 
