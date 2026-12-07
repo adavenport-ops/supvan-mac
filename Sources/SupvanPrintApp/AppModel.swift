@@ -1065,6 +1065,13 @@ final class AppModel: ObservableObject {
             self?.stageHouseholdLabel(name: name, bitmap: bitmap, warnings: warnings, tape: tape)
         },
         isQueued: { [weak self] id in self?.isPendingInQueue(id) ?? false })
+    /// Label requests from a chosen folder, Shortcuts and opened files (docs/LABEL-REQUESTS.md). Behaviour is in RequestInboxModel.swift.
+    lazy var requestInboxStore = RequestInboxStore(directory: persist ? store.directory
+        : FileManager.default.temporaryDirectory.appendingPathComponent("supvan-requests-\(UUID().uuidString)", isDirectory: true))
+    lazy var requestInbox = RequestInboxModel(
+        inbox: RequestInbox(store: requestInboxStore), defaults: persist ? printDefaults : nil,
+        stage: { [weak self] request, proof in self?.stageRequestedLabel(request, proof: proof) })
+    @Published var showingRequestReview = false
     @Published var workspacePage: WorkspacePage = .queue
     @Published var pendingTemplate: String?
     @Published private(set) var windowRequest: WindowRequest?
@@ -1077,6 +1084,13 @@ final class AppModel: ObservableObject {
     func describeLabel() {
         showWorkspace(.designer)
         designer.beginDescription()
+    }
+
+    /// The Label Requests sheet, over the Queue.
+    func showRequestReview() {
+        showWorkspace(.queue)
+        requestInbox.reload()
+        showingRequestReview = true
     }
 
     func openHouseholdKits() {
@@ -1121,6 +1135,11 @@ final class AppModel: ObservableObject {
 
     /// Files from the Dock, Finder's Open With, or `open -a`: images join the queue; templates open in the designer.
     func open(_ urls: [URL]) {
+        // A request file joins the review list. Opening it asks for nothing and prints nothing.
+        let requests = urls.filter { $0.pathExtension.lowercased() == LabelRequest.fileExtension }
+        for request in requests { requestInbox.open(requestFile: request) }
+        if !requests.isEmpty { showRequestReview() }
+        let urls = urls.filter { $0.pathExtension.lowercased() != LabelRequest.fileExtension }
         let templates = urls.filter { $0.pathExtension.lowercased() == "json" }
         add(urls: urls.filter { $0.pathExtension.lowercased() != "json" })
         if let t = templates.first {

@@ -446,6 +446,7 @@ struct StatusMenu: View {
                 app.showWorkspace(.printer)
             }
         }
+        RequestStatusMenuItem(inbox: app.requestInbox)
         StockPresetMenu()
         PinnedTemplatesMenuSection(store: app.personalTemplates) { slug in
             app.openPersonalTemplate(slug)

@@ -127,6 +127,7 @@ struct ContentView: View {
             m.historyFocus = nil
         }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
+        .sheet(isPresented: $m.showingRequestReview) { LabelRequestsSheet(inbox: m.requestInbox).environmentObject(m) }
         .alert(item: $m.croppedReprint) { item in
             let copies = m.copies(for: item)
             return Alert(title: Text("Reprint cropped artwork?"),
@@ -162,6 +163,7 @@ private struct QueueWorkspace: View {
             VStack(spacing: 0) {
                 PrinterBar()
                 BridgeQueueNoticeBanner()
+                RequestQueueNoticeBanner(inbox: m.requestInbox)
                 Divider()
                 PreviewPane()
                 Divider()
@@ -185,6 +187,7 @@ private struct QueueWorkspace: View {
                     .help("Add images to the queue")
                 Menu {
                     Button("Prepare Artwork…") { m.openArtworkPanel() }
+                    Button("Label Requests…") { m.showRequestReview() }
                     Button("Paste") { m.paste() }
                     Button("Paste URL as QR") { m.pasteURLAsQR() }
                     Divider()
