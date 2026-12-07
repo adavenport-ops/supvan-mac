@@ -1103,6 +1103,8 @@ final class AppModel: ObservableObject {
         },
         isQueued: { [weak self] id in self?.isPendingInQueue(id) ?? false })
     @Published var workspacePage: WorkspacePage = .queue
+    /// The job sheet (export of staged and printed batches) is open as a sheet over the History page.
+    @Published var jobSheetPresented = false
     @Published var pendingTemplate: String?
     /// The Fill and Print Form or patch-strip sheet the workspace window is showing.
     @Published var formStationRoute: FormStationRoute?

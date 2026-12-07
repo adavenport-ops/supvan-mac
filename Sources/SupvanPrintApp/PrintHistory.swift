@@ -46,6 +46,7 @@ struct PrintHistoryMenu: View {
 
     var body: some View {
         Button("Browse Print History…") { model.showWorkspace(.history) }
+        Button("Export Job Sheet…") { model.showJobSheet() }
         if !model.history.isEmpty {
             Menu("Add Recent Batch to Queue") {
                 ForEach(model.history.prefix(15)) { batch in
@@ -121,6 +122,14 @@ struct PrintHistoryView: View {
                 }
             }
             .navigationTitle("Print History")
+            .toolbar {
+                ToolbarItem {
+                    Button { model.jobSheetPresented = true } label: {
+                        Label("Job Sheet…", systemImage: "list.clipboard")
+                    }
+                    .help("Preview and export a local record of staged and printed batches")
+                }
+            }
             .searchable(text: $browser.query, prompt: "Search names or source")
             .onChange(of: entries.map(\.id), initial: true) { _, ids in
                 browser.reconcileSelection(with: ids)
