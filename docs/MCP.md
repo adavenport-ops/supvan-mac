@@ -79,7 +79,7 @@ The result lists every identifier and the estimated tape and shows the first thr
 
 ## Browse icon collections
 
-Call `search_icons` with `{"set":"home"}` for all six household pictograms and their preview sheet. Add `"query":"pantry"` to narrow the results or `"preview":false` to receive only names and tags. Use the returned qualified ID in a template to reproduce the exact artwork in the proof.
+Call `search_icons` with `{"set":"home"}` for all 13 household storage and care pictograms and their preview sheet. Add `"query":"care"` or `"query":"pantry"` to narrow the results, or `"preview":false` to receive only names and tags. Use the returned qualified ID in a template to reproduce the exact artwork in the proof.
 
 ## Proposed hosted service
 
