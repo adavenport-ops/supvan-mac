@@ -153,6 +153,41 @@ final class DesignerModel: ObservableObject {
         editor.add(e)
     }
 
+    /// Insert a row of monochrome rating marks (and optional translated text) in one undoable edit.
+    func insertRatingMarks(icons: [String], text: String? = nil, size: Int = 24, spacing: Int = 4, invert: Bool = false) {
+        let valid = icons.filter { Icons.find($0) != nil }
+        guard !valid.isEmpty else { return }
+        let hasText = !(text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        if let problem = RatingMarksSheet.fitProblem(template: template, count: valid.count, size: size,
+                                                    spacing: spacing, hasText: hasText) {
+            problems = [problem]
+            return
+        }
+        let row = MonochromeMarks.rowDimensions(count: valid.count, size: size, spacing: spacing)
+        let selectionBounds = editor.selection.map { bounds(at: $0) }
+        let preferredY = selectionBounds.map { min($0.y + 8, max(0, template.heightDots - row.height)) }
+            ?? max(0, (template.heightDots - row.height) / 2)
+        let cleanedText = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if cleanedText.isEmpty {
+            let preferredX = selectionBounds.map { $0.x + 8 } ?? 8
+            let x = max(0, min(preferredX, max(0, template.widthDots - row.width)))
+            editor.insertMonochromeMarks(valid, size: size, spacing: spacing, x: x, y: preferredY, invert: invert)
+        } else {
+            let textH = max(row.height, min(40, template.heightDots - 16))
+            let textY = max(0, min(preferredY, template.heightDots - textH))
+            let availableW = max(40, template.widthDots - 16 - row.width - spacing)
+            let textW = min(200, availableW)
+            let textElement: Template.Element = .text(.init(x: 8, y: textY, w: textW, h: textH,
+                                                            text: cleanedText, size: min(32, textH),
+                                                            weight: .bold, fit: true, invert: invert ? true : nil))
+            let markX = min(8 + textW + spacing, max(0, template.widthDots - row.width))
+            let markY = textY + max(0, (textH - row.height) / 2)
+            let markElements = MonochromeMarks.rowElements(icons: valid, size: size, spacing: spacing,
+                                                           x: markX, y: markY, invert: invert)
+            editor.add([textElement] + markElements)
+        }
+    }
+
     func reportClipboardProblem(_ error: Error) { problems = ["\(error)"] }
 
     // MARK: Files
@@ -263,6 +298,7 @@ struct DesignerView: View {
 
     @ObservedObject var m: DesignerModel
     @State private var showIcons = false
+    @State private var showRatingMarks = false
     @State private var showSeries = false
     @State private var spreadsheetReview: SpreadsheetReview?
     @FocusState private var canvasFocused: Bool
@@ -305,6 +341,7 @@ struct DesignerView: View {
                     Button { addLayer("date") } label: { Label("Date", systemImage: "calendar") }
                     Button { m.importImage(threshold: app.threshold); canvasFocused = true } label: { Label("Image…", systemImage: "photo") }
                     Button { showIcons = true } label: { Label("Icon…", systemImage: "star.square") }
+                    Button { showRatingMarks = true } label: { Label("Rating Marks…", systemImage: "flame") }
                     Divider()
                     Button { addLayer("qr") } label: { Label("QR Code", systemImage: "qrcode") }
                     Button { addLayer("barcode") } label: { Label("Barcode", systemImage: "barcode") }
@@ -346,6 +383,12 @@ struct DesignerView: View {
         .sheet(item: $m.draftRequest) { request in
             DescribeLabelView(original: request.original, profile: request.profile) { draft in
                 try m.applyDescription(draft, replacing: request.original, document: request.id)
+                canvasFocused = true
+            }
+        }
+        .sheet(isPresented: $showRatingMarks) {
+            RatingMarksSheet(template: m.template) { icons, text, size, spacing, invert in
+                m.insertRatingMarks(icons: icons, text: text, size: size, spacing: spacing, invert: invert)
                 canvasFocused = true
             }
         }

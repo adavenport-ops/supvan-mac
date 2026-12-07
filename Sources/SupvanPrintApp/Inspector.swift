@@ -61,7 +61,11 @@ struct Inspector: View {
     @ViewBuilder private var selectionControls: some View {
         if let e = m.editor.selected {
             Section(e.kindName) {
-                ElementInspector(element: e, apply: { m.editor.update($0) }, refreshDate: m.rerender)
+                ElementInspector(element: e, apply: { m.editor.update($0) }, refreshDate: m.rerender,
+                                 convertEmoji: {
+                                     m.editor.convertEmojiInSelectedText()
+                                     focusCanvas()
+                                 })
             }
         } else if !m.editor.selectedIndices.isEmpty {
             Section("\(m.editor.selectedIndices.count) layers selected") {
@@ -187,6 +191,7 @@ struct ElementInspector: View {
     let element: Template.Element
     let apply: (Template.Element) -> Void
     let refreshDate: () -> Void
+    let convertEmoji: () -> Void
     @State private var showIcons = false
 
     var body: some View {
@@ -210,6 +215,17 @@ struct ElementInspector: View {
                     .help("Update all date fields in this preview to the Mac’s current date and time")
             } else {
                 TextField("Text", text: b[\.text], axis: .vertical).lineLimit(1...4)
+                let translation = MonochromeMarks.translate(t.text, font: BitmapFont.named(t.weight ?? .bold))
+                if !translation.marks.isEmpty {
+                    Button("Convert Emoji to Monochrome Marks", action: convertEmoji)
+                        .help("Replace supported emoji with \(translation.marks.count) editable monochrome icon layer\(translation.marks.count == 1 ? "" : "s")")
+                        .accessibilityHint("Replaces supported emoji with editable monochrome icon layers in one undoable step")
+                }
+                if !translation.warnings.isEmpty {
+                    Label(translation.warnings.joined(separator: " "), systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             }
             BoundsFields(x: b[\.x], y: b[\.y], w: b[\.w], h: b[\.h])
             Picker("Text size", selection: b[\.size]) { ForEach(BitmapFont.bold.sizes, id: \.self) { Text("\($0) px").tag($0) } }

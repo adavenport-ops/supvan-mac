@@ -1,14 +1,45 @@
 // Explicit artwork preparation before a bitmap enters the 1:1 print path.
 
-#if canImport(ImageIO) && canImport(CoreGraphics)
-import CoreGraphics
 import Foundation
-import ImageIO
 import SupvanCore
 
 public enum ArtworkMode: String, CaseIterable, Sendable {
-    case illustration, photo
+    case illustration, photo, silhouette
 }
+
+public enum ArtworkSilhouette {
+    /// Extract a 1-bit silhouette outline from luminance samples in 0...255 using
+    /// a clamped-border 3×3 Sobel gradient. A step edge of contrast Δ yields
+    /// magnitude Δ; uniform areas produce zero ink for every threshold >= 1.
+    public static func outline(_ samples: [Double], width: Int, height: Int, threshold: Double) -> [UInt8] {
+        guard width > 0, height > 0, samples.count == width * height else { return [] }
+        let cutoff = max(1.0, threshold)
+        var dots = [UInt8](repeating: 0, count: samples.count)
+        @inline(__always) func luma(_ x: Int, _ y: Int) -> Double {
+            let cx = min(max(x, 0), width - 1)
+            let cy = min(max(y, 0), height - 1)
+            return samples[cy * width + cx]
+        }
+        for y in 0..<height {
+            for x in 0..<width {
+                let tl = luma(x - 1, y - 1), tc = luma(x, y - 1), tr = luma(x + 1, y - 1)
+                let ml = luma(x - 1, y),                           mr = luma(x + 1, y)
+                let bl = luma(x - 1, y + 1), bc = luma(x, y + 1), br = luma(x + 1, y + 1)
+                let gx = -tl + tr - 2 * ml + 2 * mr - bl + br
+                let gy = -tl - 2 * tc - tr + bl + 2 * bc + br
+                let magnitude = (gx * gx + gy * gy).squareRoot() / 4.0
+                if magnitude >= cutoff {
+                    dots[y * width + x] = 1
+                }
+            }
+        }
+        return dots
+    }
+}
+
+#if canImport(ImageIO) && canImport(CoreGraphics)
+import CoreGraphics
+import ImageIO
 
 public enum ArtworkPreparationError: LocalizedError, CustomStringConvertible {
     case invalidHeight(Int)
@@ -69,6 +100,7 @@ public enum ArtworkPreparer {
         switch mode {
         case .illustration: dots = luminance.map { $0 < Double(threshold) ? 1 : 0 }
         case .photo: dots = diffuse(luminance, width: widthDots, height: heightDots, threshold: Double(max(1, threshold)))
+        case .silhouette: dots = ArtworkSilhouette.outline(luminance, width: widthDots, height: heightDots, threshold: Double(max(1, threshold)))
         }
         return Bitmap(width: widthDots, height: heightDots, data: dots)
     }
