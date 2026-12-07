@@ -69,6 +69,51 @@ enum Snapshots {
             ScanProofView(template: m.designer.template, record: m.designer.previewRecord, profile: m.profile)
         }
         await shot("contact-sheet", CGSize(width: 860, height: 600)) { BatchContactSheetView() }
+        let microQR = (try? NestedStrip.microLabelBitmap(text: "10kR 1%", heightDots: 36, minWidthDots: 120, qrPayload: "R-10K"))
+            ?? Bitmap(width: 120, height: 36, data: [UInt8](repeating: 0, count: 120 * 36))
+        let microR2 = (try? NestedStrip.microLabelBitmap(text: "4.7kR 1%", heightDots: 36, minWidthDots: 120))
+            ?? Bitmap(width: 120, height: 36, data: [UInt8](repeating: 0, count: 120 * 36))
+        let microC1 = (try? NestedStrip.microLabelBitmap(text: "100nF", heightDots: 36, minWidthDots: 120))
+            ?? Bitmap(width: 120, height: 36, data: [UInt8](repeating: 0, count: 120 * 36))
+        let nestedItems: [NestedStrip.Item] = [
+            NestedStrip.Item(
+                id: "snap-r1",
+                name: "10kR 1% Drawer",
+                bitmap: microQR,
+                copies: 1,
+                separateLengthMM: 22,
+                contentKind: .barcode,
+                barcodes: MacNestedStripBuilder.detectBarcodeRequirements(in: microQR),
+                allowsTrimBlankMargin: false
+            ),
+            NestedStrip.Item(
+                id: "snap-r2",
+                name: "4.7kR 1% Drawer",
+                bitmap: microR2,
+                copies: 2,
+                separateLengthMM: 22,
+                allowsTrimBlankMargin: false
+            ),
+            NestedStrip.Item(
+                id: "snap-r3",
+                name: "100nF Ceramic",
+                bitmap: microC1,
+                copies: 1,
+                separateLengthMM: 22,
+                allowsTrimBlankMargin: false
+            ),
+            NestedStrip.Item(
+                id: "snap-photo",
+                name: "Studio photo (too tall)",
+                bitmap: Bitmap(width: 160, height: 72) { x, y in (x + y) % 3 == 0 },
+                copies: 1,
+                separateLengthMM: 25,
+                contentKind: .photo
+            ),
+        ]
+        await shot("nested-strip", CGSize(width: 900, height: 650)) {
+            NestedStripSheetView(source: .custom(title: "Parts Drawer", items: nestedItems) { _ in }, initialMode: .twoUp)
+        }
         await shot("household-kits", CGSize(width: 600, height: 590)) {
             HouseholdKitsView(profile: .eSeries, gapMM: 0) { _, _ in }
         }
