@@ -1,6 +1,7 @@
 #if os(macOS)
 import SwiftUI
 import SupvanCore
+import SupvanLabels
 
 struct DesignerDotDifference {
     let added: Bitmap
@@ -28,10 +29,53 @@ struct DesignerDotDifference {
     }
 }
 
-struct DesignerComparisonView: View {
+/// Only history entries that retained a complete printer page can establish a print reference.
+struct HistoryProof {
+    let name: String
+    let bitmap: Bitmap
+
+    init?(_ label: SavedLabel?) {
+        guard let label, let length = label.lengthMM, (1...Template.maximumLengthMM).contains(length),
+              label.requiredTape != nil, let dots = label.dots,
+              dots.width == length * dotsPerMM, dots.height == headDots,
+              let bitmap = dots.bitmap else { return nil }
+        self.name = label.name
+        self.bitmap = bitmap
+    }
+}
+
+struct DesignerProofPicker: View {
+    @EnvironmentObject private var app: AppModel
+    @State private var usePrint = false
     let original: Bitmap
     let current: Bitmap
     let isSaved: Bool
+    let layout: LabelLayout
+
+    var body: some View {
+        let latest = HistoryProof(app.history.first?.lastPrintedLabel)
+        let reference = usePrint ? latest : nil
+        let designTitle = isSaved ? "Last saved" : "Original design"
+        VStack(alignment: .leading, spacing: 0) {
+            if latest != nil {
+                Picker("Compare with", selection: $usePrint) {
+                    Text(designTitle).tag(false)
+                    Text("Last print").tag(true)
+                }
+                .fixedSize()
+                .padding(.horizontal, 16).padding(.top, 8)
+            }
+            DesignerComparisonView(original: reference?.bitmap ?? original,
+                                   current: reference == nil ? current : layout.page(for: current),
+                                   originalTitle: reference.map { "Last print · \($0.name)" } ?? designTitle)
+        }
+    }
+}
+
+struct DesignerComparisonView: View {
+    let original: Bitmap
+    let current: Bitmap
+    let originalTitle: String
 
     var body: some View {
         let diff = DesignerDotDifference(original: original, current: current)
@@ -39,7 +83,7 @@ struct DesignerComparisonView: View {
             let scale = min(2, max(0.1, (viewport.size.width - 36) / CGFloat(diff.added.width)))
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    proof(isSaved ? "Last saved" : "Original design", original, scale)
+                    proof(originalTitle, original, scale)
                     proof("Current design", current, scale)
                     if diff.addedCount == 0 && diff.removedCount == 0 {
                         Label("No ink dots changed", systemImage: "equal.circle")

@@ -33,6 +33,25 @@ final class DesignerProofTests: XCTestCase {
         XCTAssertNotEqual(model.originalProof, original)
     }
 
+    func testLastPrintComparisonUsesFrozenPageAndCentresShortArtwork() throws {
+        let layout = LabelLayout(labelLengthMM: 45, profile: .eSeries)
+        let image = Bitmap(width: 360, height: 40) { x, y in x == 5 && y == 0 }
+        let page = layout.page(for: image)
+        var record = SavedLabel(path: "/missing", name: "Spice drawer", dots: page,
+                                lengthMM: 45, requiredTape: .continuous)
+        let proof = try XCTUnwrap(HistoryProof(record))
+        XCTAssertEqual(proof.name, record.name)
+        XCTAssertEqual(proof.bitmap, page)
+        XCTAssertTrue(proof.bitmap[5, 28])
+        record.dots = PackedBitmap(image)
+        XCTAssertNil(HistoryProof(record))
+        record.dots = nil
+        XCTAssertNil(HistoryProof(record))
+        record.dots = PackedBitmap(width: 360, height: 96, bits: "")
+        XCTAssertNil(HistoryProof(record))
+        XCTAssertNil(HistoryProof(nil))
+    }
+
     func testLayerKeysFollowVisibleOrderAndWrap() throws {
         var editor = TemplateEditor(try Template.load("asset-tag-qr"))
         let last = editor.template.elements.count - 1
