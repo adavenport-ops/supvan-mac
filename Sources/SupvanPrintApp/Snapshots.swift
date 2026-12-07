@@ -51,6 +51,36 @@ enum Snapshots {
         await shot("printer", CGSize(width: 900, height: 650)) { ContentView() }
         m.workspacePage = .history
         await shot("history", CGSize(width: 900, height: 560)) { ContentView() }
+        // Household catalogue: empty first, then invented sample items (nothing is saved).
+        m.workspacePage = .household
+        await shot("household-empty", CGSize(width: 900, height: 560)) { ContentView() }
+        let home = m.household
+        let day = home.todayString
+        let samples: [CatalogueDraft] = [
+            .init(name: "Water filter", room: "Kitchen", location: "Under the sink", notes: "Spare cartridge in the pantry",
+                  nextMaintenance: CatalogueDay.adding(-4, to: day), maintenanceEveryDays: 180),
+            .init(name: "Baking trays", room: "Kitchen", location: "Left drawer"),
+            .init(name: "Christmas decorations", room: "Loft", location: "Blue bin", notes: "Fragile baubles on top"),
+            .init(name: "Camping stove", room: "Garage", location: "Shelf 1", nextMaintenance: CatalogueDay.adding(200, to: day)),
+            .init(name: "Smoke alarm battery", room: "Hall", location: "Cupboard", nextMaintenance: CatalogueDay.adding(9, to: day), maintenanceEveryDays: 365),
+        ]
+        for draft in samples {
+            home.beginNewItem()
+            home.draft?.fields = draft
+            home.save()
+        }
+        home.select(nil)
+        if let first = home.book.search("water").first {
+            home.select(first.id)
+            home.requestLabel()
+            home.draft?.fields.location = "Utility cupboard"
+            home.save()
+            home.select(first.id)
+        }
+        await shot("household", CGSize(width: 1100, height: 700)) { ContentView() }
+        await shot("household-compact", CGSize(width: 900, height: 560)) { ContentView() }
+        m.queue.removeAll { $0.displayName == "Water filter" }
+        m.selection = m.queue.first?.id
         m.designer.openTemplate("wifi-qr")
         m.workspacePage = .designer
         await shot("designer-compact", CGSize(width: 900, height: 560)) { ContentView() }

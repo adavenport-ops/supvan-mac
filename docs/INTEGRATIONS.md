@@ -16,6 +16,7 @@ If the item does not appear, open Supvan Print once from /Applications, then log
 | `supvanprint://quick?text=Router&icon=router` | The same, with an icon (`e11print icons <words>` lists the names) |
 | `supvanprint://designer?template=wifi-qr` | The designer with a starter, or `template=/path/to/file.json` |
 | `supvanprint://setup` | Printer Setup |
+| `supvanprint://item/<code>` | A household catalogue record, as printed in a label's QR ([Household catalogue](HOUSEHOLD.md)) |
 
 In Shortcuts, use **URL** and then **Open URLs**. Put the text into the link with **URL Encode**. From a terminal:
 
