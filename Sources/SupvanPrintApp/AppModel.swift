@@ -316,6 +316,7 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var artworkRequest: ArtworkRequest?
+    @Published var captureTrayRequest: CaptureTrayRequest?
     @Published var found: [DiscoveredPrinter] = []
     @Published var connected = false
     @Published var connecting = false
@@ -1092,6 +1093,16 @@ final class AppModel: ObservableObject {
     func openHouseholdKits() {
         showWorkspace(.designer)
         designer.showHouseholdKits = true
+    }
+
+    func openCaptureTray(tab: CaptureTrayTab = .photoScan, fileURL: URL? = nil, initialTSV: String? = nil) {
+        windowRequest = WindowRequest(scene: .workspace)
+        captureTrayRequest = CaptureTrayRequest(tab: tab, initialFileURL: fileURL, initialTSV: initialTSV)
+    }
+
+    func openTablePasteFromClipboard(_ rawOverride: String? = nil) {
+        let clip = rawOverride ?? NSPasteboard.general.string(forType: .string)
+        openCaptureTray(tab: .tablePaste, initialTSV: clip)
     }
 
     func openPersonalTemplate(_ slug: String) {

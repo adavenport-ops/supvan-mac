@@ -92,8 +92,30 @@ public enum ArtworkPreparer {
             kCGImageSourceShouldCacheImmediately: true,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
-              let samples = luminance(of: image) else { throw ArtworkPreparationError.unreadable(url) }
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete else { throw ArtworkPreparationError.unreadable(url) }
+        return try prepare(cgImage: image, heightDots: heightDots, mode: mode, threshold: threshold)
+    }
+
+    /// Convert an already-oriented in-memory `CGImage` (for example a user-selected
+    /// source crop or rendered PDF page) to printer dots at `heightDots` rows.
+    /// Transparency composites onto white paper; original inputs are never modified.
+    public static func prepare(cgImage image: CGImage, heightDots: Int = 88, mode: ArtworkMode = .illustration,
+                               threshold: UInt8 = 144) throws -> Bitmap {
+        guard (1...headDots).contains(heightDots) else { throw ArtworkPreparationError.invalidHeight(heightDots) }
+        let pixelsWide = image.width
+        let pixelsHigh = image.height
+        guard pixelsWide > 0, pixelsHigh > 0 else {
+            throw ArtworkPreparationError.unreadable(URL(fileURLWithPath: "captured-image"))
+        }
+        guard max(pixelsWide, pixelsHigh) <= 32_768, pixelsWide <= 64 * 1024 * 1024 / pixelsHigh else {
+            throw ArtworkPreparationError.oversizedSource(URL(fileURLWithPath: "captured-image"))
+        }
+        let ratio = Double(pixelsWide) / Double(pixelsHigh)
+        let widthDots = max(1, Int((ratio * Double(heightDots)).rounded()))
+        guard widthDots <= 300 * dotsPerMM else { throw ArtworkPreparationError.tooWide }
+        guard let samples = luminance(of: image) else {
+            throw ArtworkPreparationError.unreadable(URL(fileURLWithPath: "captured-image"))
+        }
         let luminance = areaAverage(samples, width: image.width, height: image.height, to: widthDots, heightDots)
 
         let dots: [UInt8]

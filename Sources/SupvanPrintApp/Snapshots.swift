@@ -269,6 +269,26 @@ enum Snapshots {
             }
         }
         await shot("quick-label", CGSize(width: 620, height: 340)) { QuickLabelView(close: {}) }
+        let captureChoices = CaptureImportModel.templateChoices(from: m)
+        if let sampleTemplate = StarterTemplates.named("asset-tag-qr"),
+           let renderedSample = try? Renderer.render(sampleTemplate, record: sampleTemplate.sample ?? [:]) {
+            let sampleNS = nsImage(renderedSample.bitmap, pixelsPerDot: 3)
+            if let sampleCG = sampleNS.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                let photoCapture = CaptureImportModel(initialTab: .photoScan, templateChoices: captureChoices, profile: .eSeries)
+                photoCapture.loadImage(sampleCG, displayName: "asset-tag-scan.png")
+                photoCapture.analyzeCurrentCropSynchronously()
+                photoCapture.showAllTextCrops = true
+                await shot("capture-photo", CGSize(width: 940, height: 640)) {
+                    CaptureTrayView(model: photoCapture)
+                }
+            }
+        }
+        let tsvCapture = CaptureImportModel(initialTab: .tablePaste, templateChoices: captureChoices,
+                                            selectedTemplateID: "food-date", profile: .eSeries)
+        tsvCapture.parseTSV("Item\tMade\tUse by\nChilli\t2026-12-06\t2027-03-06\nOat milk\t2026-12-06\t2026-12-13\n")
+        await shot("capture-tsv", CGSize(width: 940, height: 640)) {
+            CaptureTrayView(model: tsvCapture)
+        }
         await shot("menu-bar", CGSize(width: 280, height: 300)) {
             VStack(alignment: .leading, spacing: 6) { StatusMenu() }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }

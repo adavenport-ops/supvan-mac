@@ -75,6 +75,9 @@ struct SupvanPrintApp: App {
                     model.showWorkspace(.queue)
                     model.openArtworkPanel()
                 }
+                Button("Capture & Import…") {
+                    model.openCaptureTray()
+                }.keyboardShortcut("i", modifiers: [.command, .shift])
                 Button("Label Designer") { model.showWorkspace(.designer) }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
                 Button("Household Kits…") { model.openHouseholdKits() }
@@ -90,6 +93,9 @@ struct SupvanPrintApp: App {
                     model.pasteURLAsQR()
                 }
                 .keyboardShortcut("v", modifiers: [.command, .option, .shift])
+                Button("Paste Table (TSV)…") {
+                    model.openTablePasteFromClipboard()
+                }
             }
         }
         Window("Printer Setup", id: WindowRequest.Scene.setup.rawValue) {

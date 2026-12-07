@@ -94,6 +94,10 @@ struct ContentView: View {
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 .accessibilityLabel("Workspace")
                 Spacer()
+                Button { m.openCaptureTray() } label: {
+                    Label("Capture & Import…", systemImage: "viewfinder")
+                }
+                .help("Scan a photo, PDF or copied table on-device before staging")
                 Button { m.describeLabel() } label: {
                     Label("Describe a Label…", systemImage: "text.bubble")
                 }
@@ -127,6 +131,20 @@ struct ContentView: View {
             m.historyFocus = nil
         }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
+        .sheet(item: $m.captureTrayRequest) { request in
+            let choices = CaptureImportModel.templateChoices(from: m)
+            let captureModel = CaptureImportModel(
+                initialTab: request.tab,
+                templateChoices: choices,
+                selectedTemplateID: choices.first?.id,
+                profile: m.profile,
+                defaultCopies: m.copies,
+                gapMM: m.estimatedGapMM,
+                dateContext: m.designer.renderedContext
+            )
+            CaptureTrayView(model: captureModel, initialFileURL: request.initialFileURL, initialTSV: request.initialTSV)
+                .environmentObject(m)
+        }
         .alert(item: $m.croppedReprint) { item in
             let copies = m.copies(for: item)
             return Alert(title: Text("Reprint cropped artwork?"),
@@ -184,6 +202,9 @@ private struct QueueWorkspace: View {
                 Button { m.openPanel() } label: { Label("Add Images", systemImage: "photo.badge.plus") }
                     .help("Add images to the queue")
                 Menu {
+                    Button("Capture & Import…") { m.openCaptureTray() }
+                    Button("Paste Table (TSV)…") { m.openTablePasteFromClipboard() }
+                    Divider()
                     Button("Prepare Artwork…") { m.openArtworkPanel() }
                     Button("Paste") { m.paste() }
                     Button("Paste URL as QR") { m.pasteURLAsQR() }
@@ -614,7 +635,10 @@ struct PreviewPane: View {
                     if m.showingPrinted {
                         Button("Browse Print History") { m.workspacePage = .history }
                     } else {
-                        Button("Add Images…") { m.openPanel() }
+                        HStack(spacing: 8) {
+                            Button("Add Images…") { m.openPanel() }
+                            Button("Capture & Import…") { m.openCaptureTray() }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
