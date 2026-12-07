@@ -513,6 +513,7 @@ struct DesignerView: View {
                     Button("This label") { m.addToQueue(app) }
                     Button("Numbered series…") { showSeries = true }
                     Button("Household kits…") { m.showHouseholdKits = true }
+                    Button("From copied table (TSV)…") { app.openTablePasteFromClipboard() }
                     Button("One per row of a CSV or Excel file…") {
                         guard let file = m.chooseSpreadsheet() else { return }
                         let templateID = m.fileURL?.standardizedFileURL.path
