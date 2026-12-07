@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Large print, QR inventory",
+  "summary": "High-contrast large print with an inventory or spoken-note QR and tactile left edge bar",
+  "lengthMM": 80,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "item": "IBUPROFEN", "detail": "200 mg · Shelf A", "qr": "https://home.local/inv/med-01" },
+  "elements": [
+    { "type": "box", "x": 4, "y": 4, "w": 10, "h": 88, "fill": true },
+    { "type": "qr", "x": 22, "y": 5, "size": 86, "data": "{{qr}}", "ecc": "L" },
+    { "type": "text", "x": 118, "y": 4, "w": 514, "h": 60, "text": "{{item}}", "size": 48, "align": "left", "valign": "middle", "fit": true },
+    { "type": "text", "x": 118, "y": 66, "w": 514, "h": 26, "text": "{{detail}}", "size": 20, "weight": "regular", "align": "left", "valign": "middle", "fit": true }
+  ]
+}

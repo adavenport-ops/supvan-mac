@@ -458,16 +458,43 @@ final class AppModel: ObservableObject {
             return
         }
         if let text = pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
-            let t = QuickLabel.template(String(text.prefix(200)))
+            let normalized = QuickLabel.normalizedText(String(text.prefix(QuickLabel.maxCharacters)))
+            let t = QuickLabel.template(normalized)
             do {
                 let r = try Renderer.render(t)
-                queue.append(QueueItem(url: URL(fileURLWithPath: "/pasted/\(text.prefix(40))"), image: r.bitmap, warnings: r.warnings,
-                                       designed: true, lengthMM: t.lengthMM))
+                let labelName = normalized.replacingOccurrences(of: "\n", with: " / ")
+                queue.append(QueueItem(url: URL(fileURLWithPath: "/pasted/\(labelName.prefix(40))"), image: r.bitmap, warnings: r.warnings,
+                                       designed: true, lengthMM: t.lengthMM, batchName: String(labelName.prefix(60))))
                 selection = queue.last?.id
             } catch { message = "\(error)" }
             return
         }
         message = "Nothing to paste: copy an image or some text."
+    }
+
+    /// Explicit URL-to-QR paste: stages a QR + title label in the queue without printing,
+    /// leaving existing queue rows and regular text paste untouched when input is not a URL.
+    @discardableResult
+    func pasteURLAsQR(_ rawText: String? = nil) -> Bool {
+        let raw = rawText ?? NSPasteboard.general.string(forType: .string)
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let template = QuickLabel.urlQRTemplate(for: trimmed) else {
+            message = "Clipboard does not contain an http or https URL."
+            return false
+        }
+        do {
+            let r = try Renderer.render(template)
+            queue.append(QueueItem(url: URL(fileURLWithPath: "/pasted-qr/\(template.name.prefix(40))"),
+                                   image: r.bitmap, warnings: r.warnings, designed: true,
+                                   lengthMM: template.lengthMM, requiredTape: template.tapeHint,
+                                   batchName: template.name))
+            selection = queue.last?.id
+            message = nil
+            return true
+        } catch {
+            message = "\(error)"
+            return false
+        }
     }
 
     /// Labels rendered by the designer go straight into the print queue.
@@ -717,6 +744,7 @@ final class AppModel: ObservableObject {
     /// What the Quick Label panel shows; set by the panel, a link or the Services menu.
     @Published var quickText = ""
     @Published var quickIcon: String?
+    @Published var quickQR: String?
     var templateLibrary: PersonalTemplateLibrary {
         PersonalTemplateLibrary(directory: store.directory.appendingPathComponent("Templates", isDirectory: true))
     }
@@ -742,6 +770,11 @@ final class AppModel: ObservableObject {
         designer.beginDescription()
     }
 
+    func openHouseholdKits() {
+        showWorkspace(.designer)
+        designer.showHouseholdKits = true
+    }
+
     func openPersonalTemplate(_ slug: String) {
         pendingTemplate = PersonalTemplate.namespacePrefix + slug
         showWorkspace(.designer)
@@ -762,6 +795,7 @@ final class AppModel: ObservableObject {
         case .quick(let text, let icon):
             quickText = text
             quickIcon = icon.flatMap { Icons.find($0) == nil ? nil : $0 }
+            quickQR = nil
             QuickLabelController.shared.show()
         case .designer(let t):
             pendingTemplate = t
@@ -830,16 +864,41 @@ final class AppModel: ObservableObject {
     }
 
     func quickPrint(_ text: String) async -> String? {
-        let t = QuickLabel.template(text, icon: quickIcon)
+        let t = QuickLabel.template(text, icon: quickIcon, qr: quickQR)
         let r: RenderResult
         do { r = try Renderer.render(t) } catch { return "\(error)" }
-        let err = await printNow(r.bitmap, lengthMM: t.lengthMM, name: text)
-        if err == nil {
+        let name = text.isEmpty ? (quickQR ?? "Quick QR") : text.replacingOccurrences(of: "\n", with: " / ")
+        let err = await printNow(r.bitmap, lengthMM: t.lengthMM, name: name)
+        if err == nil, !text.isEmpty {
             recentQuick.removeAll { $0 == text }
             recentQuick.insert(text, at: 0)
             if recentQuick.count > 10 { recentQuick.removeLast(recentQuick.count - 10) }
         }
         return err
+    }
+
+    /// Stage a Quick Label into the normal print queue without printing.
+    func stageQuickLabel(_ text: String, icon: String? = nil, qr: String? = nil) -> String? {
+        let normalized = QuickLabel.normalizedText(text, maxLines: QuickLabel.maxLines)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeQR = qr?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty || !(activeQR ?? "").isEmpty else { return "Enter text or a QR payload." }
+        let t = QuickLabel.template(normalized, icon: icon, qr: activeQR)
+        do {
+            let r = try Renderer.render(t)
+            let display = normalized.isEmpty ? (activeQR ?? "Quick QR") : normalized.replacingOccurrences(of: "\n", with: " / ")
+            add(designed: [(name: String(display.prefix(60)), bitmap: r.bitmap, warnings: r.warnings, copies: nil)],
+                requiredTape: t.tapeHint)
+            showWorkspace(.queue)
+            if !normalized.isEmpty {
+                recentQuick.removeAll { $0 == normalized }
+                recentQuick.insert(normalized, at: 0)
+                if recentQuick.count > 10 { recentQuick.removeLast(recentQuick.count - 10) }
+            }
+            return nil
+        } catch {
+            return "\(error)"
+        }
     }
 
     /// The menu bar action can connect first. History and printed-row actions use the connected printer.

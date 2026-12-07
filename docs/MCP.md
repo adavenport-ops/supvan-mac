@@ -96,3 +96,7 @@ The installed helper currently uses stdio on the Mac. A first hosted release cou
 For physical output, a paired Mac could collect approved jobs over an outbound connection and send them to its Bluetooth printer. A staged job should bind the final artwork, printer, copy count and expiry to the approving user. Retrying a request should return its existing receipt. If the Mac loses contact after starting a label, show the uncertain result and require inspection before another print. Test this by interrupting the connection before and after the printer starts. The Mac should remain usable offline.
 
 Use authenticated Streamable HTTP with an explicit origin policy and scoped access for previews, staging and approval. [MCP transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) · [MCP authorisation](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+
+## Household kits
+
+Call `build_household_kit` with `{"kit":"cable_pairs","items":[{"end_a":"Desk","end_b":"Switch"}],"copies":3}` to preview six 70 mm flags and their 420 mm tape estimate. Choose `spice_rack` with a list of names or `breaker_panel` with numbered circuit titles. A preview is the default. Pass `stage: true` to create a job for the existing confirmation step.

@@ -125,7 +125,7 @@ final class MCPTests: XCTestCase {
     func testToolList() async throws {
         let r = try await rpc("tools/list")
         let names = r["result"]?["tools"]?.array?.compactMap { $0["name"]?.string }
-        XCTAssertEqual(names, ["list_templates", "inspect_template", "patch_template", "search_icons", "printer_status", "preview_label", "print_labels", "test_pattern", "confirm_print"])
+        XCTAssertEqual(names, ["list_templates", "inspect_template", "patch_template", "build_household_kit", "search_icons", "printer_status", "preview_label", "print_labels", "test_pattern", "confirm_print"])
     }
 
     func testDescribedHouseholdLabelMatchesStagedProofAndConfirmsOnce() async throws {
@@ -144,6 +144,22 @@ final class MCPTests: XCTestCase {
         let mixed = try await call("print_labels", ["description": "label for Towels", "template": "food-date"])
         XCTAssertEqual(mixed["isError"], true)
         XCTAssertEqual(tools.pendingCount, 0)
+    }
+
+    func testHouseholdKitProofAndStageShareOrderedPages() async throws {
+        let items: JSON = [["end_a": "Desk", "end_b": "Switch", "id": "ETH"]]
+        let proof = try await call("build_household_kit", ["kit": "cable_pairs", "items": items, "copies": 3])
+        XCTAssertEqual(proof["isError"], false, text(proof))
+        XCTAssertTrue(text(proof).contains("6 label(s)"))
+        XCTAssertTrue(text(proof).contains("Estimated tape: 420 mm"))
+        XCTAssertEqual(tools.pendingCount, 0)
+        let staged = try await call("build_household_kit", ["kit": "cable_pairs", "items": items, "copies": 3, "stage": true])
+        XCTAssertEqual(proof["content"]?.array?.dropFirst(), staged["content"]?.array?.dropFirst())
+        XCTAssertEqual(tools.pendingCount, 1)
+        XCTAssertTrue(backend.printer.writes.isEmpty)
+        let invalid = try await call("build_household_kit", ["kit": "spice_rack", "items": ["Cumin", " "], "stage": true])
+        XCTAssertEqual(invalid["isError"], true)
+        XCTAssertEqual(tools.pendingCount, 1)
     }
 
     func testPreviewNeverPrints() async throws {

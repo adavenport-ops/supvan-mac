@@ -29,7 +29,7 @@ A template is a JSON layout in printer dots, with `{{field}}` placeholders. `Sup
 
 ## Starter templates
 
-Sixteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
+Nineteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
 
 Personal templates saved from the Mac app's **My Templates** library live locally in `~/Library/Application Support/SupvanMac/Templates/` as standard version-1 template JSON files alongside a local metadata index (`library-index.json`) for tags and menu-bar pins. Reference them locally as `my:<slug>` in Designer, `supvanprint://designer?template=my:<slug>`, the CLI (`--template my:<slug>`) and local `supvan-mcp` (`list_templates`, `preview_label`, `print_labels`, `inspect_template`, `patch_template`). Slugs are strictly validated to stay inside the managed library directory.
 
@@ -96,6 +96,18 @@ Instruments, helmets, flight cases: item, serial and owner. Fields: `item`, `ser
 A large icon beside a title and a note; pick any icon by name. Fields: `icon`, `title`, `note`.
 
 ![Icon label](templates/icon-label.png)
+
+### `large-print`, 70 mm
+
+Accessible 64 px bold print in a clear frame for low-vision household labels. Fields: `label`.
+
+![Large print](templates/large-print.png)
+
+### `large-print-qr`, 80 mm
+
+High-contrast large print paired with a scannable inventory link or spoken-note QR and a tactile left edge bar. Fields: `qr`, `item`, `detail`.
+
+![Large print, QR inventory](templates/large-print-qr.png)
 
 ### `name-tag`, 60 mm
 

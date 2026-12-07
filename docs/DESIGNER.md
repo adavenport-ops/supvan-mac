@@ -137,6 +137,14 @@ Choose **Numbered storage** in the template gallery for a 45 mm bin or box label
 
 To number your own design, use the same field (for example `{{number}}`) in any text, QR or barcode layers that should change together. The trailing digits increment and keep their original minimum width. Every other field keeps its Designer value. The queue receives one copy of each identifier, in order, ready for the usual cut and print controls.
 
+## Household kits
+
+Open **File → Household Kits…**, the menu bar extra, or **Add to Queue → Household kits…** in the Designer to stage matched multi-label kits using the standard queue and tape estimate:
+
+- **Cable Pairs**: generates two 70 mm two-sided wrap flags per cable (`End A → End B` and `End B → End A`), with inverted emphasis on the local end and mirrored destination text, staged in paired order.
+- **Spice Rack**: locks every jar label to one shared font size so short and long names align across the rack, with optional frame, inverted pill and uppercase styles.
+- **Breaker Panel**: generates left/right alternating two-column switch labels with a locked title font size and inverted circuit number badges.
+
 ## Editing and comparing a design
 
 Use the **Label** inspector for stock, dimensions and field values. **Layers** lists the stack from front to back and shows controls for the selection. With the canvas focused, press **]** for the next layer or **[** for the previous one. Arrow keys move the selection by one dot, or one millimetre with Shift. Layer rows expose their type, contents, position and size to VoiceOver. Hatched bands mark the printer’s unprintable area.
