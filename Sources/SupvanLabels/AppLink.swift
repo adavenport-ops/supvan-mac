@@ -6,6 +6,7 @@
 //   supvanprint://quick?text=Router&icon=router  ...with an icon (CLI names)
 //   supvanprint://designer?template=wifi-qr      designer with a starter or file
 //   supvanprint://setup                          Printer Setup
+//   supvanprint://item/<id>                      A household catalogue record
 
 import Foundation
 
@@ -13,6 +14,9 @@ public enum AppLink: Equatable, Sendable {
     case quick(text: String, icon: String?)
     case designer(template: String?)
     case setup
+    /// A household catalogue label's QR. Carries the identifier text as scanned;
+    /// the catalogue decides whether it is well formed, known, moved or removed.
+    case item(String)
     case importProof(ProofReference, digest: String)
 
     public enum ProofReference: Equatable, Sendable {
@@ -46,6 +50,12 @@ public enum AppLink: Equatable, Sendable {
                 self = .importProof(.share(share), digest: digest)
             } else { return nil }
         case "setup": self = .setup
+        case "item":
+            // One path segment and nothing else, so a link cannot smuggle extra state.
+            let id = c.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard c.user == nil, c.password == nil, c.port == nil, c.queryItems == nil, c.fragment == nil,
+                  !id.isEmpty, id.utf8.count <= 64, !id.contains("/") else { return nil }
+            self = .item(id)
         default: return nil
         }
     }
@@ -70,6 +80,9 @@ public enum AppLink: Equatable, Sendable {
             c.queryItems = [item, URLQueryItem(name: "sha256", value: digest)]
         case .setup:
             c.host = "setup"
+        case .item(let id):
+            c.host = "item"
+            c.path = "/" + id
         }
         return c.url!
     }

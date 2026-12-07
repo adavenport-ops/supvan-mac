@@ -12,14 +12,17 @@ struct PrinterWorkspace: View {
     @State private var showFamilyGuide = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                PrinterBar()
-                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-                BridgeApprovalsSection()
-                RollUsageView()
-                StockDrawerSection()
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    PrinterBar()
+                        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+                    PrinterDoctorView(showSupportedPrinters: $showFamilyGuide)
+                    BridgeApprovalsSection()
+                    RollUsageView()
+                    StockDrawerSection()
                 StockPresetsSection()
+                ScanBackPrinterSection()
                 if m.connected { PrinterDetailsView(m: m) }
                 Divider()
                 DisclosureGroup("Print defaults on this Mac", isExpanded: $showDefaults) {
@@ -67,10 +70,17 @@ struct PrinterWorkspace: View {
                     FamilyGuide()
                         .padding(.top, 8)
                 }
+                .id("supported-printers")
             }
             .frame(maxWidth: 850, alignment: .leading)
             .padding(20)
             .frame(maxWidth: .infinity)
+            }
+            .onChange(of: showFamilyGuide) { _, expanded in
+                if expanded {
+                    withAnimation { proxy.scrollTo("supported-printers", anchor: .top) }
+                }
+            }
         }
     }
 }
