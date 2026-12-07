@@ -105,3 +105,5 @@ The app and CLI can prepare a folder of high-resolution masters as native E11 bi
 ## Designer multi-selection (2026-12-06)
 
 The canvas and Layers list support Command-click and Shift-click to toggle layers. Group edits preserve relative placement and drawing order, with selection restored on undo and redo. See [the designer guide](docs/DESIGNER.md#editing) and `EditorTests`.
+
+Flatbed Scan Back accepts single-page PNGs and multipage TIFFs. Open the sheet from Printer → Scan Back, select one strip, then keep its result to compare settings on the same sheet. The 600 dpi letter-size TIFF regression checks one-pixel detail after cropping, a second strip and page selection. The first physical sheet is still needed for printer-specific findings.

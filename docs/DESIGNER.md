@@ -195,6 +195,13 @@ For a hand-cut label, Scan Back can also align distinct words across two or more
 4. Review **Measured (From Photo)** results separately from **Suggested (Not Applied to Hardware)** guidance. Scan Back reports edge clipping, optical contrast, sharpness/blur, and decoded QR/Code 128 matches or payload mismatches with confidence levels and explicit limits. It never writes an uncalibrated density or alignment setting to printer hardware or stock presets.
 5. Export a **Portable Unit Report** (`.md` or `.json`) to share per-unit bring-up or comparison data. Portable reports exclude Bluetooth peripheral UUIDs, roll chip IDs, local file paths and non-synthetic label payloads.
 
+### Compare several strips on a flatbed
+
+1. Mount white strips flat on matte black paper with space between them. For clear tape use the intended surface colour. Add a separate metric scale if you want to check physical dimensions.
+2. Put the page face down on the glass. Scan at 600 dpi, 100% scale, in greyscale or colour. Choose TIFF and switch off sharpening, background removal and automatic contrast where available. Keep these settings the same across trials.
+3. Choose **Open Scan Sheet…** in Scan Back and open the TIFF or PNG. Select the page for a multipage TIFF. Move and resize the box around one strip, select the corresponding reference, then choose **Analyse selected strip**. The overview is reduced for display. The analysis uses the original pixels in the box.
+4. Choose **Keep result for comparison**, or export a portable report for a lasting record. Move the box to the next sample and repeat. Change one print setting between samples and mark the setting beside each strip. The comparison stays in this window for the open sheet.
+
 ## Batch contact sheet
 
 In Queue, choose **Contact Sheet…** below the pending list to preview a numbered contact sheet of all waiting labels with identifiers, copy counts, cut/die-cut boundaries, estimated tape and tracked roll usage. Large queues paginate automatically at up to 24 labels per page while keeping every pending label in the full manifest so none are silently omitted. You can export the active page as a 1-bit PNG.

@@ -690,7 +690,7 @@ struct PhotoCaptureView: View {
 }
 
 /// Interactive drag-and-handle crop overlay on the source image or PDF page.
-private struct InteractiveCropCanvas: View {
+struct InteractiveCropCanvas: View {
     let image: NSImage
     @Binding var crop: NormalizedCropRect
     let segments: [LabelSheetSegment]
