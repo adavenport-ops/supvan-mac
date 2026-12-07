@@ -111,6 +111,14 @@ final class StampEditorModel: ObservableObject {
         } catch { message = "Could not delete the stamp: \(error)" }
     }
 
+    /// Replace the saved library with one that has stamps restored from a backup, writing the file first so
+    /// a failed write leaves the library as it was.
+    func adoptRestored(_ next: StampLibrary) throws {
+        try store.save(next)
+        library = next
+        message = nil
+    }
+
     func removeSpeckles() {
         let removed = editor.removeSpeckles()
         message = removed == 0 ? "No single dots to remove." : "Removed \(removed) single dot\(removed == 1 ? "" : "s")."

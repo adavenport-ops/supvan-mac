@@ -1,7 +1,9 @@
 #if os(macOS)
 import AppKit
+import CoreGraphics
 import SupvanCore
 import SupvanLabels
+import SupvanMac
 import SwiftUI
 
 // `SupvanPrint --snapshots <folder>`: draw every main screen offscreen, light
@@ -66,6 +68,36 @@ enum Snapshots {
         }
         m.workspacePage = .history
         await shot("history", CGSize(width: 900, height: 560)) { ContentView() }
+        // Household catalogue: empty first, then invented sample items (nothing is saved).
+        m.workspacePage = .household
+        await shot("household-empty", CGSize(width: 900, height: 560)) { ContentView() }
+        let home = m.household
+        let day = home.todayString
+        let samples: [CatalogueDraft] = [
+            .init(name: "Water filter", room: "Kitchen", location: "Under the sink", notes: "Spare cartridge in the pantry",
+                  nextMaintenance: CatalogueDay.adding(-4, to: day), maintenanceEveryDays: 180),
+            .init(name: "Baking trays", room: "Kitchen", location: "Left drawer"),
+            .init(name: "Christmas decorations", room: "Loft", location: "Blue bin", notes: "Fragile baubles on top"),
+            .init(name: "Camping stove", room: "Garage", location: "Shelf 1", nextMaintenance: CatalogueDay.adding(200, to: day)),
+            .init(name: "Smoke alarm battery", room: "Hall", location: "Cupboard", nextMaintenance: CatalogueDay.adding(9, to: day), maintenanceEveryDays: 365),
+        ]
+        for draft in samples {
+            home.beginNewItem()
+            home.draft?.fields = draft
+            home.save()
+        }
+        home.select(nil)
+        if let first = home.book.search("water").first {
+            home.select(first.id)
+            home.requestLabel()
+            home.draft?.fields.location = "Utility cupboard"
+            home.save()
+            home.select(first.id)
+        }
+        await shot("household", CGSize(width: 1100, height: 700)) { ContentView() }
+        await shot("household-compact", CGSize(width: 900, height: 560)) { ContentView() }
+        m.queue.removeAll { $0.displayName == "Water filter" }
+        m.selection = m.queue.first?.id
         m.designer.openTemplate("wifi-qr")
         m.workspacePage = .designer
         await shot("designer-compact", CGSize(width: 900, height: 560)) { ContentView() }
@@ -83,6 +115,11 @@ enum Snapshots {
         await shot("scan-proof", CGSize(width: 440, height: 420)) {
             ScanProofView(template: m.designer.template, record: m.designer.previewRecord, profile: m.profile)
         }
+        if let sampleScanBack = makeSampleScanBackViewModel(profile: m.profile) {
+            await shot("scan-back", CGSize(width: 960, height: 660)) {
+                ScanBackView(app: m, viewModel: sampleScanBack)
+            }
+        }
         await shot("contact-sheet", CGSize(width: 860, height: 600)) { BatchContactSheetView() }
         await shot("household-kits", CGSize(width: 600, height: 590)) {
             HouseholdKitsView(profile: .eSeries, gapMM: 0) { _, _ in }
@@ -93,6 +130,15 @@ enum Snapshots {
         stamp.editor.endStroke()
         await shot("stamp-editor", CGSize(width: 760, height: 580)) {
             StampEditorView(model: stamp, insert: { _ in }, close: {})
+        }
+        // Restore preview: a temporary library with one identical, one differing and some new items.
+        if let restore = libraryRestoreSample(in: dir) {
+            await shot("library-restore", CGSize(width: 640, height: 560)) { LibraryRestoreSheet(model: restore) }
+            restore.restoreSelected()
+            await shot("library-restore-done", CGSize(width: 640, height: 560)) { LibraryRestoreSheet(model: restore) }
+            await shot("template-library", CGSize(width: 680, height: 500)) {
+                TemplateLibrarySheet(store: restore.templates, designer: m.designer, stamps: restore.stamps)
+            }
         }
         // The proof with a made-up 14-inch panel and no saved calibration; defaults suite is private and removed after.
         let proofDefaults = UserDefaults(suiteName: "supvan-snapshots-\(UUID().uuidString)")!
@@ -184,6 +230,45 @@ enum Snapshots {
         for w in written { print("  \(w)") }
     }
 
+    /// A restore sheet over throwaway template and stamp stores: the backup holds three templates and three
+    /// stamps, and the stores already hold one identical template and one template that differs.
+    private static func libraryRestoreSample(in dir: URL) -> LibraryBackupModel? {
+        let work = dir.appendingPathComponent("snapshot-library-restore", isDirectory: true)
+        try? FileManager.default.removeItem(at: work)
+        func model(_ name: String) -> LibraryBackupModel {
+            let base = work.appendingPathComponent(name, isDirectory: true)
+            return LibraryBackupModel(
+                templates: PersonalTemplateStore(library: PersonalTemplateLibrary(directory: base.appendingPathComponent("Templates", isDirectory: true))),
+                stamps: StampEditorModel(store: StampStore(url: base.appendingPathComponent("stamps.json"))))
+        }
+        func addStamp(_ m: LibraryBackupModel, _ name: String, _ corner: Int) {
+            m.stamps.newStamp(side: 24)
+            m.stamps.editor.beginStroke(.rectangle, at: 2, 2)
+            m.stamps.editor.continueStroke(to: corner, corner)
+            m.stamps.editor.endStroke()
+            m.stamps.name = name
+            m.stamps.save()
+        }
+        let source = model("source"), target = model("target")
+        let file = work.appendingPathComponent("backup.json")
+        guard let wifi = StarterTemplates.named("wifi-qr"), let cable = StarterTemplates.named("cable-flag"), let food = StarterTemplates.named("food-date") else { return nil }
+        var different = food
+        different.lengthMM = 70
+        do {
+            try source.templates.save(wifi, tags: ["Kitchen"], pinned: true)
+            try source.templates.save(cable, tags: ["Cables"])
+            try source.templates.save(food, tags: ["Kitchen"])
+            addStamp(source, "Greenhouse key", 20)
+            addStamp(source, "Star", 14)
+            addStamp(source, "Spare room", 8)
+            try source.export(to: file, includeSavedValues: true)
+            try target.templates.save(wifi)
+            try target.templates.save(different)
+            addStamp(target, "Star", 14)
+        } catch { return nil }
+        return target.load(from: file) ? target : nil
+    }
+
     /// Hosts the view in an offscreen window so AppKit controls draw, then caches its display.
     static func render<V: View>(_ view: V, size: CGSize, dark: Bool, to url: URL) async -> Bool {
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height)
@@ -201,6 +286,36 @@ enum Snapshots {
         host.cacheDisplay(in: host.bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]) else { return false }
         return (try? png.write(to: url)) != nil
+    }
+
+    private static func makeSampleScanBackViewModel(profile: ProtocolProfile) -> ScanBackViewModel? {
+        let target = ScanBackReference.GuidedStrip.target(profile: profile)
+        let src = target.bitmap
+        // Render a clean synthetic desk photo with top 2 rows clipped (matching ADR 0004) for UI review.
+        let scale = 3
+        let padX = 120, padY = 120
+        let stripW = src.width * scale, stripH = src.height * scale
+        let imgW = stripW + 2 * padX, imgH = stripH + 2 * padY
+        var pixels = [UInt8](repeating: 48, count: imgW * imgH)
+        for sy in 0..<stripH {
+            let dotY = sy / scale
+            for sx in 0..<stripW {
+                let dotX = sx / scale
+                let clipped = dotY < 2 || dotX < 2 || dotX >= src.width - 1
+                let isInk = !clipped && src[dotX, dotY]
+                pixels[(padY + sy) * imgW + (padX + sx)] = isInk ? 36 : 242
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let cg = CGImage(width: imgW, height: imgH, bitsPerComponent: 8, bitsPerPixel: 8,
+                               bytesPerRow: imgW, space: CGColorSpaceCreateDeviceGray(),
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+              let result = try? ScanBackAnalyzer.analyze(photo: cg, target: target) else { return nil }
+        let vm = ScanBackViewModel(profile: profile, initialSource: .guidedStrip)
+        vm.reportDensityNote = 5
+        vm.seedForPreview(photo: cg, photoName: "sample-strip-photo.png", result: result)
+        return vm
     }
 }
 #endif
