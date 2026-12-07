@@ -420,7 +420,19 @@ struct QueueRow: View {
         let tape = receipt?.tape ?? item.requiredTape
         HStack {
             VStack(alignment: .leading) {
-                Text(item.displayName).lineLimit(1).strikethrough(item.skip)
+                HStack(spacing: 4) {
+                    if item.sensitive {
+                        Image(systemName: "lock.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Private")
+                    }
+                    Text(item.displayName).lineLimit(1).strikethrough(item.skip)
+                }
+                if item.sensitive {
+                    Text("Session only · not saved to queue, history or logs")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 if let review = item.copyReview, !m.busy {
                     UsableCopyControls(itemID: item.id, review: review)
                 }
@@ -573,6 +585,11 @@ struct PreviewPane: View {
                 let page = layout.page(for: image)
                 let printed = try? layout.printedDots(for: image)
                 HStack(spacing: 12) {
+                    if item.sensitive {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Private label")
+                    }
                     Text(item.displayName)
                         .font(.title3.weight(.semibold))
                         .lineLimit(1).truncationMode(.middle).help(item.displayName)
@@ -613,6 +630,12 @@ struct PreviewPane: View {
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
+                if item.sensitive {
+                    Label(SensitiveLabel.scopeSummary, systemImage: "lock.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !item.designed && item.state != .done {
                     EditsBar(item: item)
                         .disabled(m.cutBatchActive)

@@ -31,7 +31,8 @@ enum MacNestedStripBuilder {
     static func items(fromPending model: AppModel, detectBarcodes: Bool = true) -> [NestedStrip.Item] {
         let items = model.pending.map { item in
             let restriction: NestedStrip.RefusalReason?
-            if item.copyReview != nil { restriction = .pendingCopyReview }
+            if item.sensitive { restriction = .privateLabel }
+            else if item.copyReview != nil { restriction = .pendingCopyReview }
             else if item.reminder != nil { restriction = .expiryReminder }
             else { restriction = nil }
             return NestedStrip.Item(id: item.id.uuidString, name: item.displayName, bitmap: item.image,

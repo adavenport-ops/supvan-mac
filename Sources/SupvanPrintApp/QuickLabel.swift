@@ -113,9 +113,14 @@ struct QuickLabelView: View {
         }
     }
 
+    private var sensitiveDetection: SensitiveLabel.Detection? {
+        guard !app.quickSensitive else { return nil }
+        return SensitiveLabel.detectSensitivePattern(text: text, qr: app.quickQR)
+    }
+
     var body: some View {
         let t = currentTemplate
-        let rendered = hasContent ? (try? Renderer.render(t)) : nil
+        let rendered = hasContent ? (try? Renderer.render(t, redactWarnings: app.quickSensitive)) : nil
         let bitmap = rendered?.bitmap
         let linesCount = QuickLabel.normalizedLines(text, maxLines: 10).count
 
@@ -222,18 +227,39 @@ struct QuickLabelView: View {
                 }
             }
 
+            if let detection = sensitiveDetection {
+                HStack(spacing: 8) {
+                    Label(detection.reason, systemImage: "lock.shield")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Enable Private Mode") {
+                        app.quickSensitive = true
+                        focused = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+
             ZStack {
                 RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .underPageBackgroundColor))
                 if let bitmap, hasContent {
                     let scale = min(3, 580 / CGFloat(max(1, bitmap.width)))
                     DotsImage(bitmap: bitmap, pointsPerDot: scale)
                         .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
-                        .accessibilityLabel("Preview of the label: \(text)")
+                        .accessibilityLabel(app.quickSensitive ? "Private label preview" : "Preview of the label: \(text)")
                 } else {
                     Text("Preview").foregroundStyle(.tertiary)
                 }
             }
             .frame(height: 150)
+
+            if app.quickSensitive {
+                Label(SensitiveLabel.shortScopeSummary, systemImage: "lock.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if let warnings = rendered?.warnings, !warnings.isEmpty {
                 Label(warnings.joined(separator: " "), systemImage: "exclamationmark.triangle")
@@ -286,17 +312,24 @@ struct QuickLabelView: View {
                 .controlSize(.small)
                 .help("Paste an http or https URL from the clipboard as a QR code without printing")
 
+                Toggle(isOn: $app.quickSensitive) {
+                    Label("Private", systemImage: app.quickSensitive ? "lock.fill" : "lock.open")
+                }
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .help(SensitiveLabel.scopeSummary)
+
                 Spacer()
 
-                Button("Add to Queue") {
+                Button(app.quickSensitive ? "Queue (Session Only)" : "Add to Queue") {
                     stageToQueue()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(!hasContent || state == .printing)
-                .help("Stage this label in the print queue (Command-Return)")
+                .help(app.quickSensitive ? "Stage in memory for this session only (never saved to queue.json)" : "Stage this label in the print queue (Command-Return)")
 
-                Button("Print") {
+                Button(app.quickSensitive ? "Print Privately" : "Print") {
                     print()
                 }
                 .buttonStyle(.borderedProminent)

@@ -242,10 +242,18 @@ public final class PreviewService: @unchecked Sendable {
     }
 
     func bridgeJSON(_ t: Ticket) -> JSON {
-        .object(["id": .string(t.id.uuidString.lowercased()), "name": .string(t.name), "lengthMM": .number(Double(t.lengthMM)),
-                 "copies": .number(Double(t.copies)), "tape": .string(t.tape.rawValue), "expiresAt": .string(ISO.string(t.expiresAt)),
-                 "dots": .object(["width": .number(Double(t.dots.width)), "height": .number(Double(t.dots.height)), "bits": .string(t.dots.bits)]),
-                 "digest": .string(t.digest)])
+        var o: [String: JSON] = [
+            "id": .string(t.id.uuidString.lowercased()),
+            "name": .string(t.sensitive ? SensitiveLabel.redactedDisplayName : t.name),
+            "lengthMM": .number(Double(t.lengthMM)),
+            "copies": .number(Double(t.copies)),
+            "tape": .string(t.tape.rawValue),
+            "expiresAt": .string(ISO.string(t.expiresAt)),
+            "dots": .object(["width": .number(Double(t.dots.width)), "height": .number(Double(t.dots.height)), "bits": .string(t.dots.bits)]),
+            "digest": .string(t.digest),
+        ]
+        if t.sensitive { o["sensitive"] = .bool(true) }
+        return .object(o)
     }
 
     private func claim(_ id: UUID, _ body: JSON, tenant: String, now: Date) -> HTTPResponse {
@@ -271,8 +279,19 @@ public final class PreviewService: @unchecked Sendable {
         switch store.receipt(id, status: status, completedCopies: completed, tenant: tenant, now: now) {
         case .recorded:
             let t = store.ticket(id, tenant: tenant, now: now)
-            return .json(200, ["id": .string(id.uuidString.lowercased()), "status": .string(s),
-                               "completedCopies": .number(Double(t?.receipt?.completedCopies ?? 0))])
+            let completedCopies = t?.receipt?.completedCopies ?? 0
+            let tapeMM = (t?.lengthMM ?? 0) * completedCopies
+            return .json(200, [
+                "id": .string(id.uuidString.lowercased()),
+                "status": .string(s),
+                "completedCopies": .number(Double(completedCopies)),
+                "tapeMM": .number(Double(tapeMM)),
+                "tape": .string((t?.tape ?? .continuous).rawValue),
+                "digest": .string(t?.digest ?? ""),
+                "recordedAt": .string(ISO.string(t?.receiptRecordedAt ?? now)),
+                "sensitive": .bool(t?.sensitive ?? false),
+                "redacted": .bool(true),
+            ])
         case .notFound: return .error(404, "not_found", "No such job.")
         case .notClaimed: return .error(409, "not_claimed", "Claim the job before reporting a print; only declined may be sent without a claim.")
         case .conflict: return .error(409, "conflict", "A different outcome is already recorded for this job.")

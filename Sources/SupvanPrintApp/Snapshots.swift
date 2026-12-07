@@ -121,6 +121,12 @@ enum Snapshots {
         m.workspacePage = .designer
         await shot("designer-compact", CGSize(width: 900, height: 560)) { ContentView() }
         await shot("designer", CGSize(width: 1200, height: 640)) { ContentView() }
+        m.designer.values["ssid"] = "Guest-Sample"
+        m.designer.values["password"] = "sample-demo-pass"
+        m.designer.sensitiveMode = true
+        await shot("designer-private", CGSize(width: 1200, height: 640)) { ContentView() }
+        m.designer.sensitiveMode = false
+        m.designer.values = [:]
         if let original = m.designer.originalProof {
             let draft = m.designer
             draft.values["ssid"] = "Guest network"
@@ -315,6 +321,13 @@ enum Snapshots {
             }
         }
         await shot("quick-label", CGSize(width: 620, height: 340)) { QuickLabelView(close: {}) }
+        m.quickText = "Guest Wi-Fi"
+        m.quickQR = "WIFI:T:WPA;S:Guest-Sample;P:sample-demo-pass;;"
+        m.quickSensitive = true
+        await shot("quick-label-private", CGSize(width: 640, height: 420)) { QuickLabelView(close: {}) }
+        m.quickSensitive = false
+        m.quickQR = nil
+        m.quickText = "Spare cables"
         await requestSnapshots(into: dir, written: &written)
         let captureChoices = CaptureImportModel.templateChoices(from: m)
         if let sampleTemplate = StarterTemplates.named("asset-tag-qr"),
