@@ -426,7 +426,8 @@ struct DesignCanvas: View {
             Divider()
             if comparing {
                 if let original = m.originalProof, let current = try? m.renderedPreview().bitmap {
-                    DesignerComparisonView(original: original, current: current, isSaved: m.fileURL != nil)
+                    DesignerProofPicker(original: original, current: current, isSaved: m.fileURL != nil,
+                                        layout: LabelLayout(labelLengthMM: m.template.lengthMM, profile: m.profile))
                 } else {
                     ContentUnavailableView("Proof unavailable", systemImage: "rectangle.on.rectangle",
                                            description: Text("Resolve the rendering warnings to compare the artwork."))

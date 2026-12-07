@@ -57,7 +57,7 @@ enum Snapshots {
             let draft = m.designer
             draft.values["ssid"] = "Guest network"
             await shot("designer-compare", CGSize(width: 620, height: 580)) {
-                DesignerComparisonView(original: original, current: draft.bitmap, isSaved: false)
+                DesignerComparisonView(original: original, current: draft.bitmap, originalTitle: "Original design")
             }
         }
         await shot("describe", CGSize(width: 600, height: 360)) {
