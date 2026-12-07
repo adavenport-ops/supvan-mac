@@ -5,10 +5,13 @@ import SwiftUI
 
 /// Right-hand panel: the label, its field values, then the selected element.
 struct Inspector: View {
+    @EnvironmentObject var app: AppModel
     @ObservedObject var m: DesignerModel
     let focusCanvas: () -> Void
 
     @State private var layers = false
+    @State private var printingPrivate = false
+    @State private var privatePrintFeedback: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,13 +50,72 @@ struct Inspector: View {
             }
             ContainerFitButton(m: m)
         }
+        Section("Privacy") {
+            Toggle(isOn: $m.sensitiveMode) {
+                Label("Private label mode", systemImage: m.sensitiveMode ? "lock.fill" : "lock.open")
+            }
+            .help(SensitiveLabel.scopeSummary)
+            if m.sensitiveMode {
+                Text(SensitiveLabel.scopeSummary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                let stockProblem = app.connected ? app.stock.problem(for: m.template.tapeHint) : "Connect a printer to print privately."
+                Button {
+                    guard !printingPrivate else { return }
+                    printingPrivate = true
+                    privatePrintFeedback = nil
+                    Task {
+                        defer { printingPrivate = false }
+                        if let err = await m.printPrivately(using: app) {
+                            privatePrintFeedback = err
+                        } else {
+                            privatePrintFeedback = "Printed privately (not saved to history or frame logs)."
+                        }
+                    }
+                } label: {
+                    Label(printingPrivate ? "Printing…" : "Print Privately Now", systemImage: "lock.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(printingPrivate || app.busy || app.servicingPrinter || stockProblem != nil)
+                .help(stockProblem ?? "Print directly without saving to queue, history, or frame logs")
+                if let stockProblem {
+                    Text(stockProblem).font(.caption).foregroundStyle(.secondary)
+                }
+                if let feedback = privatePrintFeedback {
+                    Text(feedback).font(.caption).foregroundStyle(.secondary)
+                }
+            } else if let detection = m.sensitiveDetection {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(detection.reason, systemImage: "lock.shield")
+                        .font(.caption.weight(.medium))
+                    Text("Turn on Private label mode to keep passwords, field values and QR content out of history and protocol logs.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Enable Private Mode") {
+                        m.sensitiveMode = true
+                    }
+                    .controlSize(.small)
+                }
+            } else {
+                Text("Opt-in for Wi-Fi passwords, PINs or sensitive QR codes. Off by default.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
         if !m.template.fields.isEmpty {
             Section("Fields") {
                 ForEach(m.template.fields, id: \.self) { f in
                     TextField(f, text: Binding(get: { m.values[f] ?? "" }, set: { m.values[f] = $0.isEmpty ? nil : $0 }),
                               prompt: Text(m.template.savedValues?[f] ?? m.template.sample?[f] ?? f))
                 }
-                Text("Use {{name}} in any text, barcode, QR or icon name to add a field.").font(.caption).foregroundStyle(.secondary)
+                if m.sensitiveMode {
+                    Text("Private mode: field values stay in memory only and are never written when saving this template.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Use {{name}} in any text, barcode, QR or icon name to add a field.").font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }

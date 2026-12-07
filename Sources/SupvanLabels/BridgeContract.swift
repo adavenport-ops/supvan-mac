@@ -203,9 +203,11 @@ public struct BridgeJobWire: Codable, Equatable, Sendable {
     public var expiresAt: String
     public var dots: PackedBitmap
     public var digest: String
+    /// Opt-in private label flag. Omitted / nil for ordinary jobs so existing wire payloads stay compatible.
+    public var sensitive: Bool?
 
     public init(id: String, name: String, lengthMM: Int, copies: Int, tape: String,
-                expiresAt: String, dots: PackedBitmap, digest: String) {
+                expiresAt: String, dots: PackedBitmap, digest: String, sensitive: Bool? = nil) {
         self.id = id
         self.name = name
         self.lengthMM = lengthMM
@@ -214,6 +216,7 @@ public struct BridgeJobWire: Codable, Equatable, Sendable {
         self.expiresAt = expiresAt
         self.dots = dots
         self.digest = digest
+        self.sensitive = sensitive
     }
 }
 
@@ -256,11 +259,13 @@ public struct BridgeTicket: Equatable, Sendable, Identifiable {
     public let dots: PackedBitmap
     public let bitmap: Bitmap
     public let digest: String
+    public let sensitive: Bool
 
     public init(id: UUID, name: String, lengthMM: Int, copies: Int, tape: TapeKind,
-                expiresAt: Date, dots: PackedBitmap, bitmap: Bitmap, digest: String) {
+                expiresAt: Date, dots: PackedBitmap, bitmap: Bitmap, digest: String,
+                sensitive: Bool = false) {
         self.id = id
-        self.name = name
+        self.name = sensitive ? SensitiveLabel.redactedDisplayName : name
         self.lengthMM = lengthMM
         self.copies = copies
         self.tape = tape
@@ -268,6 +273,7 @@ public struct BridgeTicket: Equatable, Sendable, Identifiable {
         self.dots = dots
         self.bitmap = bitmap
         self.digest = digest
+        self.sensitive = sensitive
     }
 
     public func isExpired(at now: Date) -> Bool {
@@ -283,25 +289,28 @@ public struct BridgeTicket: Equatable, Sendable, Identifiable {
             && expiresAt == other.expiresAt
             && dots == other.dots
             && digest == other.digest
+            && sensitive == other.sensitive
     }
 
     /// Encode a valid wire payload (used by local relay fixtures and tests).
     public func wireRepresentation() -> BridgeJobWire {
         BridgeJobWire(
             id: id.uuidString.lowercased(),
-            name: name,
+            name: sensitive ? SensitiveLabel.redactedDisplayName : name,
             lengthMM: lengthMM,
             copies: copies,
             tape: tape.rawValue,
             expiresAt: BridgeISO8601.format(expiresAt),
             dots: dots,
-            digest: digest
+            digest: digest,
+            sensitive: sensitive ? true : nil
         )
     }
 
     /// Construct a valid ticket from an approved 1-bit bitmap of exact head height and 8*lengthMM width.
     public static func make(id: UUID = UUID(), name: String, lengthMM: Int, copies: Int = 1,
-                            tape: TapeKind = .continuous, expiresAt: Date, bitmap: Bitmap) throws -> BridgeTicket {
+                            tape: TapeKind = .continuous, expiresAt: Date, bitmap: Bitmap,
+                            sensitive: Bool = false) throws -> BridgeTicket {
         let packed = PackedBitmap(bitmap)
         guard let packedBytes = packed.decodedPackedBytes else {
             throw BridgeValidationError.malformedBitmap
@@ -309,13 +318,14 @@ public struct BridgeTicket: Equatable, Sendable, Identifiable {
         let digest = BridgeDigest.sha256Hex(packedBytes)
         let wire = BridgeJobWire(
             id: id.uuidString.lowercased(),
-            name: name,
+            name: sensitive ? SensitiveLabel.redactedDisplayName : name,
             lengthMM: lengthMM,
             copies: copies,
             tape: tape.rawValue,
             expiresAt: BridgeISO8601.format(expiresAt),
             dots: packed,
-            digest: digest
+            digest: digest,
+            sensitive: sensitive ? true : nil
         )
         return try BridgeTicketValidator.validate(wire, now: expiresAt.addingTimeInterval(-1))
     }
@@ -462,16 +472,18 @@ public enum BridgeTicketValidator {
         guard computed == wire.digest else {
             throw BridgeValidationError.digestMismatch
         }
+        let isSensitive = wire.sensitive ?? false
         return BridgeTicket(
             id: uuid,
-            name: trimmedName,
+            name: isSensitive ? SensitiveLabel.redactedDisplayName : trimmedName,
             lengthMM: wire.lengthMM,
             copies: wire.copies,
             tape: tape,
             expiresAt: expiresAt,
             dots: wire.dots,
             bitmap: bitmap,
-            digest: wire.digest
+            digest: wire.digest,
+            sensitive: isSensitive
         )
     }
 
@@ -527,17 +539,19 @@ public struct BridgeJournalEntry: Codable, Equatable, Sendable, Identifiable {
     public let lengthMM: Int
     public let tape: TapeKind
     public let expiresAt: Date
+    public var sensitive: Bool?
     public var phase: Phase
     public var updatedAt: Date
 
     public init(ticket: BridgeTicket, phase: Phase, updatedAt: Date) {
         self.id = ticket.id
         self.digest = ticket.digest
-        self.name = ticket.name
+        self.name = ticket.sensitive ? SensitiveLabel.redactedDisplayName : ticket.name
         self.copies = ticket.copies
         self.lengthMM = ticket.lengthMM
         self.tape = ticket.tape
         self.expiresAt = ticket.expiresAt
+        self.sensitive = ticket.sensitive ? true : nil
         self.phase = phase
         self.updatedAt = updatedAt
     }

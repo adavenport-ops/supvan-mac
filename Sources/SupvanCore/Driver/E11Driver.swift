@@ -14,10 +14,14 @@ public struct PrintJob: Sendable {
     /// Print position -9...9 (G15 only; sent to the printer, doubled).
     public var offsetX: Int
     public var offsetY: Int
+    /// Opt-in sensitive mode: redacts raster payload frames at source in protocol logs.
+    public var sensitive: Bool
 
-    public init(pages: [Bitmap], copies: Int = 1, density: Int, tape: TapeKind, labelLengthMM: Int, offsetX: Int = 0, offsetY: Int = 0) {
+    public init(pages: [Bitmap], copies: Int = 1, density: Int, tape: TapeKind, labelLengthMM: Int,
+                offsetX: Int = 0, offsetY: Int = 0, sensitive: Bool = false) {
         self.pages = pages; self.copies = copies; self.density = density; self.tape = tape
         self.labelLengthMM = labelLengthMM; self.offsetX = offsetX; self.offsetY = offsetY
+        self.sensitive = sensitive
     }
 }
 
@@ -114,9 +118,16 @@ public final class E11Driver: @unchecked Sendable {
     public func print(_ job: PrintJob, progress: (@Sendable (PrintProgress) -> Void)?,
                       eSeriesCopyConfirmed: ((Int) -> Void)?) async throws {
         guard !job.pages.isEmpty else { throw E11Error.emptyLabel }
-        switch profile {
-        case .g15: try await printG15(job, progress: progress)
-        case .eSeries: try await printESeries(job, progress: progress, copyConfirmed: eSeriesCopyConfirmed)
+        func run() async throws {
+            switch profile {
+            case .g15: try await printG15(job, progress: progress)
+            case .eSeries: try await printESeries(job, progress: progress, copyConfirmed: eSeriesCopyConfirmed)
+            }
+        }
+        if job.sensitive {
+            try await channel.withPayloadRedaction(run)
+        } else {
+            try await run()
         }
     }
 
@@ -268,17 +279,21 @@ public final class E11Driver: @unchecked Sendable {
             for g in rasters {
                 n += 1
                 progress?(PrintProgress(phase: .sending, label: n, labels: total))
-                try await printOneESeries(g, density: density)
+                try await printOneESeries(g, density: density, sensitive: job.sensitive)
                 copyConfirmed?(n)
             }
         }
         progress?(PrintProgress(phase: .done, label: total, labels: total))
     }
 
-    private func printOneESeries(_ g: HeadRaster, density: Int) async throws {
+    private func printOneESeries(_ g: HeadRaster, density: Int, sensitive: Bool = false) async throws {
         let buffers = ESeriesEncoder.buffers(g, density: density)
         let blocks = buffers.map(compress)
-        channel.note("print: \(g.cols) columns, \(buffers.count) buffers, blocks \(blocks.map(\.count)), density \(density)")
+        if sensitive {
+            channel.note("print: private label (payload redacted)")
+        } else {
+            channel.note("print: \(g.cols) columns, \(buffers.count) buffers, blocks \(blocks.map(\.count)), density \(density)")
+        }
 
         guard try await channel.tryCommand(Cmd.checkDevice) != nil else { throw E11Error.noResponse("CHECK_DEVICE") }
         guard let ready = try await poll(60, 100, { !$0.busy && !$0.printing }) else { throw E11Error.busy }

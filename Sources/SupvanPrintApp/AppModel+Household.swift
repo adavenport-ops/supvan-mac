@@ -14,6 +14,13 @@ extension AppModel {
         return queue.last?.id
     }
 
+    /// A reviewed label request joins the queue as exactly the dots that were shown, with the copies asked for.
+    /// It is not printed: the person prints it from the queue like any other label.
+    func stageRequestedLabel(_ request: LabelRequest, proof: LabelRequestProof) -> UUID? {
+        add(designed: [(name: proof.name, bitmap: proof.bitmap, warnings: proof.warnings, copies: request.copies)], requiredTape: proof.tape)
+        return queue.last?.id
+    }
+
     func isPendingInQueue(_ id: UUID) -> Bool {
         queue.contains { $0.id == id && $0.state != .done }
     }

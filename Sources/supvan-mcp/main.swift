@@ -22,6 +22,12 @@ var simulate = false
 var printerID: UUID?
 var logPath: String?
 var handoverDir: String?
+var clientID = "supvan-mcp"
+var maxJobCopies: Int?
+var maxJobTapeMM: Int?
+var maxClientCopies: Int?
+var maxClientTapeMM: Int?
+var limitWindowSeconds: Int?
 var args = Array(CommandLine.arguments.dropFirst())
 while !args.isEmpty {
     let a = args.removeFirst()
@@ -30,8 +36,28 @@ while !args.isEmpty {
     case "--printer": printerID = args.isEmpty ? nil : UUID(uuidString: args.removeFirst())
     case "--log": logPath = args.isEmpty ? nil : args.removeFirst()
     case "--handover-dir": handoverDir = args.isEmpty ? nil : args.removeFirst()
+    case "--client-id":
+        guard !args.isEmpty else { log("--client-id requires a value"); exit(2) }
+        clientID = args.removeFirst()
+    case "--max-job-copies":
+        guard !args.isEmpty, let v = Int(args.removeFirst()), v >= 1 else { log("--max-job-copies must be >= 1"); exit(2) }
+        maxJobCopies = v
+    case "--max-job-tape-mm":
+        guard !args.isEmpty, let v = Int(args.removeFirst()), v >= 1 else { log("--max-job-tape-mm must be >= 1"); exit(2) }
+        maxJobTapeMM = v
+    case "--max-client-copies":
+        guard !args.isEmpty, let v = Int(args.removeFirst()), v >= 1 else { log("--max-client-copies must be >= 1"); exit(2) }
+        maxClientCopies = v
+    case "--max-client-tape-mm":
+        guard !args.isEmpty, let v = Int(args.removeFirst()), v >= 1 else { log("--max-client-tape-mm must be >= 1"); exit(2) }
+        maxClientTapeMM = v
+    case "--limit-window-seconds":
+        guard !args.isEmpty, let v = Int(args.removeFirst()), (1...AgentLimits.maxWindowSeconds).contains(v) else {
+            log("--limit-window-seconds must be 1..\(AgentLimits.maxWindowSeconds)"); exit(2)
+        }
+        limitWindowSeconds = v
     case "-h", "--help":
-        log("usage: supvan-mcp [--simulate] [--printer <uuid>] [--log <path>] [--handover-dir <dir>]"); exit(0)
+        log("usage: supvan-mcp [--simulate] [--printer <uuid>] [--log <path>] [--handover-dir <dir>] [--client-id <id>] [--max-job-copies <n>] [--max-job-tape-mm <mm>] [--max-client-copies <n>] [--max-client-tape-mm <mm>] [--limit-window-seconds <s>]"); exit(0)
     default: log("unknown option \(a)"); exit(2)
     }
 }
@@ -39,6 +65,7 @@ while !args.isEmpty {
 final class Backend: PrinterBackend, @unchecked Sendable {
     let simulated: Bool
     let printer: UUID?
+    let supportsSourcePayloadRedaction = true
     private var channel: FrameChannel?
     private var drivers: [ProtocolProfile: E11Driver] = [:]
     let frameLogPath: String
@@ -152,8 +179,22 @@ final class Backend: PrinterBackend, @unchecked Sendable {
 }
 
 let handoverCoordinator = handoverDir.map { PrinterHandoverCoordinator(directory: URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true)) }
+let configuredLimits: AgentLimits? = {
+    let limits = AgentLimits(
+        maxCopiesPerJob: maxJobCopies,
+        maxTapeMMPerJob: maxJobTapeMM,
+        maxCopiesPerClient: maxClientCopies,
+        maxTapeMMPerClient: maxClientTapeMM,
+        windowSeconds: limitWindowSeconds
+    )
+    return limits.isUnbounded ? nil : limits
+}()
+let quotaDir: URL? = configuredLimits == nil ? nil : (handoverCoordinator?.directory ?? PrintUsageStore.applicationDefault.directory)
 let tools = PrinterTools(backend: Backend(simulated: simulate, printer: printerID, logPath: logPath),
-                         handover: handoverCoordinator)
+                         handover: handoverCoordinator,
+                         clientID: clientID,
+                         agentLimits: configuredLimits,
+                         quotaStoreDirectory: quotaDir)
 let server = MCPServer(
     name: "supvan-mcp", version: "0.1.0",
     instructions: "Prints 1:1 labels on a Supvan/Katasymbol E11. Printing uses tape: stage with print_labels or test_pattern(print: true), show the user the preview, and call confirm_print only after they agree.",

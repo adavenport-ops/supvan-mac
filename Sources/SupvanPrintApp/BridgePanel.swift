@@ -149,12 +149,26 @@ private struct BridgeTicketRow: View {
 
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
+                if ticket.sensitive {
+                    Label("Private", systemImage: "lock.fill")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: Capsule())
+                        .help(SensitiveLabel.scopeSummary)
+                }
                 Text(ticket.name).font(.headline)
                 Spacer()
                 Text("\(ticket.lengthMM) mm · \(ticket.copies) \(ticket.copies == 1 ? "copy" : "copies") · \(TapePreflight.name(of: ticket.tape))")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
+            }
+            if ticket.sensitive {
+                Text("Private proof: prints without saving to history or frame payload logs. A redacted receipt returns to the local relay.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             ScrollView(.horizontal, showsIndicators: false) {

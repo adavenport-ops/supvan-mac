@@ -11,12 +11,13 @@ public struct RenderResult: Sendable {
 
 public enum Renderer {
     public static func render(_ t: Template, record: [String: String] = [:],
-                              dateContext: LabelDateContext = .init()) throws -> RenderResult {
-        try renderResolved(t.filled(with: record, dateContext: dateContext))
+                              dateContext: LabelDateContext = .init(),
+                              redactWarnings: Bool = false) throws -> RenderResult {
+        try renderResolved(t.filled(with: record, dateContext: dateContext), redactWarnings: redactWarnings)
     }
 
     /// Draw a template returned by Template.filled. Field values are literal, even when they contain braces.
-    public static func renderResolved(_ t: Template) throws -> RenderResult {
+    public static func renderResolved(_ t: Template, redactWarnings: Bool = false) throws -> RenderResult {
         guard (5...Template.maximumLengthMM).contains(t.lengthMM), (8...headDots).contains(t.heightDots) else {
             throw LabelError.template("Invalid label dimensions")
         }
@@ -32,7 +33,7 @@ public enum Renderer {
             case .line(let l):
                 c.line(x0: l.x1, y0: l.y1, x1: l.x2, y1: l.y2, thickness: max(1, l.thickness ?? 2))
             case .text(let tx):
-                warnings += drawText(tx, on: &c, index: n)
+                warnings += drawText(tx, on: &c, index: n, redactWarnings: redactWarnings)
             case .barcode(let b):
                 warnings += try drawBarcode(b, on: &c, index: n)
             case .qr(let q):
@@ -73,7 +74,7 @@ public enum Renderer {
         return out
     }
 
-    static func drawText(_ t: Template.Element.Text, on c: inout Canvas, index: Int) -> [String] {
+    static func drawText(_ t: Template.Element.Text, on c: inout Canvas, index: Int, redactWarnings: Bool = false) -> [String] {
         let font = BitmapFont.named(t.font ?? .sans, t.weight ?? .bold)
         var face = font.face(atMost: t.size)
         var lines = wrap(t.text, face: face, width: t.w)
@@ -90,12 +91,20 @@ public enum Renderer {
         var warnings: [String] = []
         let unsupported = face.unsupportedCharacters(in: t.text)
         if !unsupported.isEmpty {
-            let list = unsupported.prefix(6).map(String.init).joined(separator: " ")
             let plural = unsupported.count == 1 ? "" : "s"
-            warnings.append("Text \(index + 1) contains unsupported glyph\(plural) (\(list)\(unsupported.count > 6 ? " …" : "")) that will print as ?. In the Mac app, Add Layer > Text as Artwork… draws other scripts")
+            if redactWarnings {
+                warnings.append("Text \(index + 1) contains \(unsupported.count) unsupported glyph\(plural) (redacted) that will print as ?. In the Mac app, Add Layer > Text as Artwork… draws other scripts")
+            } else {
+                let list = unsupported.prefix(6).map(String.init).joined(separator: " ")
+                warnings.append("Text \(index + 1) contains unsupported glyph\(plural) (\(list)\(unsupported.count > 6 ? " …" : "")) that will print as ?. In the Mac app, Add Layer > Text as Artwork… draws other scripts")
+            }
         }
         if !fits(face, lines) {
-            warnings.append("Text \(index + 1) (\"\(t.text.prefix(24))\") does not fit its \(t.w) x \(t.h) dot box at \(face.pixelSize) px; it is clipped")
+            if redactWarnings {
+                warnings.append("Text \(index + 1) (redacted) does not fit its \(t.w) x \(t.h) dot box at \(face.pixelSize) px; it is clipped")
+            } else {
+                warnings.append("Text \(index + 1) (\"\(t.text.prefix(24))\") does not fit its \(t.w) x \(t.h) dot box at \(face.pixelSize) px; it is clipped")
+            }
         }
         let block = lines.count * face.lineHeight
         var top: Int

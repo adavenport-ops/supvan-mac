@@ -223,13 +223,18 @@ final class CaptureManifestTests: XCTestCase {
     }
 
     /// The expected requests were derived from the manifest fixture by a separate script, as plain JSON in the
-    /// shape docs/LABEL-REQUESTS.md documents. Until both types are on one branch this is the shared contract.
+    /// shape docs/LABEL-REQUESTS.md documents and are read by the production inbox parser.
     func testSelectedItemsBecomeTheExactInboxJSONWithStableIDs() throws {
         let manifest = try CaptureManifest.decode(try fixture("capture-manifest-v1", "json"))
         let expected = try inboxFixture()
         let all = manifest.inboxRequests()
         XCTAssertEqual(all.count, expected.count)
         for (request, want) in zip(all, expected) {
+            let parsed = try LabelRequest.parse(request.data)
+            let item = try XCTUnwrap(manifest.items.first { $0.id == request.itemID })
+            XCTAssertEqual(parsed.id, item.id)
+            XCTAssertEqual(parsed.copies, item.quantity)
+            XCTAssertEqual(parsed.text, item.labelText)
             let got = try XCTUnwrap(JSONSerialization.jsonObject(with: request.data) as? [String: Any])
             XCTAssertEqual(NSDictionary(dictionary: got), NSDictionary(dictionary: want), request.itemID)
             XCTAssertEqual(request.fileName, "\(request.itemID).supvanrequest")
