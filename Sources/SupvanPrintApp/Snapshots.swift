@@ -254,6 +254,43 @@ enum Snapshots {
         await shot("describe", CGSize(width: 600, height: 360)) {
             DescribeLabelView(original: m.designer.template, profile: m.profile) { _ in }
         }
+        let bilingualDraft = DescriptionDraft(
+            title: "Red lentils",
+            subtitle: "Lentejas rojas",
+            qr: "pantry:07",
+            icon: "home:chili-pepper",
+            style: DraftStyle(framed: false, centred: false),
+            dateField: LabelDateField(format: .isoDate, daysOffset: 30)
+        )
+        await shot("describe-alternatives", CGSize(width: 680, height: 680)) {
+            DescribeLabelView(
+                original: Template(name: "Pantry jar", lengthMM: 65, elements: [], tape: "continuous"),
+                profile: m.profile,
+                dateContext: LabelDateContext(instant: Date(timeIntervalSince1970: 1_796_600_000), timeZone: TimeZone(secondsFromGMT: 0)!),
+                initialDraft: bilingualDraft
+            ) { _ in }
+        }
+        let scopedSample = Template(
+            name: "Shelf Bin",
+            lengthMM: 60,
+            elements: [
+                .text(.init(x: 12, y: 8, w: 280, h: 46, text: "Oats", size: 24, weight: .bold, fit: true)),
+                .text(.init(x: 12, y: 56, w: 280, h: 28, text: "Avena", size: 20, weight: .regular, fit: true)),
+                .qr(.init(x: 376, y: 12, size: 72, data: "bin:oats")),
+            ],
+            tape: "continuous"
+        )
+        await shot("scoped-edit-alternatives", CGSize(width: 680, height: 600)) {
+            ScopedDraftEditView(
+                original: scopedSample,
+                selectedIndices: IndexSet(integersIn: 0...1),
+                previewRecord: [:],
+                profile: m.profile,
+                dateContext: LabelDateContext(instant: Date(timeIntervalSince1970: 1_796_600_000), timeZone: TimeZone(secondsFromGMT: 0)!),
+                initialMode: .alternatives,
+                lockUnselectedPositions: false
+            ) { _ in }
+        }
         if let template = StarterTemplates.named("numbered-storage") {
             await shot("numbered-series", CGSize(width: 500, height: 460)) {
                 NumberedLabelsView(template: template, values: template.sample ?? [:], profile: .eSeries, gapMM: 0) { _ in }

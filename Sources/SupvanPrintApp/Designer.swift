@@ -42,7 +42,9 @@ final class DesignerModel: ObservableObject {
     struct DraftRequest: Identifiable {
         let id: UUID
         let original: Template
+        let previewRecord: [String: String]
         let profile: ProtocolProfile
+        let dateContext: LabelDateContext
     }
     struct ScopedEditRequest: Identifiable {
         let id: UUID
@@ -58,7 +60,13 @@ final class DesignerModel: ObservableObject {
 
     func beginDescription() {
         guard draftRequest == nil else { return }
-        draftRequest = DraftRequest(id: documentID, original: template, profile: profile)
+        draftRequest = DraftRequest(
+            id: documentID,
+            original: template,
+            previewRecord: previewRecord,
+            profile: profile,
+            dateContext: dateContext()
+        )
     }
 
     func beginScopedEdit() {
@@ -605,7 +613,8 @@ struct DesignerView: View {
             }
         }
         .sheet(item: $m.draftRequest) { request in
-            DescribeLabelView(original: request.original, profile: request.profile) { draft in
+            DescribeLabelView(original: request.original, profile: request.profile,
+                              previewRecord: request.previewRecord, dateContext: request.dateContext) { draft in
                 try m.applyDescription(draft, replacing: request.original, document: request.id)
                 canvasFocused = true
             }
