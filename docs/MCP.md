@@ -11,7 +11,7 @@ codex mcp add supvan -- "$HOME/Applications/Supvan Print.app/Contents/MacOS/supv
 claude mcp add supvan -- "$HOME/Applications/Supvan Print.app/Contents/MacOS/supvan-mcp"
 ```
 
-Append `--simulate` to the server command for a paper-free trial. If the app holds the printer’s Bluetooth connection, disconnect in the app before confirming a physical job from a client. Developers can also build the standalone server with `swift build -c release --product supvan-mcp`.
+Append `--simulate` to the server command for a paper-free trial. When `Supvan Print` is idle, it automatically yields Bluetooth to local `supvan-mcp` requests and restores afterwards; pass `{"cached": true}` to `printer_status` to read cached read-only telemetry without opening Bluetooth. See [Local bridge and Bluetooth handover](BRIDGE-AND-HANDOVER.md) for the loopback bridge contract and handover details. Developers can also build the standalone server with `swift build -c release --product supvan-mcp`.
 
 ## Describe a household label
 

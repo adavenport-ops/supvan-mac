@@ -18,7 +18,7 @@ let package = Package(
         // Pure Swift: protocol, LZMA, encoders, print flows. Builds and tests on Linux.
         .target(name: "SupvanCore"),
         // CoreBluetooth transport, PNG loading, frame log, settings. macOS only (guarded).
-        .target(name: "SupvanMac", dependencies: ["SupvanCore"]),
+        .target(name: "SupvanMac", dependencies: ["SupvanCore", "SupvanLabels"]),
         .executableTarget(
             name: "e11print",
             dependencies: ["SupvanCore", "SupvanLabels", "SupvanMac"],
@@ -30,7 +30,8 @@ let package = Package(
         ),
         .executableTarget(name: "SupvanPrintApp", dependencies: ["SupvanCore", "SupvanLabels", "SupvanMac"]),
         // Templates, text, barcodes, CSV: everything above the encoder. Linux-testable.
-        .target(name: "SupvanLabels", dependencies: ["SupvanCore"], resources: [.copy("Resources")]),
+        .target(name: "CBridgeHTTP", linkerSettings: [.linkedLibrary("curl")]),
+        .target(name: "SupvanLabels", dependencies: ["SupvanCore", .target(name: "CBridgeHTTP", condition: .when(platforms: [.linux]))], resources: [.copy("Resources")]),
         // MCP protocol and printer tools, zero dependencies. Builds and tests on Linux (ADR 0002).
         .target(name: "SupvanMCP", dependencies: ["SupvanCore", "SupvanLabels"]),
         .executableTarget(
@@ -47,8 +48,9 @@ let package = Package(
         .testTarget(name: "SupvanCoreTests", dependencies: ["SupvanCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SupvanMacTests", dependencies: ["SupvanMac", "SupvanCore"]),
         .testTarget(name: "SupvanPrintAppTests", dependencies: [
+            .target(name: "SupvanPreview", condition: .when(platforms: [.macOS])),
             .target(name: "SupvanPrintApp", condition: .when(platforms: [.macOS])),
-            "SupvanCore", "SupvanLabels", "SupvanMac",
+            "SupvanCore", "SupvanLabels", "SupvanMac", "SupvanMCP",
         ]),
         .testTarget(name: "SupvanLabelsTests", dependencies: ["SupvanLabels", "SupvanCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SupvanMCPTests", dependencies: ["SupvanMCP", "SupvanCore", "SupvanLabels"]),

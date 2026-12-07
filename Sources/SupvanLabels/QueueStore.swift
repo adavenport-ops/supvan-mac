@@ -19,6 +19,18 @@ public struct PrintedPage: Codable, Equatable, Sendable {
     }
 }
 
+public struct CopyReview: Codable, Equatable, Sendable {
+    public var requested: Int
+    public var confirmed: Int
+
+    public init(requested: Int, confirmed: Int) {
+        self.requested = requested
+        self.confirmed = confirmed
+    }
+
+    public var valid: Bool { requested > 0 && (0...requested).contains(confirmed) }
+}
+
 public struct SavedLabel: Codable, Equatable, Sendable {
     public var path: String
     public var name: String
@@ -30,6 +42,7 @@ public struct SavedLabel: Codable, Equatable, Sendable {
     public var copies: Int?
     public var skip: Bool
     public var done: Bool
+    public var copyReview: CopyReview?
     public var printedPage: PrintedPage?
     /// Opt-in expiry reminder chosen on a Date layer. Reprints keep it so the
     /// scheduler can recognise the label, but never add a second notification.
@@ -82,6 +95,9 @@ public struct PackedBitmap: Codable, Equatable, Sendable {
         guard bits.utf8.count == encodedCount, let bytes = Data(base64Encoded: bits), bytes.count == byteCount else { return nil }
         return (bytes, dots)
     }
+
+    /// The validated packed 1-bit row-major bytes (MSB first), or nil if malformed.
+    public var decodedPackedBytes: Data? { packedData?.bytes }
 
     public var bitmap: Bitmap? {
         guard let (bytes, dots) = packedData else { return nil }

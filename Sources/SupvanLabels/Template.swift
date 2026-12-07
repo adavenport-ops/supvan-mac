@@ -105,6 +105,8 @@ public struct Template: Codable, Equatable, Sendable {
             public var text: String
             public var size: Int
             public var weight: FontWeight?
+            /// Bundled typeface; absent means Inter ("sans"), so saved layouts keep their dots.
+            public var font: FontFamily?
             public var align: HAlign?
             public var valign: VAlign?
             public var fit: Bool?
@@ -114,8 +116,9 @@ public struct Template: Codable, Equatable, Sendable {
             public var dateField: LabelDateField?
             public init(x: Int, y: Int, w: Int, h: Int, text: String, size: Int, weight: FontWeight? = nil,
                         align: HAlign? = nil, valign: VAlign? = nil, fit: Bool? = nil, invert: Bool? = nil,
-                        rotation: Rotation? = nil, dateField: LabelDateField? = nil) {
+                        rotation: Rotation? = nil, dateField: LabelDateField? = nil, font: FontFamily? = nil) {
                 self.x = x; self.y = y; self.w = w; self.h = h; self.text = text; self.size = size
+                self.font = font
                 self.weight = weight; self.align = align; self.valign = valign; self.fit = fit; self.invert = invert
                 self.rotation = rotation
                 self.dateField = dateField

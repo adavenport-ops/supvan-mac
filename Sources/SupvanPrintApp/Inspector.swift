@@ -257,6 +257,8 @@ struct ElementInspector: View {
             BoundsFields(x: b[\.x], y: b[\.y], w: b[\.w], h: b[\.h])
             Picker("Text size", selection: b[\.size]) { ForEach(BitmapFont.bold.sizes, id: \.self) { Text("\($0) px").tag($0) } }
             Picker("Weight", selection: b[\.weight, default: .bold]) { Text("Bold").tag(FontWeight.bold); Text("Regular").tag(FontWeight.regular) }
+            Picker("Typeface", selection: b[\.font, default: .sans]) { ForEach(FontFamily.allCases) { Text($0.title).tag($0) } }
+                .help("Hyperlegible draws 0/O and 1/l/I differently, for passwords and serial numbers")
             Picker("Align", selection: b[\.align, default: .left]) {
                 Text("Left").tag(Template.HAlign.left); Text("Centre").tag(Template.HAlign.center); Text("Right").tag(Template.HAlign.right)
             }.pickerStyle(.segmented)

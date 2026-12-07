@@ -29,6 +29,7 @@ struct QueueItem: Identifiable {
     var printedPage: PrintedPage?
     /// Opt-in expiry reminder from a Date layer; scheduled once the print is confirmed.
     var reminder: ExpiryReminderRequest?
+    var copyReview: CopyReview?
     var displayName: String { batchName ?? url.lastPathComponent }
 
     /// Queue jobs send one laid-out page per row. Keep that page for later repeats.
@@ -161,6 +162,9 @@ final class AppModel: ObservableObject {
     }
 
     // Stock presets (#24), expiry reminders (#21). Logic lives in AppModel+StockAndReminders.swift.
+    @Published var proofSubstrate: PaperSubstrate = .whiteTape {
+        didSet { if persist { printDefaults.set(proofSubstrate.rawValue, forKey: "proofSubstrate") } }
+    }
     @Published var stockPresets = StockPresetBook()
     @Published var activeStockPresetID: UUID?
     @Published var stockPresetNotice: String?
@@ -357,6 +361,38 @@ final class AppModel: ObservableObject {
     private var driver: E11Driver?
     private var printTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
+    var statusPollIntervalNanoseconds: UInt64 = 15_000_000_000
+
+    // MARK: Local Bluetooth handover & cached read-only telemetry
+    let handover: PrinterHandoverCoordinator
+    private let printDefaults: UserDefaults
+    private var printerLease: PrinterLease?
+    private var lastSimulatorForHandover: SimulatedPrinter?
+    private var pendingHandoverYield = false
+    private var yieldingForHandover = false
+    @Published var autoYieldForLocalMCP = true
+    @Published private(set) var yieldedForHandover = false
+    @Published private(set) var handoverStatusMessage: String?
+    @Published private(set) var cachedTelemetry: PrinterTelemetry?
+
+    // MARK: Paired local Mac bridge (outbound loopback client + explicit approval gate)
+    let bridgeCredentialStore: BridgeCredentialStore
+    let bridgeJournalStore: BridgeJournalStore
+    private let bridgeNow: @Sendable () -> Date
+    private var bridgeService: LocalBridgeService?
+    private var bridgePollTask: Task<Void, Never>?
+    @Published var bridgeURLText = ""
+    @Published private(set) var bridgeConfigured = false
+    @Published private(set) var bridgePollingEnabled = false
+    @Published private(set) var bridgeBusy = false
+    @Published private(set) var bridgeTickets: [BridgeTicket] = []
+    @Published private(set) var bridgeRejected: [BridgeRejectedTicket] = []
+    @Published private(set) var bridgeUnsettledReceipts: [BridgeJournalEntry] = []
+    @Published private(set) var bridgeUncertainClaims: [BridgeJournalEntry] = []
+    @Published private(set) var bridgeLastPolledAt: Date?
+    @Published private(set) var linkedProofID: UUID?
+    @Published private(set) var bridgeStatusMessage: String?
+    @Published private(set) var bridgeError: String?
 
     var tapeKind: TapeKind {
         get { TapeKind(rawValue: tapeRaw) ?? .continuous }
@@ -404,7 +440,11 @@ final class AppModel: ObservableObject {
             .appendingPathComponent("SupvanMac", isDirectory: true)),
          printDefaults: UserDefaults = .standard,
          cueOutput: (any PrintCueOutput)? = nil,
-         reminderClient: (any ReminderNotificationClient)? = nil) {
+         reminderClient: (any ReminderNotificationClient)? = nil,
+         handover: PrinterHandoverCoordinator? = nil,
+         bridgeCredentialStore: BridgeCredentialStore? = nil,
+         bridgeJournalStore: BridgeJournalStore? = nil,
+         bridgeNow: @escaping @Sendable () -> Date = { Date() }) {
         _profileRaw = AppStorage(wrappedValue: ProtocolProfile.eSeries.rawValue, "profile", store: printDefaults)
         _density = AppStorage(wrappedValue: 5, "density", store: printDefaults)
         _cueModeRaw = AppStorage(wrappedValue: PrintCueMode.off.rawValue, "printCueMode", store: printDefaults)
@@ -415,16 +455,34 @@ final class AppModel: ObservableObject {
         self.store = store
         self.log = log
         self.persist = persist
+        self.printDefaults = printDefaults
+        self.bridgeNow = bridgeNow
+        let ephemeralDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("supvan-ephemeral-\(UUID().uuidString)", isDirectory: true)
+        self.handover = handover ?? PrinterHandoverCoordinator(directory: persist ? store.directory : ephemeralDir)
+        self.bridgeCredentialStore = bridgeCredentialStore ?? (persist ? KeychainBridgeCredentialStore() : InMemoryBridgeCredentialStore())
+        self.bridgeJournalStore = bridgeJournalStore ?? BridgeJournalStore(directory: persist ? store.directory : ephemeralDir)
         defer { restored = persist }
         refreshBluetoothState()
         if persist {
             refreshPrintUsage()
             history = store.loadHistory()
             restore(store.loadQueue(), asDone: true)
+            cachedTelemetry = self.handover.telemetryStore.load()
+            restoreSavedBridgePairingIfPresent()
+            proofSubstrate = printDefaults.string(forKey: "proofSubstrate").flatMap(PaperSubstrate.init(rawValue:)) ?? .whiteTape
             loadStockPresets()
             refreshReminders()
             reminderScheduler.prune()
         }
+        self.handover.registerHolder(
+            onYieldRequest: { [weak self] _ in
+                await self?.handleHandoverRequested()
+            },
+            onHandoverReleased: { [weak self] in
+                await self?.handleHandoverReleased()
+            }
+        )
         log.onLine = { [weak self] line in
             Task { @MainActor in
                 guard let self else { return }
@@ -676,12 +734,27 @@ final class AppModel: ObservableObject {
         connecting = true
         rejectedHardware = nil
         defer { if connectionToken == token { connecting = false } }
+        let lease: PrinterLease
+        do {
+            lease = try await handover.acquire(owner: "Supvan Print", reason: "interactive", timeout: 5)
+        } catch {
+            guard connectionToken == token else { return }
+            message = "\(error)"
+            return
+        }
+        guard connectionToken == token else { lease.release(); return }
+        printerLease = lease
+        yieldedForHandover = false
+        handoverStatusMessage = nil
         let channel: FrameChannel
         if simulate || forceSimulator {
-            channel = FrameChannel(transport: simulator ?? SimulatedPrinter())
+            let sim = simulator ?? SimulatedPrinter()
+            lastSimulatorForHandover = sim
+            channel = FrameChannel(transport: sim)
             printerName = "Simulated printer"
             simulatedConnection = true
         } else {
+            lastSimulatorForHandover = nil
             let b = ble ?? BLETransport()
             ble = b
             attachBluetoothStateObserver(to: b)
@@ -733,6 +806,7 @@ final class AppModel: ObservableObject {
             clearDiagnosticErrorIfHealthy()
             message = nil
             refreshPrintUsage()
+            publishTelemetry(connected: true, owner: "Supvan Print")
             startPolling()
         } catch {
             guard driver === d else { return }
@@ -743,6 +817,8 @@ final class AppModel: ObservableObject {
     }
 
     func disconnect() {
+        yieldedForHandover = false
+        pendingHandoverYield = false
         pollTask?.cancel()
         ble?.disconnect()
         didDisconnect()
@@ -750,10 +826,16 @@ final class AppModel: ObservableObject {
         rejectedHardware = nil
     }
 
-    private func didDisconnect() {
+    private func didDisconnect(preservingYieldState: Bool = false) {
         // Not `pause()`: a dropped printer is a fault, and the batch still announces it.
         if cutBatchActive { pauseRequested = true; finishCutConfirmation(false) }
         lastPresetRoll = nil
+        let lastPrinterName = printerName
+        let lastModel = model
+        let lastFirmware = firmware
+        let lastTape = tape
+        let lastStatus = status
+        let wasSimulated = simulatedConnection
         connectionToken = UUID()
         connecting = false
         connected = false
@@ -774,6 +856,105 @@ final class AppModel: ObservableObject {
         tape = nil
         tapeNeedsRecheck = false
         pollTask?.cancel()
+        if !preservingYieldState {
+            yieldedForHandover = false
+            pendingHandoverYield = false
+        }
+        if lastPrinterName != nil || lastStatus != nil || lastTape != nil {
+            let snapshot = PrinterTelemetry(
+                printerName: lastPrinterName,
+                model: lastModel,
+                firmware: lastFirmware,
+                tape: lastTape.map(CachedTapeTelemetry.init),
+                batteryLevel: lastStatus?.batteryLevel,
+                batteryVolts: lastStatus?.batteryVolts,
+                charging: lastStatus?.charging ?? false,
+                errors: lastStatus?.errors ?? [],
+                warnings: lastStatus?.displayWarnings ?? [],
+                connected: false,
+                owner: nil,
+                source: wasSimulated ? "Supvan Print (simulator)" : "Supvan Print"
+            )
+            cachedTelemetry = snapshot
+            try? handover.telemetryStore.save(snapshot)
+        }
+        printerLease?.release()
+        printerLease = nil
+    }
+
+    private func publishTelemetry(connected: Bool, owner: String?) {
+        let snapshot = PrinterTelemetry(
+            printerName: printerName,
+            model: model,
+            firmware: firmware,
+            tape: tape.map(CachedTapeTelemetry.init),
+            batteryLevel: status?.batteryLevel,
+            batteryVolts: status?.batteryVolts,
+            charging: status?.charging ?? false,
+            errors: status?.errors ?? [],
+            warnings: status?.displayWarnings ?? [],
+            connected: connected,
+            owner: owner,
+            source: simulatedConnection ? "Supvan Print (simulator)" : "Supvan Print"
+        )
+        cachedTelemetry = snapshot
+        try? handover.telemetryStore.save(snapshot)
+    }
+
+    func refreshCachedTelemetry() {
+        cachedTelemetry = handover.telemetryStore.load()
+    }
+
+    func handleHandoverRequested() async {
+        guard autoYieldForLocalMCP, connected else { return }
+        if busy || servicingPrinter || cutBatchActive || bridgeBusy {
+            pendingHandoverYield = true
+            handoverStatusMessage = "Local MCP requested the printer; Supvan Print will yield once the current job finishes."
+            return
+        }
+        await yieldForHandoverNow()
+    }
+
+    private func yieldForHandoverNow(fromPollTask: Bool = false) async {
+        guard connected, !busy, !servicingPrinter, !cutBatchActive, !bridgeBusy, !yieldingForHandover else { return }
+        yieldingForHandover = true
+        defer { yieldingForHandover = false }
+        let activePoll = pollTask
+        pollTask = nil
+        activePoll?.cancel()
+        if !fromPollTask {
+            await activePoll?.value
+        }
+        guard connected, !busy, !servicingPrinter, !cutBatchActive, !bridgeBusy else { return }
+        yieldedForHandover = true
+        pendingHandoverYield = false
+        handoverStatusMessage = "Yielded Bluetooth connection to local MCP client."
+        ble?.disconnect()
+        didDisconnect(preservingYieldState: true)
+    }
+
+    func handleHandoverReleased() async {
+        refreshHistory()
+        refreshPrintUsage()
+        refreshCachedTelemetry()
+        guard yieldedForHandover, !connected, !connecting, handover.pendingYieldRequest() == nil else { return }
+        handoverStatusMessage = "Restoring printer connection after local MCP completed."
+        await connect(simulator: simulatedConnection || forceSimulator || simulate ? lastSimulatorForHandover : nil)
+        if connected {
+            handoverStatusMessage = "Printer connection restored after local MCP handover."
+        }
+    }
+
+    private func finishDeferredHandoverIfNeeded() {
+        guard pendingHandoverYield else { return }
+        Task { @MainActor [weak self] in
+            guard let self, self.pendingHandoverYield else { return }
+            if self.handover.pendingYieldRequest() != nil {
+                await self.yieldForHandoverNow()
+            } else {
+                self.pendingHandoverYield = false
+            }
+        }
     }
 
     private func updateStatus(_ status: PrinterStatus?) {
@@ -789,6 +970,9 @@ final class AppModel: ObservableObject {
             recordDiagnosticErrorCategory(category)
         } else if status != nil {
             clearDiagnosticErrorIfHealthy()
+        }
+        if connected {
+            publishTelemetry(connected: true, owner: "Supvan Print")
         }
     }
 
@@ -809,6 +993,7 @@ final class AppModel: ObservableObject {
             if driver === d {
                 recheckingTape = false
                 startPolling()
+                finishDeferredHandoverIfNeeded()
             }
         }
         // The request/reply channel serves one command at a time.
@@ -844,8 +1029,13 @@ final class AppModel: ObservableObject {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                let interval = self?.statusPollIntervalNanoseconds ?? 15_000_000_000
+                try? await Task.sleep(nanoseconds: interval)
                 guard !Task.isCancelled, let self, !self.busy, let d = self.driver else { continue }
+                if self.autoYieldForLocalMCP, self.handover.pendingYieldRequest() != nil {
+                    await self.yieldForHandoverNow(fromPollTask: true)
+                    return
+                }
                 if let s = try? await d.status(), !Task.isCancelled, self.driver === d { self.updateStatus(s) }
             }
         }
@@ -912,6 +1102,9 @@ final class AppModel: ObservableObject {
         case .designer(let t):
             pendingTemplate = t
             showWorkspace(.designer)
+        case .importProof(let reference, let digest):
+            showWorkspace(.printer)
+            Task { await openBridgeProof(reference, digest: digest) }
         case .setup:
             windowRequest = WindowRequest(scene: .setup)
         }
@@ -952,7 +1145,12 @@ final class AppModel: ObservableObject {
         guard connected, let d = driver else { return message ?? "Not connected." }
         let previousPoll = pollTask
         previousPoll?.cancel()
-        defer { if driver === d { startPolling() } }
+        defer {
+            if driver === d {
+                startPolling()
+                finishDeferredHandoverIfNeeded()
+            }
+        }
         await previousPoll?.value
         guard driver === d else { return "Printer disconnected." }
         let layout = LabelLayout(labelLengthMM: lengthMM, profile: profile)
@@ -1097,9 +1295,10 @@ final class AppModel: ObservableObject {
     // MARK: Saved queue and history
 
     func saved(_ i: QueueItem) -> SavedLabel {
-        var label = SavedLabel(path: i.url.path, name: i.displayName, dots: i.designed ? i.image : nil, lengthMM: i.lengthMM,
+        var label = SavedLabel(path: i.url.path, name: i.displayName, dots: i.designed || i.copyReview != nil ? i.image : nil, lengthMM: i.lengthMM,
                                requiredTape: i.requiredTape, edits: i.edits, copies: i.copies, skip: i.skip, done: i.state == .done,
                                reminder: i.reminder)
+        label.copyReview = i.copyReview
         if label.done { label.printedPage = i.printedPage }
         return label
     }
@@ -1114,21 +1313,23 @@ final class AppModel: ObservableObject {
     func restore(_ labels: [SavedLabel], asDone: Bool, selectIfEmpty: Bool = true) -> [QueueItem] {
         let items: [QueueItem] = labels.compactMap { label in
             let url = URL(fileURLWithPath: label.path)
-            let state: QueueItem.State = asDone && label.done ? .done : .ready
+            let review = asDone && label.copyReview?.valid == true ? label.copyReview : nil
+            let state: QueueItem.State = review == nil ? (asDone && label.done ? .done : .ready)
+                : .failed("Check how many complete labels came out.")
             if let bitmap = label.dots?.bitmap {
                 return QueueItem(url: url, image: bitmap, warnings: [], state: state, designed: true,
                                  lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder)
+                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder, copyReview: review)
             }
             guard let loaded = try? ImageLoader.load(url, threshold: UInt8(clamping: threshold)) else {
                 guard state == .done, let page = label.printedPage, let bitmap = page.dots.bitmap else { return nil }
                 return QueueItem(url: url, image: bitmap, warnings: [], state: state, designed: true,
                                  lengthMM: page.lengthMM, requiredTape: page.tape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: page, reminder: label.reminder)
+                                 skip: label.skip, batchName: label.name, printedPage: page, reminder: label.reminder, copyReview: review)
             }
             var item = QueueItem(url: url, image: loaded.bitmap, warnings: loaded.warnings, state: state,
                                  lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder)
+                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder, copyReview: review)
             if !label.edits.isIdentity {
                 item.original = loaded.bitmap
                 item.edits = label.edits
@@ -1268,6 +1469,11 @@ final class AppModel: ObservableObject {
 
     private func startBatch(_ items: [QueueItem], cutMode: CutMode, cutIntervalSeconds: Int, singleSample: Bool = false) {
         guard let d = driver, connected, !busy, !servicingPrinter, !items.isEmpty else { return }
+        if let review = items.first(where: { $0.copyReview != nil }) {
+            selection = review.id
+            message = "Count the usable copies of “\(review.displayName)” before continuing."
+            return
+        }
         resetBatchFeedback()
         let cueToken = UUID()
         cueBatch = cueToken
@@ -1307,7 +1513,10 @@ final class AppModel: ObservableObject {
                 pauseRequested = false
                 busy = false
                 printTask = nil
-                if driver === d { startPolling() }
+                if driver === d {
+                    startPolling()
+                    finishDeferredHandoverIfNeeded()
+                }
             }
             var batch = PrintBatch(labels: [])
             var nextLabel = items[0].displayName
@@ -1341,7 +1550,10 @@ final class AppModel: ObservableObject {
                             try await checkBatchStock(using: d, required: item.requiredTape ?? tape)
                         }
                         guard driver === d, !Task.isCancelled, !pauseRequested else { break batchLoop }
-                        set(item.id, .printing)
+                        update(item.id) {
+                            $0.state = .printing
+                            $0.copyReview = CopyReview(requested: queuedCopies, confirmed: printed)
+                        }
                         let length = layout.labelLengthMM
                         let job = printJob(for: item.image, layout: layout, copies: perJob, density: density,
                                            tape: item.requiredTape ?? tape)
@@ -1368,6 +1580,7 @@ final class AppModel: ObservableObject {
                         let printedLabel = batch.labels[batch.labels.count - 1]
                         sessionLastPrint = printedLabel
                         update(item.id) {
+                            $0.copyReview = nil
                             let remaining = queuedCopies - printed
                             $0.state = remaining == 0 ? .done : .ready
                             $0.copies = remaining == 0 ? item.copies : remaining
@@ -1382,8 +1595,12 @@ final class AppModel: ObservableObject {
                     } catch {
                         let reason = driver === d ? String(describing: error) : "Printer disconnected."
                         if driver === d { recordDiagnosticError(error) } else { recordDiagnosticErrorCategory(.disconnected) }
-                        set(item.id, .failed(reason))
-                        if printStarts.withLock({ $0 }) != previousStarts {
+                        let uncertain = printStarts.withLock({ $0 }) != previousStarts
+                        update(item.id) {
+                            $0.state = .failed(reason)
+                            if !uncertain { $0.copyReview = nil }
+                        }
+                        if uncertain {
                             finish(.unconfirmed(label: item.displayName, reason: reason))
                         } else {
                             finish(.blocked(label: item.displayName, reason: reason))
@@ -1508,8 +1725,21 @@ final class AppModel: ObservableObject {
         finishCutConfirmation(false)
     }
 
+    /// A person counts usable output. Hardware receipts and roll usage keep their original evidence.
+    func reconcileCopies(_ id: QueueItem.ID, usable: Int) {
+        guard !busy, let item = queue.first(where: { $0.id == id }),
+              let review = item.copyReview, review.valid, (0...review.requested).contains(usable) else { return }
+        let remaining = review.requested - usable
+        update(id) {
+            $0.copyReview = nil
+            $0.copies = remaining > 0 ? remaining : review.requested
+            $0.state = remaining > 0 ? .ready : .done
+        }
+        message = remaining == 0 ? "All copies accounted for." : "\(remaining) remaining for “\(item.displayName)”."
+    }
+
     func retry(_ id: QueueItem.ID) {
-        guard !busy, queue.contains(where: { $0.id == id }) else { return }
+        guard !busy, queue.contains(where: { $0.id == id && $0.copyReview == nil }) else { return }
         update(id) {
             $0.skip = false
             $0.state = .ready
@@ -1538,6 +1768,7 @@ final class AppModel: ObservableObject {
                 if driver === d {
                     feedingTape = false
                     startPolling()
+                    finishDeferredHandoverIfNeeded()
                 }
             }
             await previousPoll?.value
@@ -1549,6 +1780,322 @@ final class AppModel: ObservableObject {
 
     private func set(_ id: QueueItem.ID, _ s: QueueItem.State) {
         if let i = queue.firstIndex(where: { $0.id == id }) { queue[i].state = s }
+    }
+
+    // MARK: Local Mac Bridge (paired loopback outbound client + explicit approval gate)
+
+    private static let bridgeURLDefaultsKey = "bridgeEndpointURL"
+
+    private func restoreSavedBridgePairingIfPresent() {
+        guard let savedURL = printDefaults.string(forKey: Self.bridgeURLDefaultsKey),
+              !savedURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        bridgeURLText = savedURL
+        guard let endpoint = try? BridgeEndpoint(urlString: savedURL),
+              let credential = try? bridgeCredentialStore.loadCredential() else {
+            return
+        }
+        let client = LoopbackBridgeHTTPClient(endpoint: endpoint, credential: credential)
+        bridgeService = LocalBridgeService(transport: client, journalStore: bridgeJournalStore, now: bridgeNow)
+        bridgeConfigured = true
+        refreshBridgeJournalState()
+    }
+
+    /// Explicitly pair/configure the local loopback bridge. Persists URL and credential
+    /// only when `save` is true and `persist` is enabled (explicit owner action).
+    func configureBridge(urlString: String, credential rawCredential: String, save: Bool = true) throws {
+        let endpoint = try BridgeEndpoint(urlString: urlString)
+        let credential = try BridgeCredential(validating: rawCredential)
+        if save && persist {
+            try bridgeCredentialStore.saveCredential(credential)
+            printDefaults.set(endpoint.baseURL.absoluteString, forKey: Self.bridgeURLDefaultsKey)
+        }
+        bridgeURLText = endpoint.baseURL.absoluteString
+        let client = LoopbackBridgeHTTPClient(endpoint: endpoint, credential: credential)
+        bridgeService = LocalBridgeService(transport: client, journalStore: bridgeJournalStore, now: bridgeNow)
+        bridgeConfigured = true
+        bridgeError = nil
+        bridgeStatusMessage = "Paired with \(endpoint.description). Poll to check for pending proofs."
+        refreshBridgeJournalState()
+    }
+
+    /// Ephemeral injection point for tests using a simulated transport or local relay.
+    func configureBridge(transport: BridgeTransport, endpointDescription: String = "http://127.0.0.1") {
+        bridgePollTask?.cancel()
+        bridgePollingEnabled = false
+        bridgeURLText = endpointDescription
+        bridgeService = LocalBridgeService(transport: transport, journalStore: bridgeJournalStore, now: bridgeNow)
+        bridgeConfigured = true
+        bridgeError = nil
+        bridgeStatusMessage = "Bridge configured for \(endpointDescription)."
+        refreshBridgeJournalState()
+    }
+
+    func forgetBridgeConfiguration() {
+        setBridgePolling(false)
+        bridgeService = nil
+        bridgeConfigured = false
+        bridgeTickets = []
+        bridgeRejected = []
+        bridgeError = nil
+        bridgeStatusMessage = "Local bridge pairing removed."
+        if persist {
+            printDefaults.removeObject(forKey: Self.bridgeURLDefaultsKey)
+            try? bridgeCredentialStore.deleteCredential()
+        }
+        bridgeURLText = ""
+    }
+
+    func setBridgePolling(_ enabled: Bool, intervalSeconds: Double = 5) {
+        bridgePollTask?.cancel()
+        bridgePollTask = nil
+        guard enabled, bridgeConfigured else {
+            bridgePollingEnabled = false
+            return
+        }
+        bridgePollingEnabled = true
+        let sleepNs = UInt64(max(0.2, intervalSeconds) * 1_000_000_000)
+        bridgePollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.pollBridgeNow()
+                try? await Task.sleep(nanoseconds: sleepNs)
+            }
+        }
+    }
+
+    /// Pull pending proof tickets from the local loopback relay. Never auto-prints.
+    func openBridgeProof(_ reference: AppLink.ProofReference, digest: String) async {
+        linkedProofID = nil
+        guard let service = bridgeService else {
+            bridgeError = "Pair a preview service in Printer, then open the proof link again."
+            return
+        }
+        do {
+            let id: UUID
+            switch reference {
+            case .id(let value): id = value
+            case .share(let token): id = try await service.redeemHandoff(token: token, digest: digest)
+            }
+            await pollBridgeNow()
+            guard bridgeError == nil else { return }
+            guard let ticket = bridgeTickets.first(where: { $0.id == id }), ticket.digest == digest else {
+                bridgeError = "This proof is unavailable or differs from the link. Open a current proof."
+                return
+            }
+            linkedProofID = ticket.id
+            bridgeStatusMessage = "Review the linked proof below."
+        } catch {
+            bridgeError = "Could not open this proof. Check the pairing and use a current link."
+        }
+    }
+
+    func pollBridgeNow() async {
+        guard let service = bridgeService else {
+            bridgeError = "Configure a local loopback bridge first."
+            return
+        }
+        do {
+            let snapshot = try await service.poll()
+            bridgeTickets = snapshot.pending
+            bridgeRejected = snapshot.rejected
+            bridgeUnsettledReceipts = snapshot.unsettledReceipts
+            bridgeUncertainClaims = snapshot.uncertainClaims
+            bridgeLastPolledAt = snapshot.polledAt
+            bridgeError = nil
+            if !snapshot.recoveredOnLaunch.isEmpty {
+                bridgeStatusMessage = "Recovered \(snapshot.recoveredOnLaunch.count) interrupted bridge ticket(s) without reprinting."
+            } else if snapshot.pending.isEmpty {
+                bridgeStatusMessage = "No remote proofs awaiting approval."
+            } else {
+                bridgeStatusMessage = "\(snapshot.pending.count) remote \(snapshot.pending.count == 1 ? "proof" : "proofs") awaiting local approval."
+            }
+        } catch {
+            bridgeError = String(describing: error)
+        }
+    }
+
+    func retryBridgeReceipts() async {
+        guard let service = bridgeService else { return }
+        await service.flushPendingReceipts()
+        refreshBridgeJournalState()
+    }
+
+    func declineBridgeTicket(_ ticketID: UUID) async {
+        guard let service = bridgeService, !bridgeBusy else { return }
+        bridgeBusy = true
+        defer { bridgeBusy = false }
+        do {
+            let result = try await service.decline(ticketID: ticketID)
+            bridgeTickets = await service.pendingTickets
+            refreshBridgeJournalState()
+            bridgeError = nil
+            bridgeStatusMessage = result.receiptDelivered
+                ? "Declined “\(result.entry.name)” without printing."
+                : "Declined “\(result.entry.name)”. Receipt will retry on the next poll."
+        } catch {
+            bridgeError = String(describing: error)
+        }
+    }
+
+    func bridgeApprovalProblem(for ticket: BridgeTicket) -> String? {
+        if bridgeBusy || busy { return "Wait for the current print to finish." }
+        if connecting { return "Connecting to the printer." }
+        if servicingPrinter { return "Printer is busy." }
+        if !connected { return "Connect a printer before approving." }
+        if ticket.isExpired(at: bridgeNow()) { return "This ticket has expired." }
+        return stock.problem(for: ticket.tape)
+    }
+
+    /// Explicit local human approval gate: claims the exact ticket digest atomically
+    /// and prints the exact approved bitmap at most once without re-rendering.
+    @discardableResult
+    func approveAndPrintBridgeTicket(_ ticket: BridgeTicket) async -> BridgeApprovalOutcome? {
+        guard let service = bridgeService else {
+            bridgeError = "Local bridge is not configured."
+            return nil
+        }
+        if let problem = bridgeApprovalProblem(for: ticket) {
+            bridgeError = problem
+            return nil
+        }
+        guard connected, let d = driver else {
+            bridgeError = "Connect a printer before approving."
+            return nil
+        }
+        bridgeBusy = true
+        busy = true
+        let previousPoll = pollTask
+        previousPoll?.cancel()
+        defer {
+            bridgeBusy = false
+            busy = false
+            if driver === d {
+                startPolling()
+                finishDeferredHandoverIfNeeded()
+            }
+        }
+        await previousPoll?.value
+        guard driver === d else {
+            bridgeError = "Printer disconnected before claim."
+            return nil
+        }
+
+        do {
+            let outcome = try await service.approveAndPrint(
+                ticketID: ticket.id,
+                expectedDigest: ticket.digest,
+                simulated: simulatedConnection,
+                preflight: { [self] in
+                    guard self.connected, self.driver === d else {
+                        throw E11Error.cancelled
+                    }
+                    try await self.checkBatchStock(using: d, required: ticket.tape)
+                },
+                execute: { [self] approved in
+                    await self.executeApprovedBridgeTicket(approved, using: d)
+                }
+            )
+            bridgeTickets = await service.pendingTickets
+            refreshBridgeJournalState()
+            bridgeError = nil
+            switch outcome {
+            case .printed(let approved, let count, let delivered):
+                let verb = simulatedConnection ? "Simulated" : "Printed"
+                bridgeStatusMessage = delivered
+                    ? "\(verb) \(count)/\(approved.copies) of “\(approved.name)”."
+                    : "\(verb) \(count)/\(approved.copies) of “\(approved.name)”. Receipt queued for retry."
+            case .uncertain(let approved, let count, let reason, let delivered):
+                bridgeError = "Uncertain outcome for “\(approved.name)” (\(count)/\(approved.copies) confirmed): \(reason). Inspect tape; ticket will not be replayed."
+                bridgeStatusMessage = delivered ? "Reported uncertain outcome to bridge." : "Uncertain receipt queued for retry."
+            case .conflict(_, let reason):
+                bridgeError = reason
+            case .claimUncertain(_, let reason):
+                bridgeError = reason
+            }
+            return outcome
+        } catch {
+            bridgeError = String(describing: error)
+            bridgeTickets = await service.pendingTickets
+            refreshBridgeJournalState()
+            return nil
+        }
+    }
+
+    private func executeApprovedBridgeTicket(_ ticket: BridgeTicket, using d: E11Driver) async -> BridgePrintExecutionResult {
+        let job = PrintJob(
+            pages: [ticket.bitmap],
+            copies: ticket.copies,
+            density: density,
+            tape: ticket.tape,
+            labelLengthMM: ticket.lengthMM
+        )
+        let printer = usagePrinter
+        let roll = UsageRoll(kind: ticket.tape, tag: tape?.uuid)
+        let run = UUID()
+        let previousStarts = printStarts.withLock { $0 }
+        var confirmed = 0
+
+        do {
+            let collated = d.profile == .g15
+            try await d.print(job, progress: nil, eSeriesCopyConfirmed: { count in
+                confirmed = count
+            })
+            if collated {
+                try await confirmIdle(using: d)
+                confirmed = ticket.copies
+            }
+            if confirmed > 0 {
+                recordUsage(printer: printer, roll: roll, run: run, completed: confirmed, lengthMM: ticket.lengthMM)
+                let saved = SavedLabel(
+                    path: "/bridge/\(ticket.id.uuidString.lowercased())",
+                    name: ticket.name,
+                    dots: ticket.bitmap,
+                    lengthMM: ticket.lengthMM,
+                    requiredTape: ticket.tape,
+                    copies: confirmed,
+                    done: true
+                )
+                sessionLastPrint = saved
+                var batch = PrintBatch(date: bridgeNow(), labels: [saved])
+                batch.source = "Bridge"
+                record(batch, printer: printer)
+            }
+            if driver === d, let s = try? await d.status(), driver === d { updateStatus(s) }
+            if confirmed == ticket.copies {
+                return .printed(completedCopies: confirmed)
+            }
+            return .uncertain(completedCopies: confirmed, reason: "Confirmed \(confirmed) of \(ticket.copies) copies.")
+        } catch {
+            if confirmed > 0 {
+                recordUsage(printer: printer, roll: roll, run: run, completed: confirmed, lengthMM: ticket.lengthMM)
+                let saved = SavedLabel(
+                    path: "/bridge/\(ticket.id.uuidString.lowercased())",
+                    name: ticket.name,
+                    dots: ticket.bitmap,
+                    lengthMM: ticket.lengthMM,
+                    requiredTape: ticket.tape,
+                    copies: confirmed,
+                    done: true
+                )
+                sessionLastPrint = saved
+                var batch = PrintBatch(date: bridgeNow(), labels: [saved])
+                batch.source = "Bridge"
+                record(batch, printer: printer)
+            }
+            let started = printStarts.withLock { $0 } != previousStarts
+            let detail = started
+                ? "Printer communication stopped after starting output: \(error)"
+                : "Print failed before completion: \(error)"
+            return .uncertain(completedCopies: confirmed, reason: detail)
+        }
+    }
+
+    private func refreshBridgeJournalState() {
+        guard let journal = try? bridgeJournalStore.load() else { return }
+        bridgeUnsettledReceipts = journal.pendingReceipts
+        bridgeUncertainClaims = journal.uncertainClaims
     }
 }
 #endif

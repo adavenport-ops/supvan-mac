@@ -73,6 +73,11 @@ struct StockPresetsSection: View {
                 Button(existing == nil ? "Save Current Settings" : "Update “\(existing?.name ?? "")”", action: save)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+            Picker("Tape appearance", selection: $m.proofSubstrate) {
+                ForEach(PaperSubstrate.allCases) { Text($0.title).tag($0) }
+            }
+            .fixedSize()
+            .help("Saved with this preset and used when previewing a label on this stock.")
             if m.detectedStock?.tag != nil {
                 Toggle("Only this roll (chip ID)", isOn: $thisRoll)
                     .help("Off matches any roll of the same size")

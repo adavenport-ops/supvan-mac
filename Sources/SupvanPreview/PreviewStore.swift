@@ -25,13 +25,13 @@ public enum PreviewCrypto {
 public enum TicketState: Equatable, Sendable {
     case pending
     case claimed
-    case printed, uncertain, declined
+    case printed, simulated, uncertain, declined
     case revoked
     /// Moved to another tenant by a handoff link.
     case handedOff
 }
 
-public enum ReceiptStatus: String, Sendable { case printed, uncertain, declined }
+public enum ReceiptStatus: String, Sendable { case printed, simulated, uncertain, declined }
 
 public struct Ticket: Sendable {
     public let id: UUID
@@ -151,11 +151,12 @@ public final class PreviewStore: @unchecked Sendable {
         guard var t = tickets[tenant]?[id] else { return .notFound }
         let count: Int
         switch status {
-        case .printed: count = completedCopies ?? t.copies
+        case .printed, .simulated: count = completedCopies ?? t.copies
         case .declined: count = completedCopies ?? 0
         case .uncertain: count = completedCopies ?? 0
         }
         switch status {
+        case .simulated where count != t.copies: return .invalid("The simulation must complete every copy.")
         case .printed where !(1...t.copies).contains(count): return .invalid("printed needs completedCopies from 1 to \(t.copies)")
         case .declined where count != 0: return .invalid("declined means nothing printed: completedCopies must be 0")
         case .uncertain where !(0...t.copies).contains(count): return .invalid("completedCopies is 0 to \(t.copies)")
@@ -171,7 +172,12 @@ public final class PreviewStore: @unchecked Sendable {
         default: return .conflict
         }
         t.receipt = (status, count)
-        t.state = status == .printed ? .printed : status == .uncertain ? .uncertain : .declined
+        switch status {
+        case .printed: t.state = .printed
+        case .simulated: t.state = .simulated
+        case .uncertain: t.state = .uncertain
+        case .declined: t.state = .declined
+        }
         t.ended = now
         tickets[tenant]?[id] = t
         return .recorded
@@ -283,6 +289,7 @@ public final class PreviewStore: @unchecked Sendable {
         switch s {
         case .pending: return "pending"
         case .claimed: return "claimed by the Mac"
+        case .simulated: return "simulated"
         case .printed: return "printed"
         case .uncertain: return "marked uncertain"
         case .declined: return "declined"
