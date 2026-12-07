@@ -315,6 +315,7 @@ enum Snapshots {
             }
         }
         await shot("quick-label", CGSize(width: 620, height: 340)) { QuickLabelView(close: {}) }
+        await requestSnapshots(into: dir, written: &written)
         let captureChoices = CaptureImportModel.templateChoices(from: m)
         if let sampleTemplate = StarterTemplates.named("asset-tag-qr"),
            let renderedSample = try? Renderer.render(sampleTemplate, record: sampleTemplate.sample ?? [:]) {
@@ -343,6 +344,53 @@ enum Snapshots {
         }
         print("snapshots: \(written.count) files in \(dir.path)")
         for w in written { print("  \(w)") }
+    }
+
+    /// Label Requests over a throwaway folder of invented requests: empty, with requests waiting (and the Queue
+    /// banner), and after the folder has gone away. Nothing here reads or writes the real list or folder.
+    private static func requestSnapshots(into dir: URL, written: inout [String]) async {
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-request-snapshots-\(UUID().uuidString)", isDirectory: true)
+        let folder = work.appendingPathComponent("Label requests", isDirectory: true)
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return }
+        defer { try? FileManager.default.removeItem(at: work) }
+        func shoot(_ name: String, _ model: AppModel, _ size: CGSize, sheet: Bool) async {
+            for dark in [false, true] {
+                let file = dir.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png")
+                let ok: Bool
+                if sheet { ok = await render(LabelRequestsSheet(inbox: model.requestInbox).environmentObject(model), size: size, dark: dark, to: file) }
+                else { ok = await render(ContentView().environmentObject(model), size: size, dark: dark, to: file) }
+                if ok { written.append(file.lastPathComponent) }
+            }
+        }
+        let empty = AppModel(persist: false)
+        await shoot("label-requests-empty", empty, CGSize(width: 680, height: 420), sheet: true)
+
+        let m = AppModel(persist: false)
+        m.forceSimulator = true
+        let files: [(String, String)] = [
+            ("lentils.supvanrequest", #"{"version":1,"id":"pantry-0042","requester":"Sam","text":"Red lentils\nBest before 2027-03","icon":"wheat","copies":2}"#),
+            ("wifi.supvanrequest", #"{"version":1,"id":"guest-wifi","requester":"Alex","text":"Guest Wi-Fi","qr":"WIFI:T:WPA;S:Guest;P:welcome home;;","copies":1}"#),
+            ("broken.supvanrequest", #"{"version":1,"text":"Spare cables","copies":0}"#),
+        ]
+        for (name, body) in files {
+            let url = folder.appendingPathComponent(name)
+            try? Data(body.utf8).write(to: url)
+            try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-600)], ofItemAtPath: url.path)
+        }
+        m.requestInbox.use(folder: folder)
+        await m.requestInbox.scanNow()
+        _ = try? m.requestInbox.inbox.submit(LabelRequest(requester: "Sam", text: "Camping stove", icon: "flame", copies: 1), source: .shortcut)
+        m.requestInbox.reload()
+        if let done = m.requestInbox.pending.first(where: { $0.requestID == "guest-wifi" }) { m.requestInbox.decline(done) }
+        m.workspacePage = .queue
+        await shoot("label-requests", m, CGSize(width: 680, height: 820), sheet: true)
+        await shoot("queue-requests", m, CGSize(width: 1100, height: 640), sheet: false)
+
+        try? FileManager.default.removeItem(at: folder)
+        await m.requestInbox.scanNow()
+        await shoot("label-requests-unavailable", m, CGSize(width: 680, height: 820), sheet: true)
+        try? FileManager.default.removeItem(at: m.requestInboxStore.directory)
+        try? FileManager.default.removeItem(at: empty.requestInboxStore.directory)
     }
 
     /// A restore sheet over throwaway template and stamp stores: the backup holds three templates and three

@@ -131,6 +131,7 @@ struct ContentView: View {
             m.historyFocus = nil
         }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
+        .sheet(isPresented: $m.showingRequestReview) { LabelRequestsSheet(inbox: m.requestInbox).environmentObject(m) }
         .sheet(item: $m.formStationRoute) { route in
             switch route.kind {
             case .fill(let reference): FormStationView(reference: reference, library: m.templateLibrary).environmentObject(m)
@@ -186,6 +187,7 @@ private struct QueueWorkspace: View {
             VStack(spacing: 0) {
                 PrinterBar()
                 BridgeQueueNoticeBanner()
+                RequestQueueNoticeBanner(inbox: m.requestInbox)
                 Divider()
                 PreviewPane()
                 Divider()
@@ -212,6 +214,7 @@ private struct QueueWorkspace: View {
                     Button("Paste Table (TSV)…") { m.openTablePasteFromClipboard() }
                     Divider()
                     Button("Prepare Artwork…") { m.openArtworkPanel() }
+                    Button("Label Requests…") { m.showRequestReview() }
                     Button("Paste") { m.paste() }
                     Button("Paste URL as QR") { m.pasteURLAsQR() }
                     Divider()
