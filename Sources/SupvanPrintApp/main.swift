@@ -10,7 +10,9 @@ if CommandLine.arguments.contains("--self-test") {
     let starters = StarterTemplates.all.count
     let icons = Icons.sets.map { "\($0.id) \($0.names.count)" }.joined(separator: ", ")
     let help = HelpLibrary.bundled
-    let hasHelp = help.article("HELP.md") != nil && !help.search("reprint").isEmpty &&
+    let hasHelp = help.article("HELP.md") != nil && help.article("PRINTER-SUPPORT.md") != nil &&
+        help.article("PRINTER-RESEARCH.md") != nil && !help.search("reprint").isEmpty &&
+        help.imageURL("help-images/help-list-review-light.png", from: "HELP.md") != nil &&
         help.imageURL("help-images/help-queue-light.png", from: "HELP.md") != nil &&
         help.imageURL("help-images/project-pantry-review-light.png", from: "HOUSEHOLD.md") != nil
     do {
@@ -119,7 +121,7 @@ struct SupvanPrintApp: App {
         }
         .windowResizability(.contentSize)
         Window("Supvan Print Help", id: "help") {
-            HelpView(library: .bundled)
+            HelpView(library: .bundled, request: model.helpRequest)
         }
         .defaultSize(width: 920, height: 660)
         MenuBarExtra("Supvan Print", systemImage: "printer") {

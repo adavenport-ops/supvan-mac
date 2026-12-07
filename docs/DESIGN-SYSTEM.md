@@ -13,6 +13,10 @@ Supvan Print uses native controls and platform typography for navigation, search
 | Layout | Use 4, 8, 12, 16, 24 and 32 pt spacing tokens for app-owned components. Respect native control sizes, touch targets, safe areas and zoom. |
 | Type | Use system UI type. Reserve bold for hierarchy and decision points. Use tabular numerals for comparable counts and tape lengths. |
 
+## Main workspace
+
+The Queue places **Create labels** beside the job list. Native segmented controls switch between a description and a pasted list. The printer connection bar always has **Printer Help**. The proof is a monochrome tape strip with a millimetre ruler, and feedback uses brief transitions as a proof appears, a draft is staged or confirmed print progress changes. Honour system Reduce Motion. [Figma workspace frames](https://www.figma.com/design/XnmDwqqsUZ0mCOpKmYp4aM?node-id=4-108) · [21st preview and segmented control references](https://21st.dev/@educalvolpz/components/animated-tabs)
+
 ## Shared components
 
 - **Label proof** shows the actual rendered artwork, label name, dimensions and an accessible text description.

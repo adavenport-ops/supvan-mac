@@ -1,5 +1,7 @@
 # Printer, Bluetooth and roll tracking
 
+[Printer manuals and support](PRINTER-SUPPORT.md) · [Complete research brief and evidence](PRINTER-RESEARCH.md)
+
 Open **Printer** in the main window. Connect the E11, then choose **Refresh** in Printer details to read the printer and discover its Bluetooth services. Queue, Designer and History keep their work when you switch pages.
 
 | Question | Where to look |
@@ -31,7 +33,7 @@ On the tested 15 mm continuous roll the raw material field fell from 5,246 to 5,
 | Later | G, SP, TP and TP86A families, USB HID | Establish per-model head width, orientation, media and USB report identity. SP650 can enumerate two interfaces and TP wire markers have their own media settings. These need a native USB transport. |
 | Unclassified | E16/T16/A16 | Recognition by advertised name is possible. A reference or hardware capture is needed to identify a compatible print protocol. |
 
-The searchable catalogue in **Printer → Supported printers** uses the project's model and prefix tables. The E11 returns the device name G15, so its advertised model prefix matters. Family identification alone does not qualify a printer for a different family's driver. [Model tables](../Sources/SupvanCore/Lineup.swift) · [Reference family and transport verification](https://github.com/khromov/supvan-katasymbol-printer-web-ui/blob/fd7b53e/README.md) · [SUPVAN product range](https://global.supvan.com/en-uk/collections/label-maker) · [Bring-up procedure](ADDING-A-PRINTER.md)
+The searchable catalogue in **Printer → Supported printers** uses the project's model and prefix tables. The E11 returns the device name G15, so its advertised model prefix matters. Family identification alone does not qualify a printer for a different family's driver. [Model tables](https://github.com/adavenport-ops/supvan-mac/blob/main/Sources/SupvanCore/Lineup.swift) · [Reference family and transport verification](https://github.com/khromov/supvan-katasymbol-printer-web-ui/blob/fd7b53e/README.md) · [SUPVAN product range](https://global.supvan.com/en-uk/collections/label-maker) · [Bring-up procedure](ADDING-A-PRINTER.md)
 
 ### What to build next
 

@@ -77,14 +77,14 @@ struct HelpLibrary {
     }
 
     static let directory = [
-        Group(id: "Get started", articles: ["HELP.md", "QUICK-LABEL.md", "PRINTER-CAPABILITIES.md"]),
+        Group(id: "Get started", articles: ["HELP.md", "QUICK-LABEL.md", "PRINTER-SUPPORT.md", "PRINTER-CAPABILITIES.md"]),
         Group(id: "Create labels", articles: ["DESIGNER.md", "TEMPLATES.md", "ICONS.md", "ARTWORK.md", "CAPTURE-IMPORT.md"]),
         Group(id: "Projects and batches", articles: ["HOUSEHOLD.md", "PHONE-PROJECT.md", "MOBILE-CAPTURE.md",
                                                       "SPREADSHEET-JOBS.md", "FORM-STATION.md", "JOB-SHEET.md"]),
         Group(id: "Printing and maintenance", articles: ["STOCK-DRAWER.md", "LIBRARY-BACKUP.md", "HARDWARE-TEST.md"]),
         Group(id: "Integrations", articles: ["INTEGRATIONS.md", "LABEL-REQUESTS.md", "MCP.md", "PREVIEW-SERVICE.md"]),
         Group(id: "Product and development", articles: ["PRODUCT-SPEC.md", "DESIGN-SYSTEM.md", "PRODUCT-ROADMAP.md",
-                                                        "MOBILE-PLAN.md", "FEATURE-PARITY.md", "ADDING-A-PRINTER.md",
+                                                        "PLATFORM-ARCHITECTURE.md", "MOBILE-PLAN.md", "FEATURE-PARITY.md", "PRINTER-RESEARCH.md", "ADDING-A-PRINTER.md",
                                                         "BRIDGE-AND-HANDOVER.md"]),
     ]
 
@@ -109,7 +109,7 @@ struct HelpLibrary {
         self.root = root
         var articles: [Article] = []
         if let root, let paths = FileManager.default.enumerator(atPath: root.path) {
-            for case let path as String in paths where (path as NSString).pathExtension == "md" {
+            for case let path as String in paths where path != "index.md" && (path as NSString).pathExtension == "md" {
                 let url = root.appendingPathComponent(path)
                 guard let markdown = try? String(contentsOf: url, encoding: .utf8) else { continue }
                 articles.append(Article(id: path, markdown: markdown))

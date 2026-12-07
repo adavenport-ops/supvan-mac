@@ -9,7 +9,9 @@ Native macOS driver, CLI and app for **Supvan** thermal label printers, sold as
 **Katasymbol** and other brands. Crisp 1:1 output over Bluetooth LE, no phone needed.
 First target: the **Katasymbol E11**.
 
-Open **Help → Supvan Print Help** in the Mac app to search the bundled guides. The [guide directory](docs/HELP.md), [product spec](docs/PRODUCT-SPEC.md) and [design system](docs/DESIGN-SYSTEM.md) are also available here.
+Start in **Queue → Create labels** to describe a label or paste one name per line. Review the dots, duplicates and tape before adding to Queue. **Printer Help** opens the relevant offline guide and manufacturer links.
+
+Open **Help → Supvan Print Help** to search the bundled guides, or browse the [GitHub Pages guide](https://adavenport-ops.github.io/supvan-mac/). The [printer research brief](docs/PRINTER-RESEARCH.md) records test evidence for each family. The [product spec](docs/PRODUCT-SPEC.md) and [cross-platform architecture](docs/PLATFORM-ARCHITECTURE.md) cover what we are building and how it can reach Windows, iOS and Android.
 
 ## Goals
 

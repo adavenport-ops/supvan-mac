@@ -94,7 +94,12 @@ struct ContentView: View {
     @EnvironmentObject var m: AppModel
     @AppStorage("setupDone") private var setupDone = false
     @State private var historyBrowser = HistoryBrowserState()
+    @StateObject private var composer: PrintComposer
     @Environment(\.openWindow) private var openWindow
+
+    init(composer: PrintComposer? = nil) {
+        _composer = StateObject(wrappedValue: composer ?? PrintComposer())
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -111,11 +116,12 @@ struct ContentView: View {
                     Label("Capture & Import…", systemImage: "viewfinder")
                 }
                 .help("Scan a photo, PDF or copied table on-device before staging")
-                Button { m.describeLabel() } label: {
-                    Label("Describe a Label…", systemImage: "text.bubble")
+                if m.workspacePage != .queue {
+                    Button { m.describeLabel() } label: {
+                        Label("Describe a Label…", systemImage: "text.bubble")
+                    }
+                    .help("Draft a label in Designer")
                 }
-                .buttonStyle(.borderedProminent)
-                .help("Draft a label from a description")
                 Button { openWindow(id: "help") } label: {
                     Label("Supvan Print Help", systemImage: "questionmark.circle")
                         .labelStyle(.iconOnly)
@@ -125,7 +131,7 @@ struct ContentView: View {
             .padding(.horizontal, 16).padding(.vertical, 9)
             Divider()
             switch m.workspacePage {
-            case .queue: QueueWorkspace()
+            case .queue: QueueWorkspace(composer: composer)
             case .designer: DesignerView(m: m.designer)
             case .history: PrintHistoryView(browser: $historyBrowser)
             case .household: HouseholdView()
@@ -202,6 +208,8 @@ private struct WorkspaceEditedIndicator: View {
 
 private struct QueueWorkspace: View {
     @EnvironmentObject var m: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject var composer: PrintComposer
     @State private var showDebug = false
     @State private var dropping = false
 
@@ -215,11 +223,18 @@ private struct QueueWorkspace: View {
                 BridgeQueueNoticeBanner()
                 RequestQueueNoticeBanner(inbox: m.requestInbox)
                 Divider()
-                PreviewPane()
-                Divider()
-                SettingsBar()
-                if showDebug { Divider(); DebugPanel().frame(height: 240).disabled(m.busy) }
+                if !m.busy && !m.showingPrinted { PrintComposerBar(composer: composer) }
+                if !m.busy && !m.showingPrinted, let review = composer.review(for: m) {
+                    PrintComposerProof(composer: composer, review: review)
+                        .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 5)))
+                } else {
+                    PreviewPane()
+                    Divider()
+                    SettingsBar()
+                    if showDebug { Divider(); DebugPanel().frame(height: 240).disabled(m.busy) }
+                }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: composer.review(for: m) != nil)
         }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
             for p in providers {
@@ -559,6 +574,9 @@ struct PrinterBar: View {
                     Button(m.connecting ? "Connecting…" : "Connect") { Task { await m.connect() } }.disabled(m.connecting)
                         .keyboardShortcut("k")
                 }
+                Button("Printer Help", systemImage: "book") { m.showPrinterHelp() }
+                    .fixedSize()
+                    .help("Open printer guides and manufacturer support")
             }
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(m.status?.errors ?? [], id: \.self) { Text($0).foregroundStyle(.red) }
@@ -700,7 +718,7 @@ struct PreviewPane: View {
                     if hasRows {
                         Text("Choose a label in the sidebar to preview its printed dots.")
                     } else if !m.showingPrinted {
-                        Text("Drop an image here, describe a label, or build one in Designer.")
+                        Text("Describe a label or paste a list above. You can also drop an image here.")
                     }
                 } actions: {
                     if m.showingPrinted {
@@ -828,6 +846,7 @@ struct BatchResultBanner: View {
 
 struct SettingsBar: View {
     @EnvironmentObject var m: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmCropping = false
     @State private var showSettings = false
 
@@ -861,7 +880,9 @@ struct SettingsBar: View {
                 Spacer()
                 if m.busy {
                     if m.progress.total > 0 {
-                        ProgressView(value: Double(m.progress.done), total: Double(m.progress.total)).frame(width: 120)
+                        ProgressView(value: Double(m.progress.done), total: Double(m.progress.total))
+                            .frame(width: 120)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: m.progress.done)
                         Text("\(m.progress.done)/\(m.progress.total)")
                     } else {
                         ProgressView().controlSize(.small)

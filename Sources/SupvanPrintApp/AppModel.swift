@@ -1138,6 +1138,13 @@ final class AppModel: ObservableObject {
     /// The Fill and Print Form or patch-strip sheet the workspace window is showing.
     @Published var formStationRoute: FormStationRoute?
     @Published private(set) var windowRequest: WindowRequest?
+    @Published private(set) var helpRequest: HelpRequest?
+
+    func showPrinterHelp(family: Family? = nil) {
+        let identified = family ?? Lineup.identify(bluetoothName: printerName)?.family
+        helpRequest = HelpRequest.printer(identified)
+        windowRequest = WindowRequest(scene: .help)
+    }
 
     func showWorkspace(_ page: WorkspacePage) {
         workspacePage = page
