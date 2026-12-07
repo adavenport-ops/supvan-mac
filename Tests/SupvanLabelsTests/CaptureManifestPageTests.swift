@@ -8,7 +8,7 @@ import XCTest
 /// The capture page carries its own copy of the request rules in JavaScript. These tests run that exact
 /// script (the same bytes the phone gets) and hold it to the Swift implementation: same limits, same
 /// accept/reject decisions, same digest, same file text.
-final class CaptureListPageTests: XCTestCase {
+final class CaptureManifestPageTests: XCTestCase {
     private var html = ""
     private var context: JSContext!
     private var failure: String?
@@ -48,14 +48,14 @@ final class CaptureListPageTests: XCTestCase {
     }
 
     private func fixtureText() throws -> String {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "capture-list-v1", withExtension: "json", subdirectory: "Fixtures"))
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "capture-manifest-v1", withExtension: "json", subdirectory: "Fixtures"))
         return try String(contentsOf: url, encoding: .utf8)
     }
 
     private let id1 = "11111111-1111-4111-8111-111111111111"
     private let stamp = "2026-12-06T18:30:00Z"
 
-    private func wire(_ items: [CaptureList.Item], title: String = "Test list") -> [String: Any] {
+    private func wire(_ items: [CaptureManifest.Item], title: String = "Test list") -> [String: Any] {
         ["id": id1, "title": title, "createdAt": stamp, "items": items.map { item -> [String: Any] in
             var o: [String: Any] = ["id": item.id, "name": item.name, "quantity": item.quantity]
             if let d = item.date { o["date"] = d }
@@ -64,7 +64,7 @@ final class CaptureListPageTests: XCTestCase {
         }]
     }
 
-    private func item(_ name: String, _ q: Int = 1, date: String? = nil, note: String? = nil, n: Int = 0) -> CaptureList.Item {
+    private func item(_ name: String, _ q: Int = 1, date: String? = nil, note: String? = nil, n: Int = 0) -> CaptureManifest.Item {
         .init(id: String(format: "00000000-0000-4000-8000-%012d", n), name: name, quantity: q, date: date, note: note)
     }
 
@@ -72,12 +72,12 @@ final class CaptureListPageTests: XCTestCase {
 
     func testPublishedLimitsAreTheSwiftLimits() throws {
         let limits = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try section(id: "limits").utf8)) as? [String: Any])
-        typealias L = CaptureList.Limits
+        typealias L = CaptureManifest.Limits
         let expected: [String: Any] = [
             "maxFileBytes": L.maxFileBytes, "maxItems": L.maxItems, "maxNameCharacters": L.maxNameCharacters,
             "maxNoteCharacters": L.maxNoteCharacters, "maxTitleCharacters": L.maxTitleCharacters, "minQuantity": L.minQuantity,
             "maxQuantity": L.maxQuantity, "maxTotalLabels": L.maxTotalLabels, "minYear": L.minYear, "maxYear": L.maxYear,
-            "schema": CaptureList.schemaID,
+            "schema": CaptureManifest.schemaID,
         ]
         XCTAssertEqual(Set(limits.keys), Set(expected.keys))
         for (key, value) in expected { XCTAssertEqual("\(limits[key] ?? "")", "\(value)", key) }
@@ -105,12 +105,12 @@ final class CaptureListPageTests: XCTestCase {
         let text = try fixtureText()
         let parsed = try XCTUnwrap(try call("parse", text) as? [String: Any])
         XCTAssertNil(parsed["error"], "\(parsed)")
-        let request = try CaptureList.decode(Data(text.utf8))
+        let request = try CaptureManifest.decode(Data(text.utf8))
         XCTAssertEqual((parsed["request"] as? [String: Any])?["digest"] as? String, request.digest)
     }
 
     func testScriptAndSwiftAgreeOnDigestAndFileTextForAwkwardInput() throws {
-        let cases: [[CaptureList.Item]] = [
+        let cases: [[CaptureManifest.Item]] = [
             [item("Salt")],
             [item("Smoked Paprika", 2, date: "2027-03-01", note: "Shelf 3"), item("007", 3, n: 1)],
             [item("quote \" and backslash \\ and slash /"), item("🧂 Salt", 1, n: 1), item("Café – 烧", 50, n: 2), item("مرحبا", 1, n: 3)],
@@ -118,13 +118,13 @@ final class CaptureListPageTests: XCTestCase {
             [item("é", 1, note: "ø æ å", n: 0), item(String(repeating: "🧂", count: 60), 1, n: 1)],
         ]
         for items in cases {
-            let swiftRequest = try CaptureList(id: id1, title: "Walk · Ünï 🧂", createdAt: stamp, items: items)
+            let swiftRequest = try CaptureManifest(id: id1, title: "Walk · Ünï 🧂", createdAt: stamp, items: items)
             let built = try XCTUnwrap(try call("build", wire(items, title: "Walk · Ünï 🧂")) as? [String: Any])
             let request = try XCTUnwrap(built["request"] as? [String: Any], "\(built)")
             XCTAssertEqual(request["digest"] as? String, swiftRequest.digest, "digest for \(items.map(\.name))")
             let text = try XCTUnwrap(try call("serialise", request) as? String)
             XCTAssertEqual(text, String(decoding: swiftRequest.encoded(), as: UTF8.self), "file text for \(items.map(\.name))")
-            XCTAssertEqual(try CaptureList.decode(Data(text.utf8)), swiftRequest)
+            XCTAssertEqual(try CaptureManifest.decode(Data(text.utf8)), swiftRequest)
             // And back: the script accepts what Swift wrote.
             let reparsed = try XCTUnwrap(try call("parse", String(decoding: swiftRequest.encoded(), as: UTF8.self)) as? [String: Any])
             XCTAssertNil(reparsed["error"], "\(reparsed)")
@@ -138,7 +138,7 @@ final class CaptureListPageTests: XCTestCase {
             XCTAssertNotEqual(changed, text)
             let parsed = try XCTUnwrap(try call("parse", changed) as? [String: Any])
             XCTAssertNotNil(parsed["error"], "\(from) → \(to)")
-            XCTAssertThrowsError(try CaptureList.decode(Data(changed.utf8)))
+            XCTAssertThrowsError(try CaptureManifest.decode(Data(changed.utf8)))
         }
     }
 
@@ -149,14 +149,14 @@ final class CaptureListPageTests: XCTestCase {
                      String(repeating: "n", count: 60), String(repeating: "n", count: 61), "", " lead", "trail ", "tab\there", "line\nbreak", "bell\u{07}", "nul\u{0}",
                      "ls\u{2028}x", "ps\u{2029}x", "nbsp\u{00A0}", "\u{00A0}nbsp", "ideographic\u{3000}", "em\u{2003}", "Café", "Cafe\u{301}", "😀", "\u{1F9C2}"]
         for name in names {
-            let swiftOK = (try? CaptureList.clean(name, field: "n", limit: 60)) != nil
+            let swiftOK = (try? CaptureManifest.clean(name, field: "n", limit: 60)) != nil
             let script = try callMany("cleanError", [name, "n", 60]) as? String
             XCTAssertEqual(script == "", swiftOK, "name \(name.debugDescription): script “\(script ?? "nil")”, swift \(swiftOK)")
         }
     }
 
     func testScriptAndSwiftAcceptTheSameItems() throws {
-        let cases: [(CaptureList.Item, String)] = [
+        let cases: [(CaptureManifest.Item, String)] = [
             (item("Salt", 1), "ok"), (item("Salt", 50), "ok"), (item("Salt", 0), "quantity 0"), (item("Salt", 51), "quantity 51"), (item("Salt", -1), "negative"),
             (item("Salt", 1, date: "2028-02-29"), "leap"), (item("Salt", 1, date: "2027-02-29"), "not leap"), (item("Salt", 1, date: "2026-04-31"), "april 31"),
             (item("Salt", 1, date: "1970-01-01"), "min"), (item("Salt", 1, date: "1969-12-31"), "before min"), (item("Salt", 1, date: "2199-12-31"), "max"),
@@ -166,22 +166,22 @@ final class CaptureListPageTests: XCTestCase {
             (item("Salt", 1, note: " pad"), "note edge space"), (item("Salt", 1, note: "a\nb"), "note newline"),
         ]
         for (entry, label) in cases {
-            let swiftOK = (try? CaptureList(id: id1, title: "t", createdAt: stamp, items: [entry])) != nil
+            let swiftOK = (try? CaptureManifest(id: id1, title: "t", createdAt: stamp, items: [entry])) != nil
             let built = try XCTUnwrap(try call("build", wire([entry], title: "t")) as? [String: Any])
             XCTAssertEqual(built["request"] != nil, swiftOK, "\(label): script \(built), swift \(swiftOK)")
         }
         // Whole-request rules.
         let dups = [item("Salt", 1, n: 0), item("SALT", 1, n: 1)]
-        XCTAssertNil((try? CaptureList(id: id1, title: "t", createdAt: stamp, items: dups)))
+        XCTAssertNil((try? CaptureManifest(id: id1, title: "t", createdAt: stamp, items: dups)))
         XCTAssertNotNil((try callMany("build", [wire(dups)]) as? [String: Any])?["error"])
         let accents = [item("Café", 1, n: 0), item("Cafe\u{301}", 1, n: 1)]   // composed vs decomposed
-        XCTAssertNil((try? CaptureList(id: id1, title: "t", createdAt: stamp, items: accents)))
+        XCTAssertNil((try? CaptureManifest(id: id1, title: "t", createdAt: stamp, items: accents)))
         XCTAssertNotNil((try callMany("build", [wire(accents)]) as? [String: Any])?["error"])
         let sameNameDifferentDates = [item("Salt", 1, date: "2027-01-01", n: 0), item("Salt", 1, date: "2027-01-02", n: 1), item("Salt", 1, n: 2)]
-        XCTAssertNotNil((try? CaptureList(id: id1, title: "t", createdAt: stamp, items: sameNameDifferentDates)))
+        XCTAssertNotNil((try? CaptureManifest(id: id1, title: "t", createdAt: stamp, items: sameNameDifferentDates)))
         XCTAssertNil((try callMany("build", [wire(sameNameDifferentDates)]) as? [String: Any])?["error"])
         let bulk = (0..<11).map { item("Bulk \($0)", 50, n: $0) }
-        XCTAssertNil((try? CaptureList(id: id1, title: "t", createdAt: stamp, items: bulk)))
+        XCTAssertNil((try? CaptureManifest(id: id1, title: "t", createdAt: stamp, items: bulk)))
         XCTAssertNotNil((try callMany("build", [wire(bulk)]) as? [String: Any])?["error"])
     }
 

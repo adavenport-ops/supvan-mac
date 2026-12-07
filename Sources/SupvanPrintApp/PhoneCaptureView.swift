@@ -15,7 +15,7 @@ struct PhoneCaptureView: View {
     private let enqueue: ([LabelBatch.Label], TapeKind) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedID: String?
+    @State private var inboxNote: String?
     @State private var staging = false
     @State private var stagingProblem: String?
     @State private var saveNote: String?
@@ -104,7 +104,7 @@ struct PhoneCaptureView: View {
 
     private func chooseList() {
         let panel = NSOpenPanel()
-        panel.title = "Open Capture List"
+        panel.title = "Open Capture Manifest"
         panel.message = "Choose the list file from your phone, or a text list."
         panel.allowedContentTypes = [.json, .plainText, .commaSeparatedText]
         panel.allowsMultipleSelection = false
@@ -136,7 +136,7 @@ struct PhoneCaptureView: View {
                 Text(request.title).font(.title2.bold()).lineLimit(2)
                 Text(provenance).font(.callout).foregroundStyle(.secondary)
             }
-            List(selection: Binding(get: { selectedID ?? request.items.first?.id }, set: { selectedID = $0 })) {
+            List(selection: $model.selection) {
                 ForEach(request.items) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         VStack(alignment: .leading, spacing: 1) {
@@ -185,9 +185,12 @@ struct PhoneCaptureView: View {
             }
             if let warning = model.ledgerWarning { ProblemBar(problems: [warning]) }
             if let stagingProblem { ProblemBar(problems: [stagingProblem]) }
+            if let inboxNote { Text(inboxNote).font(.callout).foregroundStyle(.secondary) }
 
             HStack {
-                Button("Choose Another…") { stagingProblem = nil; chooseList() }
+                Button("Choose Another…") { stagingProblem = nil; inboxNote = nil; chooseList() }
+                Button(model.selection.isEmpty ? "Save as Label Requests…" : "Save \(model.selectedItemCount) as Label Requests…") { saveAsInboxRequests() }
+                    .help("Write each item as a single-label request file for the label request inbox. Select items to send only those.")
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(staging ? "Preparing…" : "Add to Queue") { stage() }
@@ -202,8 +205,22 @@ struct PhoneCaptureView: View {
         [model.createdText.map { "Written \($0)" }, model.fileName].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private func selectedIndex(in request: CaptureList) -> Int {
-        request.items.firstIndex { $0.id == selectedID } ?? 0
+    /// The preview follows the first selected item, or the first item.
+    private func selectedIndex(in request: CaptureManifest) -> Int {
+        request.items.firstIndex { model.selection.contains($0.id) } ?? 0
+    }
+
+    private func saveAsInboxRequests() {
+        let panel = NSOpenPanel()
+        panel.title = "Save as Label Requests"
+        panel.message = "Choose the folder your label request inbox reads. Each item is written as its own .supvanrequest file; nothing is queued or printed."
+        panel.prompt = "Save Here"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        do { inboxNote = try model.writeInboxRequests(to: folder).summary }
+        catch { inboxNote = String(describing: error) }
     }
 
     @ViewBuilder private func preview(plan: HouseholdKitPlan, index: Int) -> some View {

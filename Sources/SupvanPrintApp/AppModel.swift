@@ -1093,14 +1093,14 @@ final class AppModel: ObservableObject {
     }
 
     /// A dropped `.json` is a label request, not a template, when it says so. Reads only the start of the file.
-    static func isCaptureListFile(_ url: URL) -> Bool {
+    static func isCaptureManifestFile(_ url: URL) -> Bool {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: CaptureList.Limits.maxFileBytes + 1) else { return false }
-        return CaptureList.looksLikeCaptureList(data)
+        guard let data = try? handle.read(upToCount: CaptureManifest.Limits.maxFileBytes + 1) else { return false }
+        return CaptureManifest.looksLikeCaptureManifest(data)
     }
 
-    var captureListLedger: CaptureListLedger { CaptureListLedger(directory: store.directory) }
+    var captureManifestLedger: CaptureManifestLedger { CaptureManifestLedger(directory: store.directory) }
 
     func openPersonalTemplate(_ slug: String) {
         pendingTemplate = PersonalTemplate.namespacePrefix + slug
@@ -1140,7 +1140,7 @@ final class AppModel: ObservableObject {
     /// Files from the Dock, Finder's Open With, or `open -a`: images join the queue; templates open in the designer.
     func open(_ urls: [URL]) {
         let json = urls.filter { $0.pathExtension.lowercased() == "json" }
-        let requests = json.filter(Self.isCaptureListFile)
+        let requests = json.filter(Self.isCaptureManifestFile)
         let templates = json.filter { !requests.contains($0) }
         add(urls: urls.filter { $0.pathExtension.lowercased() != "json" })
         if let request = requests.first {

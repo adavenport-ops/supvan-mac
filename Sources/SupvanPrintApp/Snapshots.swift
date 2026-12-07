@@ -227,15 +227,15 @@ enum Snapshots {
         let captureDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-capture-snapshot-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: captureDirectory) }
         await shot("phone-capture-start", CGSize(width: 664, height: 470)) {
-            PhoneCaptureView(model: PhoneCaptureModel(ledger: CaptureListLedger(directory: captureDirectory)), profile: .eSeries, gapMM: 0) { _, _ in }
+            PhoneCaptureView(model: PhoneCaptureModel(ledger: CaptureManifestLedger(directory: captureDirectory)), profile: .eSeries, gapMM: 0) { _, _ in }
         }
         let captureItems: [(String, Int, String?, String?)] = [("Smoked Paprika", 2, "2027-03-01", "Shelf 3"), ("007 Bond Spice Mix", 3, nil, nil),
                                                               ("Ground Cumin", 1, "2027-06-01", nil), ("Café – 烧", 4, nil, "Pantry")]
-        if let walk = try? CaptureList(id: "5b7f3a1e-2c4d-4e6f-8a9b-0c1d2e3f4a5b", title: "Pantry walk", createdAt: "2026-12-06T18:30:00Z",
-                                        items: captureItems.enumerated().map { CaptureList.Item(id: String(format: "00000000-0000-4000-8000-%012d", $0.offset), name: $0.element.0, quantity: $0.element.1, date: $0.element.2, note: $0.element.3) }) {
+        if let walk = try? CaptureManifest(id: "5b7f3a1e-2c4d-4e6f-8a9b-0c1d2e3f4a5b", title: "Pantry walk", createdAt: "2026-12-06T18:30:00Z",
+                                        items: captureItems.enumerated().map { CaptureManifest.Item(id: String(format: "00000000-0000-4000-8000-%012d", $0.offset), name: $0.element.0, quantity: $0.element.1, date: $0.element.2, note: $0.element.3) }) {
             await shot("phone-capture-review", CGSize(width: 664, height: 700)) {
-                let model = PhoneCaptureModel(ledger: CaptureListLedger(directory: captureDirectory))
-                model.load(data: walk.encoded(), fileName: "pantry-walk-2026-12-06.supvancapture.json")
+                let model = PhoneCaptureModel(ledger: CaptureManifestLedger(directory: captureDirectory))
+                model.load(data: walk.encoded(), fileName: "pantry-walk-2026-12-06.supvanmanifest.json")
                 return PhoneCaptureView(model: model, profile: .eSeries, gapMM: 0) { _, _ in }
             }
         }

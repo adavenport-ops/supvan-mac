@@ -17,20 +17,22 @@ final class PhoneCaptureModel: ObservableObject {
     enum LengthChoice: Hashable { case automatic, fixed }
 
     @Published private(set) var phase: Phase = .start
-    @Published private(set) var request: CaptureList?
+    @Published private(set) var request: CaptureManifest?
     @Published private(set) var fileName: String?
     @Published private(set) var notices: [String] = []
-    @Published private(set) var ledgerStatus: CaptureListLedger.Status = .new
+    @Published private(set) var ledgerStatus: CaptureManifestLedger.Status = .new
     @Published private(set) var ledgerWarning: String?
     @Published var lengthChoice: LengthChoice = .automatic
     @Published var fixedLengthMM = 40
     @Published var stageAgain = false
     @Published var previewIndex = 0
+    /// Items picked in the review list. Empty means every item, for the actions that take a selection.
+    @Published var selection: Set<String> = []
 
-    private let ledger: CaptureListLedger
+    private let ledger: CaptureManifestLedger
     private let now: () -> Date
 
-    init(ledger: CaptureListLedger, now: @escaping () -> Date = Date.init) {
+    init(ledger: CaptureManifestLedger, now: @escaping () -> Date = Date.init) {
         self.ledger = ledger
         self.now = now
     }
@@ -42,7 +44,7 @@ final class PhoneCaptureModel: ObservableObject {
         do {
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
-            let data = try handle.read(upToCount: CaptureList.Limits.maxFileBytes + 1) ?? Data()
+            let data = try handle.read(upToCount: CaptureManifest.Limits.maxFileBytes + 1) ?? Data()
             load(data: data, fileName: url.lastPathComponent)
         } catch {
             fail("“\(url.lastPathComponent)” could not be read: \(error.localizedDescription)")
@@ -51,11 +53,12 @@ final class PhoneCaptureModel: ObservableObject {
 
     func load(data: Data, fileName: String) {
         do {
-            let read = try CaptureList.read(data, fileName: fileName, now: now())
+            let read = try CaptureManifest.read(data, fileName: fileName, now: now())
             request = read.request
             notices = read.notices
             self.fileName = fileName
             previewIndex = 0
+            selection = []
             stageAgain = false
             refreshLedger()
             phase = .review
@@ -163,13 +166,58 @@ final class PhoneCaptureModel: ObservableObject {
         }
     }
 
+    // MARK: Label requests for the inbox
+
+    struct InboxWrite: Equatable {
+        var written: [String] = []
+        /// Already in the folder with identical bytes: the same request, left alone.
+        var alreadyThere: [String] = []
+        /// A file for the same item exists with different content. The inbox keeps the first, so it is not replaced.
+        var differing: [String] = []
+
+        var summary: String {
+            var parts = ["\(written.count) written"]
+            if !alreadyThere.isEmpty { parts.append("\(alreadyThere.count) already there") }
+            if !differing.isEmpty { parts.append("\(differing.count) not replaced because the folder holds a different request for the same item") }
+            return parts.joined(separator: ", ") + "."
+        }
+    }
+
+    /// How many items an inbox action covers: the selection, or all when nothing is selected.
+    var selectedItemCount: Int {
+        guard let request else { return 0 }
+        return selection.isEmpty ? request.items.count : request.items.filter { selection.contains($0.id) }.count
+    }
+
+    /// Writes the selected items (all when none is selected) as single-label `.supvanrequest` files in a folder,
+    /// for the label request inbox to review. Nothing is queued or printed here. A file is written whole or not
+    /// at all, never over an existing file, and the names and bytes come only from the item identifiers.
+    func writeInboxRequests(to folder: URL) throws -> InboxWrite {
+        guard let request else { throw StagingError.nothingToStage }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw CaptureManifestError.invalid("“\(folder.lastPathComponent)” is not a folder.")
+        }
+        var result = InboxWrite()
+        for entry in request.inboxRequests(selecting: selection.isEmpty ? nil : selection) {
+            let target = folder.appendingPathComponent(entry.fileName)
+            if let existing = try? Data(contentsOf: target) {
+                if existing == entry.data { result.alreadyThere.append(entry.itemID) } else { result.differing.append(entry.itemID) }
+                continue
+            }
+            try entry.data.write(to: target, options: .withoutOverwriting)
+            result.written.append(entry.itemID)
+        }
+        return result
+    }
+
     // MARK: Files
 
     static let capturePageName = "Supvan label capture.html"
 
     /// The bundled capture page, exactly as a phone should receive it.
     static func capturePageData() throws -> Data {
-        guard let data = CaptureListPage.data else { throw CaptureListError.invalid("The capture page is missing from this build.") }
+        guard let data = CaptureManifestPage.data else { throw CaptureManifestError.invalid("The capture page is missing from this build.") }
         return data
     }
 }

@@ -1,4 +1,4 @@
-// Capture list: the open, portable file a phone (or anything else) hands to the
+// Capture manifest: the open, portable file a phone (or anything else) hands to the
 // Mac after a walk-around: named items, how many labels each needs, an optional
 // calendar date. It is data, never a command. The Mac re-validates it, shows it
 // for review and stages labels only when the person says so
@@ -10,13 +10,13 @@
 //
 // Pure Foundation + SupvanCore, so it builds and tests the same on Linux. The
 // capture page (Resources/Capture/walk-around-capture.html) carries a second
-// implementation of the same rules in JavaScript; CaptureListPageTests keeps
+// implementation of the same rules in JavaScript; CaptureManifestPageTests keeps
 // the two in step, including the digest.
 
 import Foundation
 import SupvanCore
 
-public enum CaptureListError: Error, Equatable, CustomStringConvertible {
+public enum CaptureManifestError: Error, Equatable, CustomStringConvertible {
     case tooLarge(bytes: Int)
     case malformed(String)
     case unsupportedSchema(String)
@@ -27,14 +27,14 @@ public enum CaptureListError: Error, Equatable, CustomStringConvertible {
     case empty
 
     public var description: String {
-        let limits = CaptureList.Limits.self
+        let limits = CaptureManifest.Limits.self
         switch self {
         case .tooLarge(let bytes):
             return "The list is \(bytes / 1024) KiB; the limit is \(limits.maxFileBytes / 1024) KiB. Split the list in two."
         case .malformed(let why):
-            return "This isn’t a readable capture list. \(why)"
+            return "This isn’t a readable capture manifest. \(why)"
         case .unsupportedSchema(let found):
-            return "This file uses “\(found)”; this app understands “\(CaptureList.schemaID)”."
+            return "This file uses “\(found)”; this app understands “\(CaptureManifest.schemaID)”."
         case .invalid(let why):
             return why
         case .duplicateID(let id):
@@ -49,9 +49,9 @@ public enum CaptureListError: Error, Equatable, CustomStringConvertible {
     }
 }
 
-public struct CaptureList: Equatable, Sendable {
-    public static let schemaID = "supvan.capture-list/1"
-    public static let fileExtensionHint = ".supvancapture.json"
+public struct CaptureManifest: Equatable, Sendable {
+    public static let schemaID = "supvan.capture-manifest/1"
+    public static let fileExtensionHint = ".supvanmanifest.json"
 
     /// One set of bounds, shared with the capture page (the page publishes the same
     /// numbers in a JSON block and a test compares them).
@@ -97,7 +97,7 @@ public struct CaptureList: Equatable, Sendable {
             return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
         }
         /// Two entries with this key are the same thing counted twice.
-        public var duplicateKey: String { CaptureList.duplicateKey(name: name, date: date) }
+        public var duplicateKey: String { CaptureManifest.duplicateKey(name: name, date: date) }
     }
 
     public let id: String
@@ -146,35 +146,35 @@ public struct CaptureList: Equatable, Sendable {
         var digest: String
     }
 
-    /// True when the data is JSON that claims to be a capture list (any version), so callers can route a
+    /// True when the data is JSON that claims to be a capture manifest (any version), so callers can route a
     /// dropped `.json` file here instead of treating it as a template.
-    public static func looksLikeCaptureList(_ data: Data) -> Bool {
+    public static func looksLikeCaptureManifest(_ data: Data) -> Bool {
         guard data.count <= Limits.maxFileBytes * 4,
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let schema = object["schema"] as? String else { return false }
-        return schema.hasPrefix("supvan.capture-list/")
+        return schema.hasPrefix("supvan.capture-manifest/")
     }
 
-    public static func decode(_ data: Data) throws -> CaptureList {
-        guard data.count <= Limits.maxFileBytes else { throw CaptureListError.tooLarge(bytes: data.count) }
+    public static func decode(_ data: Data) throws -> CaptureManifest {
+        guard data.count <= Limits.maxFileBytes else { throw CaptureManifestError.tooLarge(bytes: data.count) }
         if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let schema = object["schema"] as? String, schema != schemaID {
-            throw CaptureListError.unsupportedSchema(schema.count > 40 ? String(schema.prefix(40)) + "…" : schema)
+            throw CaptureManifestError.unsupportedSchema(schema.count > 40 ? String(schema.prefix(40)) + "…" : schema)
         }
         let wire: Wire
         do { wire = try JSONDecoder().decode(Wire.self, from: data) }
-        catch let DecodingError.keyNotFound(key, _) { throw CaptureListError.malformed("“\(key.stringValue)” is missing.") }
+        catch let DecodingError.keyNotFound(key, _) { throw CaptureManifestError.malformed("“\(key.stringValue)” is missing.") }
         catch let DecodingError.typeMismatch(_, context), let DecodingError.valueNotFound(_, context) {
-            throw CaptureListError.malformed("\(Self.path(context.codingPath)) has the wrong type\(Self.hint(context.codingPath)).")
+            throw CaptureManifestError.malformed("\(Self.path(context.codingPath)) has the wrong type\(Self.hint(context.codingPath)).")
         }
         catch {
-            if (try? JSONSerialization.jsonObject(with: data)) == nil { throw CaptureListError.malformed("The file is not valid JSON.") }
-            throw CaptureListError.malformed("A value in the file is not usable (quantities are whole numbers, everything else is text).")
+            if (try? JSONSerialization.jsonObject(with: data)) == nil { throw CaptureManifestError.malformed("The file is not valid JSON.") }
+            throw CaptureManifestError.malformed("A value in the file is not usable (quantities are whole numbers, everything else is text).")
         }
-        let request = try CaptureList(
+        let request = try CaptureManifest(
             id: wire.id, title: wire.title, createdAt: wire.createdAt,
             items: wire.items.map { Item(id: $0.id, name: $0.name, quantity: $0.quantity, date: $0.date, note: $0.note) })
-        guard request.digest == wire.digest else { throw CaptureListError.digestMismatch }
+        guard request.digest == wire.digest else { throw CaptureManifestError.digestMismatch }
         return request
     }
 
@@ -236,6 +236,21 @@ public struct CaptureList: Equatable, Sendable {
         BridgeDigest.sha256Hex(Data(canonicalText(id: id, title: title, createdAt: createdAt, items: items).utf8))
     }
 
+    /// The digest with the export time left out. Exporting an unchanged list again gives the same content
+    /// digest, so a repeat is recognised as a repeat.
+    public var contentDigest: String { Self.digest(id: id, title: title, createdAt: "", items: items) }
+
+    /// A UUID derived from a seed (version-5 style, from SHA-256). Typed lists have no identifiers of their
+    /// own, so theirs come from their content: the same text transferred twice has the same identity.
+    static func stableID(_ seed: String) -> String {
+        let hex = Array(BridgeDigest.sha256Hex(Data(seed.utf8)).utf8.prefix(32))
+        var bytes = stride(from: 0, to: 32, by: 2).map { UInt8(String(decoding: hex[$0..<$0 + 2], as: UTF8.self), radix: 16)! }
+        bytes[6] = bytes[6] & 0x0F | 0x50
+        bytes[8] = bytes[8] & 0x3F | 0x80
+        let h = bytes.map { String(format: "%02x", $0) }.joined()
+        return "\(h.prefix(8))-\(h.dropFirst(8).prefix(4))-\(h.dropFirst(12).prefix(4))-\(h.dropFirst(16).prefix(4))-\(h.dropFirst(20))"
+    }
+
     // MARK: Validation
 
     public static func duplicateKey(name: String, date: String?) -> String {
@@ -245,19 +260,19 @@ public struct CaptureList: Equatable, Sendable {
     /// Text that prints and reads as typed: no control or line-separator characters, nothing at either end
     /// that a person could not see.
     static func clean(_ text: String, field: String, limit: Int) throws {
-        guard !text.isEmpty else { throw CaptureListError.invalid("\(field) is empty.") }
+        guard !text.isEmpty else { throw CaptureManifestError.invalid("\(field) is empty.") }
         let scalars = text.unicodeScalars
         guard scalars.count <= limit else {
-            throw CaptureListError.invalid("\(field) “\(text.prefix(20))…” is \(scalars.count) characters; the limit is \(limit).")
+            throw CaptureManifestError.invalid("\(field) “\(text.prefix(20))…” is \(scalars.count) characters; the limit is \(limit).")
         }
         for scalar in scalars {
             let category = scalar.properties.generalCategory
             if category == .control || category == .lineSeparator || category == .paragraphSeparator {
-                throw CaptureListError.invalid("\(field) “\(text.prefix(20))” contains a hidden or control character (U+\(String(format: "%04X", scalar.value))).")
+                throw CaptureManifestError.invalid("\(field) “\(text.prefix(20))” contains a hidden or control character (U+\(String(format: "%04X", scalar.value))).")
             }
         }
         if scalars.first!.properties.isWhitespace || scalars.last!.properties.isWhitespace {
-            throw CaptureListError.invalid("\(field) “\(text)” starts or ends with a space.")
+            throw CaptureManifestError.invalid("\(field) “\(text)” starts or ends with a space.")
         }
     }
 
@@ -301,40 +316,40 @@ public struct CaptureList: Equatable, Sendable {
     }
 
     static func validate(id: String, title: String, createdAt: String, items: [Item]) throws {
-        guard isIdentifier(id) else { throw CaptureListError.invalid("The list identifier is not a lowercase UUID.") }
+        guard isIdentifier(id) else { throw CaptureManifestError.invalid("The list identifier is not a lowercase UUID.") }
         try clean(title, field: "The list name", limit: Limits.maxTitleCharacters)
-        guard isTimestamp(createdAt) else { throw CaptureListError.invalid("The creation time “\(createdAt.prefix(30))” is not UTC like 2026-12-06T18:30:00Z.") }
-        guard !items.isEmpty else { throw CaptureListError.empty }
+        guard isTimestamp(createdAt) else { throw CaptureManifestError.invalid("The creation time “\(createdAt.prefix(30))” is not UTC like 2026-12-06T18:30:00Z.") }
+        guard !items.isEmpty else { throw CaptureManifestError.empty }
         guard items.count <= Limits.maxItems else {
-            throw CaptureListError.invalid("The list has \(items.count) items; the limit is \(Limits.maxItems).")
+            throw CaptureManifestError.invalid("The list has \(items.count) items; the limit is \(Limits.maxItems).")
         }
         var ids = Set<String>(), keys = Set<String>(), total = 0
         for (index, item) in items.enumerated() {
             let place = "Item \(index + 1)"
-            guard isIdentifier(item.id) else { throw CaptureListError.invalid("\(place) has an identifier that is not a lowercase UUID.") }
-            guard ids.insert(item.id).inserted else { throw CaptureListError.duplicateID(item.id) }
+            guard isIdentifier(item.id) else { throw CaptureManifestError.invalid("\(place) has an identifier that is not a lowercase UUID.") }
+            guard ids.insert(item.id).inserted else { throw CaptureManifestError.duplicateID(item.id) }
             try clean(item.name, field: "\(place) name", limit: Limits.maxNameCharacters)
             guard (Limits.minQuantity...Limits.maxQuantity).contains(item.quantity) else {
-                throw CaptureListError.invalid("“\(item.name)” asks for \(item.quantity) labels; use \(Limits.minQuantity) to \(Limits.maxQuantity).")
+                throw CaptureManifestError.invalid("“\(item.name)” asks for \(item.quantity) labels; use \(Limits.minQuantity) to \(Limits.maxQuantity).")
             }
             if let date = item.date {
                 guard isCalendarDate(date) else {
-                    throw CaptureListError.invalid("“\(item.name)” has the date “\(date.prefix(20))”. Use a real date as YYYY-MM-DD.")
+                    throw CaptureManifestError.invalid("“\(item.name)” has the date “\(date.prefix(20))”. Use a real date as YYYY-MM-DD.")
                 }
             }
             if let note = item.note { try clean(note, field: "\(place) note", limit: Limits.maxNoteCharacters) }
-            guard keys.insert(item.duplicateKey).inserted else { throw CaptureListError.duplicateItem(item.name) }
+            guard keys.insert(item.duplicateKey).inserted else { throw CaptureManifestError.duplicateItem(item.name) }
             total += item.quantity
         }
         guard total <= Limits.maxTotalLabels else {
-            throw CaptureListError.invalid("The list asks for \(total) labels; the limit is \(Limits.maxTotalLabels) per list.")
+            throw CaptureManifestError.invalid("The list asks for \(total) labels; the limit is \(Limits.maxTotalLabels) per list.")
         }
     }
 
     // MARK: Plain text (a note typed on any phone)
 
     public struct TextImport: Equatable, Sendable {
-        public let request: CaptureList
+        public let request: CaptureManifest
         /// What was merged or skipped, for the review sheet.
         public let notices: [String]
     }
@@ -342,9 +357,10 @@ public struct CaptureList: Equatable, Sendable {
     /// Reads a list typed into any notes or spreadsheet app: one item per line, `Name`, `Name, 2`,
     /// `Name x2` or `Name, 2, 2026-12-31, note` (comma or tab). `#` lines are comments. Repeated names are
     /// added together and the review sheet says so. Anything it cannot read is reported with its line.
-    public static func fromText(_ text: String, title: String, now: Date = Date(), id: String = UUID().uuidString.lowercased()) throws -> TextImport {
-        guard text.utf8.count <= Limits.maxFileBytes else { throw CaptureListError.tooLarge(bytes: text.utf8.count) }
+    public static func fromText(_ text: String, title: String, now: Date = Date(), id: String? = nil) throws -> TextImport {
+        guard text.utf8.count <= Limits.maxFileBytes else { throw CaptureManifestError.tooLarge(bytes: text.utf8.count) }
         let normalised = text.replacingOccurrences(of: "\u{FEFF}", with: "")
+        let listID = id ?? stableID("text\(unitSeparator)\(normalised.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n"))")
         var items: [Item] = [], notices: [String] = [], position: [String: Int] = [:]
         var lineNumber = 0
         for rawLine in normalised.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
@@ -361,13 +377,13 @@ public struct CaptureList: Equatable, Sendable {
             var date: String?, note: String?
             if let quantityField = rest.first, !quantityField.isEmpty {
                 guard let q = Int(quantityField) else {
-                    throw CaptureListError.invalid("Line \(lineNumber): the quantity “\(quantityField.prefix(12))” is not a whole number.")
+                    throw CaptureManifestError.invalid("Line \(lineNumber): the quantity “\(quantityField.prefix(12))” is not a whole number.")
                 }
                 quantity = q
             }
             if rest.count > 1, !rest[1].isEmpty { date = rest[1] }
             if rest.count > 2, !rest[2].isEmpty { note = rest[2] }
-            let item = Item(name: name, quantity: quantity, date: date, note: note)
+            let item = Item(id: stableID("\(listID)\(unitSeparator)\(duplicateKey(name: name, date: date))"), name: name, quantity: quantity, date: date, note: note)
             if let at = position[item.duplicateKey] {
                 let existing = items[at]
                 items[at] = Item(id: existing.id, name: existing.name, quantity: existing.quantity + quantity, date: existing.date, note: existing.note)
@@ -378,13 +394,13 @@ public struct CaptureList: Equatable, Sendable {
                 items.append(item)
             }
         }
-        let request = try CaptureList(id: id, title: title, createdAt: timestamp(now), items: items)
+        let request = try CaptureManifest(id: listID, title: title, createdAt: timestamp(now), items: items)
         return TextImport(request: request, notices: notices)
     }
 
     private static func validateOne(_ item: Item, line: Int) throws {
         do { try validate(id: UUID().uuidString.lowercased(), title: "x", createdAt: "2000-01-01T00:00:00Z", items: [item]) }
-        catch let error as CaptureListError { throw CaptureListError.invalid("Line \(line): \(error)") }
+        catch let error as CaptureManifestError { throw CaptureManifestError.invalid("Line \(line): \(error)") }
     }
 
     private static func quantitySuffix(in name: String) -> (name: String, quantity: Int)? {
@@ -398,17 +414,35 @@ public struct CaptureList: Equatable, Sendable {
         return nil
     }
 
-    /// Anything a person might hand over: a capture-list file or a typed list.
+    /// Anything a person might hand over: a capture-manifest file or a typed list.
     public static func read(_ data: Data, fileName: String, now: Date = Date()) throws -> TextImport {
-        if looksLikeCaptureList(data) { return TextImport(request: try decode(data), notices: []) }
+        if looksLikeCaptureManifest(data) { return TextImport(request: try decode(data), notices: []) }
         guard let text = String(data: data, encoding: .utf8) else {
-            throw CaptureListError.malformed("The file is not UTF-8 text.")
+            throw CaptureManifestError.malformed("The file is not UTF-8 text.")
         }
         let first = text.drop { $0.isWhitespace }.first
-        if first == "{" || first == "[" { throw CaptureListError.malformed("It is JSON, but not a Supvan capture list.") }
+        if first == "{" || first == "[" { throw CaptureManifestError.malformed("It is JSON, but not a Supvan capture manifest.") }
         let stem = (fileName as NSString).deletingPathExtension
         let title = String(stem.unicodeScalars.prefix(Limits.maxTitleCharacters)).trimmingCharacters(in: .whitespaces)
-        return try fromText(text, title: title.isEmpty ? "Capture list" : title, now: now)
+        return try fromText(text, title: title.isEmpty ? "Capture manifest" : title, now: now)
+    }
+
+    // MARK: Hand-off to the label request inbox
+
+    /// One single-label request, ready to write as `<id>.supvanrequest`.
+    public struct InboxRequest: Equatable, Sendable {
+        public let itemID: String
+        public let fileName: String
+        public let data: Data
+    }
+
+    /// The chosen items (all of them when `selecting` is nil) as the exact single-label JSON the request inbox
+    /// reads, in list order. An item's identifier is its request `id`, so the same item sent again is the same
+    /// request, and the bytes are identical every time.
+    public func inboxRequests(selecting ids: Set<String>? = nil) -> [InboxRequest] {
+        items.filter { ids?.contains($0.id) ?? true }.map {
+            InboxRequest(itemID: $0.id, fileName: "\($0.id).supvanrequest", data: $0.inboxRequestJSON(requester: title))
+        }
     }
 
     // MARK: Review
@@ -426,9 +460,9 @@ public struct CaptureList: Equatable, Sendable {
     }
 }
 
-/// The offline page a phone opens to build a capture list (Resources/Capture). One self-contained file: no
+/// The offline page a phone opens to build a capture manifest (Resources/Capture). One self-contained file: no
 /// network, no outside scripts, nothing to install.
-public enum CaptureListPage {
+public enum CaptureManifestPage {
     public static let fileName = "walk-around-capture.html"
 
     public static var data: Data? {

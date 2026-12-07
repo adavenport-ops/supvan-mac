@@ -128,7 +128,7 @@ struct ContentView: View {
         }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
         .sheet(item: $m.phoneCapture) { sheet in
-            PhoneCaptureView(model: PhoneCaptureModel(ledger: m.captureListLedger), initialFile: sheet.file,
+            PhoneCaptureView(model: PhoneCaptureModel(ledger: m.captureManifestLedger), initialFile: sheet.file,
                              profile: m.profile, gapMM: m.estimatedGapMM) { labels, tape in
                 m.add(rendered: labels, requiredTape: tape)
                 m.workspacePage = .queue

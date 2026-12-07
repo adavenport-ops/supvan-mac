@@ -152,11 +152,11 @@ details[open] > summary::before { content: "▾"; }
 </section>
 </main>
 
-<script type="application/json" id="limits">{"maxFileBytes":65536,"maxItems":100,"maxNameCharacters":60,"maxNoteCharacters":80,"maxTitleCharacters":60,"minQuantity":1,"maxQuantity":50,"maxTotalLabels":500,"minYear":1970,"maxYear":2199,"schema":"supvan.capture-list/1"}</script>
+<script type="application/json" id="limits">{"maxFileBytes":65536,"maxItems":100,"maxNameCharacters":60,"maxNoteCharacters":80,"maxTitleCharacters":60,"minQuantity":1,"maxQuantity":50,"maxTotalLabels":500,"minYear":1970,"maxYear":2199,"schema":"supvan.capture-manifest/1"}</script>
 
 <script id="core">
 // Request rules, no DOM. The same file is evaluated by the Swift tests so the
-// digest and every validation agree with CaptureList.swift.
+// digest and every validation agree with CaptureManifest.swift.
 (function (root) {
   "use strict";
   var L = JSON.parse(document_limits());
@@ -303,7 +303,7 @@ details[open] > summary::before { content: "▾"; }
     return { request: req };
   }
 
-  // The file text, laid out like CaptureList.encoded() on the Mac.
+  // The file text, laid out like CaptureManifest.encoded() on the Mac.
   function serialise(req) {
     var lines = ["{", '  "schema": ' + JSON.stringify(req.schema) + ",", '  "id": ' + JSON.stringify(req.id) + ",",
       '  "title": ' + JSON.stringify(req.title) + ",", '  "createdAt": ' + JSON.stringify(req.createdAt) + ",", '  "items": ['];
@@ -319,10 +319,10 @@ details[open] > summary::before { content: "▾"; }
 
   // A saved request file. Returns {request} or {error}; the checksum must match.
   function parse(text) {
-    if (typeof text !== "string" || text.length > L.maxFileBytes) return { error: "That file is too large to be a capture list." };
+    if (typeof text !== "string" || text.length > L.maxFileBytes) return { error: "That file is too large to be a capture manifest." };
     var o;
     try { o = JSON.parse(text); } catch (x) { return { error: "That file is not valid JSON." }; }
-    if (!o || typeof o !== "object" || typeof o.schema !== "string") return { error: "That is not a capture list." };
+    if (!o || typeof o !== "object" || typeof o.schema !== "string") return { error: "That is not a capture manifest." };
     if (o.schema !== L.schema) return { error: "This file uses “" + o.schema.slice(0, 40) + "”, which this page does not know." };
     if (!Array.isArray(o.items)) return { error: "The list has no item list." };
     var r = build({ id: o.id, title: o.title, createdAt: o.createdAt, items: o.items.map(function (i) {
@@ -527,7 +527,7 @@ details[open] > summary::before { content: "▾"; }
 
   function filename() {
     var slug = currentTitle().normalize("NFKD").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase().slice(0, 40) || "labels";
-    return slug + "-" + today() + ".supvancapture.json";
+    return slug + "-" + today() + ".supvanmanifest.json";
   }
   function afterExport(text) { state.exportedDigest = contentDigest(); save(); render(); say("share-msg", text, "ok"); }
 
@@ -566,7 +566,7 @@ details[open] > summary::before { content: "▾"; }
   $("open-file").addEventListener("change", function () {
     var f = this.files && this.files[0]; this.value = "";
     if (!f) return;
-    if (f.size > L.maxFileBytes) { say("more-msg", "That file is too large to be a capture list.", "error"); return; }
+    if (f.size > L.maxFileBytes) { say("more-msg", "That file is too large to be a capture manifest.", "error"); return; }
     var rd = new FileReader();
     rd.onload = function () {
       var r = R.parse(String(rd.result));

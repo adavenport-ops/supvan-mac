@@ -3,7 +3,7 @@ import XCTest
 @testable import SupvanCore
 @testable import SupvanLabels
 
-final class CaptureListTests: XCTestCase {
+final class CaptureManifestTests: XCTestCase {
     private func fixture(_ name: String, _ ext: String) throws -> Data {
         let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Fixtures"))
         return try Data(contentsOf: url)
@@ -14,13 +14,13 @@ final class CaptureListTests: XCTestCase {
     private let id3 = "33333333-3333-4333-8333-333333333333"
     private let stamp = "2026-12-06T18:30:00Z"
 
-    private func make(_ items: [CaptureList.Item], title: String = "Test list") throws -> CaptureList {
-        try CaptureList(id: id1, title: title, createdAt: stamp, items: items)
+    private func make(_ items: [CaptureManifest.Item], title: String = "Test list") throws -> CaptureManifest {
+        try CaptureManifest(id: id1, title: title, createdAt: stamp, items: items)
     }
-    private func item(_ name: String, _ q: Int = 1, date: String? = nil, note: String? = nil, id: String? = nil) -> CaptureList.Item {
+    private func item(_ name: String, _ q: Int = 1, date: String? = nil, note: String? = nil, id: String? = nil) -> CaptureManifest.Item {
         .init(id: id ?? UUID().uuidString.lowercased(), name: name, quantity: q, date: date, note: note)
     }
-    private func assertInvalid(_ items: [CaptureList.Item], _ needle: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertInvalid(_ items: [CaptureManifest.Item], _ needle: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertThrowsError(try make(items), file: file, line: line) { error in
             XCTAssertTrue(String(describing: error).contains(needle), "\(error) should mention “\(needle)”", file: file, line: line)
         }
@@ -29,10 +29,10 @@ final class CaptureListTests: XCTestCase {
     // MARK: The file a phone exports
 
     func testPageExportedFixtureOpensAndKeepsEveryValueAsEntered() throws {
-        let data = try fixture("capture-list-v1", "json")
-        let request = try CaptureList.decode(data)
+        let data = try fixture("capture-manifest-v1", "json")
+        let request = try CaptureManifest.decode(data)
         XCTAssertEqual(request.title, "Pantry walk")
-        XCTAssertEqual(request.createdAt, "2026-12-07T02:30:23Z")
+        XCTAssertEqual(request.createdAt, "2026-12-07T02:40:42Z")
         XCTAssertEqual(request.items.count, 6)
         XCTAssertEqual(request.totalLabels, 17)
         XCTAssertEqual(request.items[0].date, "2027-03-01")
@@ -44,67 +44,67 @@ final class CaptureListTests: XCTestCase {
     }
 
     func testSwiftEncoderWritesTheSameBytesAsTheCapturePage() throws {
-        let data = try fixture("capture-list-v1", "json")
-        XCTAssertEqual(try CaptureList.decode(data).encoded(), data)
+        let data = try fixture("capture-manifest-v1", "json")
+        XCTAssertEqual(try CaptureManifest.decode(data).encoded(), data)
     }
 
     func testRoundTripThroughATemporaryDirectoryKeepsTheRequestByteForByte() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-capture-list-\(UUID().uuidString)", isDirectory: true)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-capture-manifest-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let request = try make([item("Back \"quote\" \\ slash", 3, date: "2028-02-29", note: "تجربة"), item("🧂 Salt", 1)])
-        let file = dir.appendingPathComponent("walk.supvancapture.json")
+        let file = dir.appendingPathComponent("walk.supvanmanifest.json")
         try request.encoded().write(to: file, options: .atomic)
-        let back = try CaptureList.decode(try Data(contentsOf: file))
+        let back = try CaptureManifest.decode(try Data(contentsOf: file))
         XCTAssertEqual(back, request)
         XCTAssertEqual(back.encoded(), request.encoded())
         // Reading it as a dropped file goes the same way and reports nothing merged.
-        let read = try CaptureList.read(try Data(contentsOf: file), fileName: file.lastPathComponent)
+        let read = try CaptureManifest.read(try Data(contentsOf: file), fileName: file.lastPathComponent)
         XCTAssertEqual(read.request, request)
         XCTAssertEqual(read.notices, [])
     }
 
     func testAnAlteredFileIsRejectedNotOpened() throws {
-        let text = String(decoding: try fixture("capture-list-v1", "json"), as: UTF8.self)
+        let text = String(decoding: try fixture("capture-manifest-v1", "json"), as: UTF8.self)
         let quantity = text.replacingOccurrences(of: "\"quantity\": 5, \"date\"", with: "\"quantity\": 6, \"date\"")
         XCTAssertNotEqual(quantity, text)
-        XCTAssertThrowsError(try CaptureList.decode(Data(quantity.utf8))) { XCTAssertEqual($0 as? CaptureListError, .digestMismatch) }
+        XCTAssertThrowsError(try CaptureManifest.decode(Data(quantity.utf8))) { XCTAssertEqual($0 as? CaptureManifestError, .digestMismatch) }
         let renamed = text.replacingOccurrences(of: "Smoked Paprika", with: "Smoked Paprika!")
-        XCTAssertThrowsError(try CaptureList.decode(Data(renamed.utf8))) { XCTAssertEqual($0 as? CaptureListError, .digestMismatch) }
+        XCTAssertThrowsError(try CaptureManifest.decode(Data(renamed.utf8))) { XCTAssertEqual($0 as? CaptureManifestError, .digestMismatch) }
         let title = text.replacingOccurrences(of: "Pantry walk", with: "Garage walk")
-        XCTAssertThrowsError(try CaptureList.decode(Data(title.utf8))) { XCTAssertEqual($0 as? CaptureListError, .digestMismatch) }
+        XCTAssertThrowsError(try CaptureManifest.decode(Data(title.utf8))) { XCTAssertEqual($0 as? CaptureManifestError, .digestMismatch) }
     }
 
     func testDamagedAndForeignFilesGetAReasonNotACrash() throws {
-        let data = try fixture("capture-list-v1", "json")
-        XCTAssertThrowsError(try CaptureList.decode(data.prefix(data.count / 2))) {
+        let data = try fixture("capture-manifest-v1", "json")
+        XCTAssertThrowsError(try CaptureManifest.decode(data.prefix(data.count / 2))) {
             XCTAssertTrue(String(describing: $0).contains("not valid JSON"))
         }
-        XCTAssertThrowsError(try CaptureList.decode(Data("{\"schema\":\"supvan.capture-list/2\"}".utf8))) {
-            XCTAssertEqual($0 as? CaptureListError, .unsupportedSchema("supvan.capture-list/2"))
+        XCTAssertThrowsError(try CaptureManifest.decode(Data("{\"schema\":\"supvan.capture-manifest/2\"}".utf8))) {
+            XCTAssertEqual($0 as? CaptureManifestError, .unsupportedSchema("supvan.capture-manifest/2"))
         }
         let fractional = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\"quantity\": 4", with: "\"quantity\": 4.5")
-        XCTAssertThrowsError(try CaptureList.decode(Data(fractional.utf8))) { XCTAssertTrue(String(describing: $0).contains("whole numbers"), "\($0)") }
+        XCTAssertThrowsError(try CaptureManifest.decode(Data(fractional.utf8))) { XCTAssertTrue(String(describing: $0).contains("whole numbers"), "\($0)") }
         let stringy = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\"quantity\": 4", with: "\"quantity\": \"4\"")
-        XCTAssertThrowsError(try CaptureList.decode(Data(stringy.utf8)))
+        XCTAssertThrowsError(try CaptureManifest.decode(Data(stringy.utf8)))
         let missing = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\"digest\"", with: "\"sum\"")
-        XCTAssertThrowsError(try CaptureList.decode(Data(missing.utf8))) { XCTAssertTrue(String(describing: $0).contains("digest")) }
-        XCTAssertThrowsError(try CaptureList.decode(Data(repeating: 0x20, count: CaptureList.Limits.maxFileBytes + 1))) {
-            XCTAssertEqual($0 as? CaptureListError, .tooLarge(bytes: CaptureList.Limits.maxFileBytes + 1))
+        XCTAssertThrowsError(try CaptureManifest.decode(Data(missing.utf8))) { XCTAssertTrue(String(describing: $0).contains("digest")) }
+        XCTAssertThrowsError(try CaptureManifest.decode(Data(repeating: 0x20, count: CaptureManifest.Limits.maxFileBytes + 1))) {
+            XCTAssertEqual($0 as? CaptureManifestError, .tooLarge(bytes: CaptureManifest.Limits.maxFileBytes + 1))
         }
     }
 
     func testRoutingTellsARequestFromATemplate() throws {
-        XCTAssertTrue(CaptureList.looksLikeCaptureList(try fixture("capture-list-v1", "json")))
-        XCTAssertFalse(CaptureList.looksLikeCaptureList(Data("{\"name\":\"t\",\"lengthMM\":40,\"elements\":[]}".utf8)))
-        XCTAssertFalse(CaptureList.looksLikeCaptureList(Data("not json".utf8)))
-        XCTAssertThrowsError(try CaptureList.read(Data("{\"name\":\"t\"}".utf8), fileName: "t.json"))
+        XCTAssertTrue(CaptureManifest.looksLikeCaptureManifest(try fixture("capture-manifest-v1", "json")))
+        XCTAssertFalse(CaptureManifest.looksLikeCaptureManifest(Data("{\"name\":\"t\",\"lengthMM\":40,\"elements\":[]}".utf8)))
+        XCTAssertFalse(CaptureManifest.looksLikeCaptureManifest(Data("not json".utf8)))
+        XCTAssertThrowsError(try CaptureManifest.read(Data("{\"name\":\"t\"}".utf8), fileName: "t.json"))
     }
 
     // MARK: Sizes, dates and duplicates
 
     func testSizeLimits() throws {
-        let long = String(repeating: "n", count: CaptureList.Limits.maxNameCharacters)
+        let long = String(repeating: "n", count: CaptureManifest.Limits.maxNameCharacters)
         XCTAssertNoThrow(try make([item(long)]))
         assertInvalid([item(long + "n")], "limit is 60")
         assertInvalid([item("Salt", note: String(repeating: "n", count: 81))], "limit is 80")
@@ -116,7 +116,7 @@ final class CaptureListTests: XCTestCase {
         XCTAssertNoThrow(try make(hundred))
         assertInvalid(hundred + [item("One more")], "limit is 100")
         assertInvalid((1...11).map { item("Bulk \($0)", 50) }, "limit is 500")
-        XCTAssertThrowsError(try make([])) { XCTAssertEqual($0 as? CaptureListError, .empty) }
+        XCTAssertThrowsError(try make([])) { XCTAssertEqual($0 as? CaptureManifestError, .empty) }
         // Counted in characters people see as code points: an emoji is one.
         XCTAssertNoThrow(try make([item(String(repeating: "🧂", count: 60))]))
         assertInvalid([item(String(repeating: "🧂", count: 61))], "limit is 60")
@@ -124,11 +124,11 @@ final class CaptureListTests: XCTestCase {
 
     func testDatesAreCalendarDatesKeptAsTyped() throws {
         for ok in ["2026-12-06", "2028-02-29", "1970-01-01", "2199-12-31", "2026-04-30"] {
-            XCTAssertTrue(CaptureList.isCalendarDate(ok), ok)
+            XCTAssertTrue(CaptureManifest.isCalendarDate(ok), ok)
         }
         for bad in ["2027-02-29", "2026-02-30", "2026-13-01", "2026-00-10", "2026-04-31", "2026-1-1", "12/31/2026", "2026-12-06T00:00:00Z",
                     "1969-12-31", "2200-01-01", "2026-12-6 ", "", "٢٠٢٦-١٢-٠٦"] {
-            XCTAssertFalse(CaptureList.isCalendarDate(bad), bad)
+            XCTAssertFalse(CaptureManifest.isCalendarDate(bad), bad)
         }
         assertInvalid([item("Milk", date: "2026-02-30")], "real date")
         let request = try make([item("Milk", 2, date: "2026-12-31")])
@@ -161,8 +161,8 @@ final class CaptureListTests: XCTestCase {
     // MARK: Typed lists
 
     func testTypedListReadsCommonShapesAndSaysWhatItMerged() throws {
-        let data = try fixture("capture-list-notes", "txt")
-        let read = try CaptureList.read(data, fileName: "Pantry walk.txt", now: Date(timeIntervalSince1970: 1_796_581_800))
+        let data = try fixture("capture-manifest-notes", "txt")
+        let read = try CaptureManifest.read(data, fileName: "Pantry walk.txt", now: Date(timeIntervalSince1970: 1_796_581_800))
         XCTAssertEqual(read.request.title, "Pantry walk")
         XCTAssertEqual(read.request.createdAt, "2026-12-06T18:30:00Z")
         XCTAssertEqual(read.request.items.map(\.name), ["Smoked Paprika", "007 Bond Spice", "Salt", "Café – 烧", "Oregano"])
@@ -173,12 +173,12 @@ final class CaptureListTests: XCTestCase {
         XCTAssertEqual(read.notices.count, 1)
         XCTAssertTrue(read.notices[0].contains("line 6"), read.notices[0])
         // The result is an ordinary request: it round-trips like any other.
-        XCTAssertEqual(try CaptureList.decode(read.request.encoded()), read.request)
+        XCTAssertEqual(try CaptureManifest.decode(read.request.encoded()), read.request)
     }
 
     func testTypedListErrorsNameTheLine() throws {
         func fails(_ text: String, _ needle: String, line: UInt = #line) {
-            XCTAssertThrowsError(try CaptureList.fromText(text, title: "t"), line: line) {
+            XCTAssertThrowsError(try CaptureManifest.fromText(text, title: "t"), line: line) {
                 XCTAssertTrue(String(describing: $0).contains(needle), "\($0)", line: line)
             }
         }
@@ -187,9 +187,9 @@ final class CaptureListTests: XCTestCase {
         fails("Salt\nMilk, 1, 2026-02-30", "Line 2")
         fails("Salt, 1, 2026-12-31, ok\nMilk x100", "Line 2")
         fails("# only a comment\n\n", "no items")
-        XCTAssertEqual(try CaptureList.fromText("\u{FEFF}Salt\r\nPepper x2\r\n", title: "t").request.items.map(\.quantity), [1, 2])
-        XCTAssertEqual(try CaptureList.fromText("Quantity\nName", title: "t").request.items.map(\.name), ["Quantity", "Name"], "no header unless both words are there")
-        XCTAssertEqual(try CaptureList.fromText("\"Soup, tomato\", 2", title: "t").request.items.first?.name, "Soup, tomato")
+        XCTAssertEqual(try CaptureManifest.fromText("\u{FEFF}Salt\r\nPepper x2\r\n", title: "t").request.items.map(\.quantity), [1, 2])
+        XCTAssertEqual(try CaptureManifest.fromText("Quantity\nName", title: "t").request.items.map(\.name), ["Quantity", "Name"], "no header unless both words are there")
+        XCTAssertEqual(try CaptureManifest.fromText("\"Soup, tomato\", 2", title: "t").request.items.first?.name, "Soup, tomato")
     }
 
     // MARK: Fit with the local request inbox
@@ -215,7 +215,61 @@ final class CaptureListTests: XCTestCase {
             XCTAssertTrue((1...50).contains(try XCTUnwrap(object["copies"] as? Int)))
             XCTAssertLessThanOrEqual((try XCTUnwrap(object["requester"] as? String)).count, 60)
         }
-        XCTAssertEqual(CaptureList.Limits.maxQuantity, 50, "no item can ask for more copies than the inbox allows")
+        XCTAssertEqual(CaptureManifest.Limits.maxQuantity, 50, "no item can ask for more copies than the inbox allows")
+    }
+
+    private func inboxFixture() throws -> [[String: Any]] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("capture-manifest-v1.inbox-requests", "json")) as? [[String: Any]])
+    }
+
+    /// The expected requests were derived from the manifest fixture by a separate script, as plain JSON in the
+    /// shape docs/LABEL-REQUESTS.md documents. Until both types are on one branch this is the shared contract.
+    func testSelectedItemsBecomeTheExactInboxJSONWithStableIDs() throws {
+        let manifest = try CaptureManifest.decode(try fixture("capture-manifest-v1", "json"))
+        let expected = try inboxFixture()
+        let all = manifest.inboxRequests()
+        XCTAssertEqual(all.count, expected.count)
+        for (request, want) in zip(all, expected) {
+            let got = try XCTUnwrap(JSONSerialization.jsonObject(with: request.data) as? [String: Any])
+            XCTAssertEqual(NSDictionary(dictionary: got), NSDictionary(dictionary: want), request.itemID)
+            XCTAssertEqual(request.fileName, "\(request.itemID).supvanrequest")
+        }
+        // A selection keeps list order and only those items.
+        let picked = Set([manifest.items[4].id, manifest.items[1].id])
+        XCTAssertEqual(manifest.inboxRequests(selecting: picked).map(\.itemID), [manifest.items[1].id, manifest.items[4].id])
+        XCTAssertEqual(manifest.inboxRequests(selecting: []).count, 0)
+        XCTAssertEqual(manifest.inboxRequests(selecting: ["not-an-item"]).count, 0)
+        // Sorted keys: the same bytes on every run.
+        XCTAssertEqual(String(decoding: all[1].data, as: UTF8.self),
+                       "{\"copies\":5,\"id\":\"\(manifest.items[1].id)\",\"requester\":\"Pantry walk\",\"text\":\"007 Bond Spice Mix\",\"version\":1}")
+    }
+
+    func testTransferringTheSameManifestAgainHasTheSameRequestIdentity() throws {
+        let data = try fixture("capture-manifest-v1", "json")
+        let first = try CaptureManifest.decode(data)
+        let again = try CaptureManifest.decode(first.encoded())          // saved and sent on
+        let viaRead = try CaptureManifest.read(data, fileName: "other-name.json").request   // a different file name
+        XCTAssertEqual(first.inboxRequests().map(\.data), again.inboxRequests().map(\.data))
+        XCTAssertEqual(first.inboxRequests().map(\.data), viaRead.inboxRequests().map(\.data))
+        // Re-exporting an unchanged list later changes only the time, so the content digest is unchanged.
+        let reexported = try CaptureManifest(id: first.id, title: first.title, createdAt: "2030-01-01T00:00:00Z", items: first.items)
+        XCTAssertNotEqual(reexported.digest, first.digest)
+        XCTAssertEqual(reexported.contentDigest, first.contentDigest)
+        XCTAssertEqual(reexported.inboxRequests().map(\.data), first.inboxRequests().map(\.data))
+    }
+
+    func testTypedListsGetStableIdentitiesFromTheirContent() throws {
+        let text = String(decoding: try fixture("capture-manifest-notes", "txt"), as: UTF8.self)
+        let a = try CaptureManifest.fromText(text, title: "Pantry", now: Date(timeIntervalSince1970: 1_796_581_800)).request
+        let b = try CaptureManifest.fromText(text.replacingOccurrences(of: "\n", with: "\r\n"), title: "Pantry", now: Date(timeIntervalSince1970: 1_800_000_000)).request
+        XCTAssertEqual(a.id, b.id, "line endings and import time do not change identity")
+        XCTAssertEqual(a.items.map(\.id), b.items.map(\.id))
+        XCTAssertEqual(a.contentDigest, b.contentDigest)
+        XCTAssertEqual(a.inboxRequests().map(\.data), b.inboxRequests().map(\.data))
+        XCTAssertTrue(a.items.allSatisfy { CaptureManifest.isIdentifier($0.id) })
+        let other = try CaptureManifest.fromText(text + "Pepper\n", title: "Pantry").request
+        XCTAssertNotEqual(a.id, other.id)
+        XCTAssertTrue(Set(a.items.map(\.id)).isDisjoint(with: other.items.map(\.id)), "another list never reuses an inbox request id")
     }
 
     // MARK: Review and staging
@@ -234,8 +288,8 @@ final class CaptureListTests: XCTestCase {
     }
 
     func testTimestampIsUTCAndFixedWidth() {
-        XCTAssertEqual(CaptureList.timestamp(Date(timeIntervalSince1970: 0)), "1970-01-01T00:00:00Z")
-        XCTAssertEqual(CaptureList.timestamp(Date(timeIntervalSince1970: 1_796_581_800)), "2026-12-06T18:30:00Z")
+        XCTAssertEqual(CaptureManifest.timestamp(Date(timeIntervalSince1970: 0)), "1970-01-01T00:00:00Z")
+        XCTAssertEqual(CaptureManifest.timestamp(Date(timeIntervalSince1970: 1_796_581_800)), "2026-12-06T18:30:00Z")
     }
 
     // MARK: What this Mac has already staged
@@ -249,25 +303,27 @@ final class CaptureListTests: XCTestCase {
     func testLedgerRemembersAStagingAcrossRelaunchAndSeparatesRepeatsFromEdits() throws {
         let dir = try temporaryDirectory()
         let request = try make([item("Salt", 2)])
-        let ledger = CaptureListLedger(directory: dir)
+        let ledger = CaptureManifestLedger(directory: dir)
         XCTAssertEqual(try ledger.status(of: request), .new)
         try ledger.record(request, labels: 2, at: Date(timeIntervalSince1970: 1_796_581_800))
 
-        let relaunched = CaptureListLedger(directory: dir)
+        let relaunched = CaptureManifestLedger(directory: dir)
         guard case .alreadyStaged(let entry) = try relaunched.status(of: request) else { return XCTFail("expected a repeat") }
         XCTAssertEqual(entry.labels, 2)
         XCTAssertEqual(entry.stagedAt, Date(timeIntervalSince1970: 1_796_581_800))
 
-        let edited = try CaptureList(id: id1, title: "Test list", createdAt: stamp, items: [item("Salt", 3)])
+        let reexported = try CaptureManifest(id: id1, title: "Test list", createdAt: "2027-01-01T00:00:00Z", items: request.items)
+        guard case .alreadyStaged = try relaunched.status(of: reexported) else { return XCTFail("an unchanged re-export is a repeat") }
+        let edited = try CaptureManifest(id: id1, title: "Test list", createdAt: stamp, items: [item("Salt", 3)])
         guard case .changedSinceStaged = try relaunched.status(of: edited) else { return XCTFail("expected a changed request") }
-        let other = try CaptureList(id: id2, title: "Test list", createdAt: stamp, items: request.items)
+        let other = try CaptureManifest(id: id2, title: "Test list", createdAt: stamp, items: request.items)
         XCTAssertEqual(try relaunched.status(of: other), .new)
     }
 
     func testLedgerNeverReplacesAFileItCannotRead() throws {
         let dir = try temporaryDirectory()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let ledger = CaptureListLedger(directory: dir)
+        let ledger = CaptureManifestLedger(directory: dir)
         let request = try make([item("Salt")])
         for damaged in ["{ not json", "{\"version\":9,\"entries\":[]}"] {
             try Data(damaged.utf8).write(to: ledger.file)
@@ -279,14 +335,14 @@ final class CaptureListTests: XCTestCase {
 
     func testLedgerKeepsOnlyTheNewestEntries() throws {
         let dir = try temporaryDirectory()
-        let ledger = CaptureListLedger(directory: dir)
-        for index in 0..<(CaptureListLedger.maxEntries + 5) {
-            let request = try CaptureList(id: UUID().uuidString.lowercased(), title: "List \(index)", createdAt: stamp, items: [item("Salt")])
+        let ledger = CaptureManifestLedger(directory: dir)
+        for index in 0..<(CaptureManifestLedger.maxEntries + 5) {
+            let request = try CaptureManifest(id: UUID().uuidString.lowercased(), title: "List \(index)", createdAt: stamp, items: [item("Salt")])
             try ledger.record(request, labels: 1, at: Date(timeIntervalSince1970: Double(index)))
         }
         let entries = try ledger.entries()
-        XCTAssertEqual(entries.count, CaptureListLedger.maxEntries)
+        XCTAssertEqual(entries.count, CaptureManifestLedger.maxEntries)
         XCTAssertEqual(entries.first?.title, "List 5")
-        XCTAssertEqual(entries.last?.title, "List \(CaptureListLedger.maxEntries + 4)")
+        XCTAssertEqual(entries.last?.title, "List \(CaptureManifestLedger.maxEntries + 4)")
     }
 }
