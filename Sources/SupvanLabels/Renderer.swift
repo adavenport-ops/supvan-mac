@@ -12,10 +12,14 @@ public struct RenderResult: Sendable {
 public enum Renderer {
     public static func render(_ t: Template, record: [String: String] = [:],
                               dateContext: LabelDateContext = .init()) throws -> RenderResult {
+        try renderResolved(t.filled(with: record, dateContext: dateContext))
+    }
+
+    /// Draw a template returned by Template.filled. Field values are literal, even when they contain braces.
+    public static func renderResolved(_ t: Template) throws -> RenderResult {
         guard (5...Template.maximumLengthMM).contains(t.lengthMM), (8...headDots).contains(t.heightDots) else {
             throw LabelError.template("Invalid label dimensions")
         }
-        let t = try t.filled(with: record, dateContext: dateContext)
         var c = Canvas(width: t.widthDots, height: t.heightDots)
         var warnings: [String] = []
         for (n, e) in t.elements.enumerated() {

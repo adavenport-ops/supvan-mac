@@ -146,6 +146,16 @@ final class MCPTests: XCTestCase {
         XCTAssertEqual(tools.pendingCount, 0)
     }
 
+    func testFieldsWithLiteralBracesSurvivePreviewAndStaging() async throws {
+        let args: JSON = ["template": "numbered-storage", "fields": ["number": "BIN-{{A}}"]]
+        let preview = try await call("preview_label", args)
+        let staged = try await call("print_labels", args)
+        XCTAssertEqual(preview["isError"], false, text(preview))
+        XCTAssertEqual(staged["isError"], false, text(staged))
+        XCTAssertEqual(preview["content"]?.array?.last, staged["content"]?.array?.last)
+        XCTAssertTrue(backend.printer.writes.isEmpty)
+    }
+
     func testHouseholdKitProofAndStageShareOrderedPages() async throws {
         let items: JSON = [["end_a": "Desk", "end_b": "Switch", "id": "ETH"]]
         let proof = try await call("build_household_kit", ["kit": "cable_pairs", "items": items, "copies": 3])
