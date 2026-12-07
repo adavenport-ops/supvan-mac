@@ -15,7 +15,8 @@ final class IconTests: XCTestCase {
         let names = [
             "cable-bin", "chili-pepper", "dishwasher-top-rack", "freezer-bag",
             "freezer-safe", "hand-wash", "linen-stack", "microwave-safe",
-            "no-tumble-dry", "nut-free", "pantry-jar", "parts-drawer", "seed-packet",
+            "moving-box", "no-tumble-dry", "nut-free", "pantry-jar", "parts-drawer",
+            "plant-stake", "seed-packet", "wire-flag",
         ]
         XCTAssertEqual(Icons.search("", setID: "home").map(\.name), names)
         XCTAssertTrue(Icons.search("", setID: "brands", includeBrands: false).isEmpty)
