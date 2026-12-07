@@ -5,7 +5,7 @@ import SupvanLabels
 import SwiftUI
 
 // Designer proof: the label at true size on this display, and on a simulated
-// tape. A separate sheet from the editing canvas, so nothing here changes the
+// tape. The Proof tab sits beside Edit and Compare. It preserves the
 // design, the dots, or the Inspector. It draws from the rendered Bitmap by
 // value and never writes back.
 
@@ -52,7 +52,6 @@ enum ProofZoom: String, CaseIterable, Identifiable {
 struct DesignerProofView: View {
     @ObservedObject var m: DesignerModel
     @StateObject private var display: DisplayScaleModel
-    @Environment(\.dismiss) private var dismiss
     @AppStorage("proofLook") private var look: ProofLook = .paper
     @Binding private var substrate: PaperSubstrate
     @AppStorage("proofZoom") private var zoom: ProofZoom = .actual
@@ -77,7 +76,7 @@ struct DesignerProofView: View {
             Divider()
             footer
         }
-        .frame(minWidth: 840, idealWidth: 900, minHeight: 460, idealHeight: 560)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ScreenObserver { display.update(screen: $0) })
         .sheet(isPresented: $calibrating) { DisplayCalibrationView(model: display) }
     }
@@ -99,7 +98,6 @@ struct DesignerProofView: View {
             }
             .pickerStyle(.segmented).fixedSize().accessibilityLabel("Proof size")
             .help("Actual size draws the label at its printed length on this display, using the display size shown below")
-            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).fixedSize()
         }
         .padding(.horizontal, 14).padding(.vertical, 9)
     }

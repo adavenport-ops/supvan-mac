@@ -6,6 +6,8 @@ Choose **Designer** in the main window or press Shift-Command-D. You can visit Q
 
 The canvas shows the 1-bit bitmap the printer receives. **Fit to Window** shows the whole label as you resize the window or inspector. Choose a fixed magnification up to 12× to inspect a detail. Red marks dots the head cannot print: one column at each end on the default e-series profile, or 16 columns and four rows on g15. The grid appears at six points per dot, with a darker line every millimetre.
 
+Use **Edit**, **Proof** and **Compare** above the canvas to switch views in the same window. Proof uses the width of the workspace for the actual-size preview. Return to Edit to continue with the same layers and field values.
+
 ## Proof: actual size and tape look
 
 Choose **Proof** in the toolbar (Command-0). It opens a separate sheet over the editor, so it never changes the design, the dots or the Inspector.
