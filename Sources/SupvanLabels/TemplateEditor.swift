@@ -108,6 +108,14 @@ public struct TemplateEditor: Sendable {
         }
     }
 
+    /// Step through the stack from front to back with the same order as the Layers inspector.
+    public mutating func selectAdjacentLayer(forward: Bool) {
+        let count = template.elements.count
+        guard count > 0 else { return }
+        let next = forward ? (selectedIndices.first ?? count) - 1 : (selectedIndices.last ?? -1) + 1
+        select((next + count) % count)
+    }
+
     public mutating func selectAll() {
         endDrag()
         selectedIndices = IndexSet(integersIn: template.elements.indices)

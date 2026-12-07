@@ -127,3 +127,9 @@ To illustrate a draft, ask for `a cat icon` or `an icon of a turtle`. For exampl
 Choose **Numbered storage** in the template gallery for a 45 mm bin or box label. In the Designer, open **Add to Queue → Numbered series…**, choose the field to number, enter the first value and select a count from 1 to 200. Starting at `BIN-001` with a count of six produces `BIN-001` through `BIN-006` and estimates 270 mm of continuous tape. Use **Last** to check the longest identifier before queueing.
 
 To number your own design, use the same field (for example `{{number}}`) in any text, QR or barcode layers that should change together. The trailing digits increment and keep their original minimum width. Every other field keeps its Designer value. The queue receives one copy of each identifier, in order, ready for the usual cut and print controls.
+
+## Editing and comparing a design
+
+Use the **Label** inspector for stock, dimensions and field values. **Layers** lists the stack from front to back and shows controls for the selection. With the canvas focused, press **]** for the next layer or **[** for the previous one. Arrow keys move the selection by one dot, or one millimetre with Shift. Layer rows expose their type, contents, position and size to VoiceOver. Hatched bands mark the printer’s unprintable area.
+
+Switch the canvas to **Compare** to inspect the original and current artwork at the same scale. Separate added-ink and removed-ink proofs include changes beyond the end of a shortened label. Saving establishes the new comparison baseline. When the most recent physical print in History includes a complete stored page, choose **Compare with → Last print** to compare the current layout with the dots sent for that label. Short artwork is centred on its full tape page for this comparison.
