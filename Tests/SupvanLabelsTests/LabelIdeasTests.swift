@@ -131,6 +131,17 @@ final class LabelIdeasTests: XCTestCase {
         XCTAssertEqual(literal?.draft.subtitle, "Drawer 02")
     }
 
+    func testEveryExampleGivesSeveralIdeasOnCommonLengths() {
+        for example in LabelIdeas.examples {
+            for lengthMM in [40, 50] {
+                let label = Template(name: "Idea", lengthMM: lengthMM, elements: [], tape: "continuous")
+                let ideas = LabelIdeas.suggest(example.prompt, on: label, dateContext: fixedDate)
+                XCTAssertGreaterThanOrEqual(ideas.count, 3, "\(example.name) at \(lengthMM) mm")
+                XCTAssertFalse(ideas[0].isSmall, "\(example.name) at \(lengthMM) mm")
+            }
+        }
+    }
+
     func testShortTitlesAndCase() {
         XCTAssertEqual(LabelIdeas.shortened("Assorted Christmas decorations"), "Xmas decs")
         XCTAssertEqual(LabelIdeas.shortened("Spare keys"), "Keys")

@@ -101,7 +101,21 @@ public struct LabelIdea: Equatable, Sendable, Identifiable {
     public var isSmall: Bool { titleCapHeightMM.map { $0 < LabelIdeas.comfortableCapHeightMM } ?? false }
 }
 
+/// A loose request that shows what the idea engine does, offered as a one-tap example.
+public struct LabelIdeaExample: Equatable, Sendable, Identifiable {
+    public let name: String
+    public let prompt: String
+    public var id: String { name }
+}
+
 public enum LabelIdeas {
+    public static let examples: [LabelIdeaExample] = [
+        .init(name: "Spice jar", prompt: "smoked paprika, opened today"),
+        .init(name: "Leftovers", prompt: "chicken soup, use within 3 days"),
+        .init(name: "Keys", prompt: "spare keys for the shed"),
+        .init(name: "Laptop", prompt: "laptop, serial C02XK1ABJG5H"),
+    ]
+
     /// Cap height below which a title is hard to read at arm's length.
     public static let comfortableCapHeightMM = 2.0
     public static let titleLimit = 40

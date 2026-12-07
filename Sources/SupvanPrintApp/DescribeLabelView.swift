@@ -217,8 +217,12 @@ struct DescribeLabelView: View {
     }
 
     private func generate() {
+        generate(request: prompt)
+    }
+
+    private func generate(request raw: String) {
         guard work == nil else { return }
-        let request = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let request = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !request.isEmpty else { return }
         guard request.count <= 2000 else {
             problem = "Use up to 2,000 characters for a description."
@@ -386,6 +390,21 @@ struct DescribeLabelView: View {
                             .accessibilityLabel("Use the open label’s title, date, QR payload and artwork to compare alternatives")
                             .help("Compare layout alternatives using the literal facts from the open label")
                     }
+                }
+                .controlSize(.small).disabled(work != nil)
+
+                HStack(spacing: 8) {
+                    Text("Ideas for").font(.callout).foregroundStyle(.secondary)
+                    ForEach(LabelIdeas.examples) { example in
+                        Button(example.name) {
+                            prompt = example.prompt
+                            problem = nil
+                            generate(request: example.prompt)
+                        }
+                        .accessibilityLabel("Show ideas for \(example.prompt)")
+                        .help(example.prompt)
+                    }
+                    Spacer(minLength: 0)
                 }
                 .controlSize(.small).disabled(work != nil)
 
