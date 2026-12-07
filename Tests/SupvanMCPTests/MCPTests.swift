@@ -361,6 +361,30 @@ final class MCPTests: XCTestCase {
         XCTAssertTrue(text(missing).contains("sku"))
     }
 
+    func testFrameAndStampLayersPreviewAndStageFromTemplateJSON() async throws {
+        let stamp = PackedBitmap(Bitmap(width: 16, height: 16) { x, y in x == y || x + y == 15 })
+        let encoded = try JSONEncoder().encode(stamp)
+        let bitmap = try JSON.parse(encoded)
+        for mm in [35, 55] {
+            let template: JSON = ["version": 1, "name": "Jar", "lengthMM": .number(Double(mm)), "heightDots": 96, "elements": [
+                ["type": "frame", "x": 2, "y": 3, "w": .number(Double(mm * 8 - 4)), "h": 92, "style": "notched", "followsLabel": true],
+                ["type": "text", "x": 40, "y": 24, "w": .number(Double(mm * 8 - 120)), "h": 48, "text": "{{item}}", "size": 32, "fit": true],
+                ["type": "image", "x": 12, "y": 40, "bitmap": bitmap],
+            ]]
+            let preview = try await call("preview_label", ["template_json": template, "fields": ["item": "Jam"]])
+            XCTAssertEqual(preview["isError"], false, text(preview))
+            XCTAssertEqual(preview["content"]?.array?.filter { $0["type"] == "image" }.count, 1)
+            XCTAssertFalse(text(preview).contains("warning"), text(preview))
+            let staged = try await call("print_labels", ["template_json": template, "fields": ["item": "Jam"]])
+            XCTAssertEqual(staged["isError"], false, text(staged))
+        }
+        XCTAssertTrue(backend.printer.writes.isEmpty, "staging never prints")
+        let bad: JSON = ["version": 1, "name": "Bad", "lengthMM": 30, "heightDots": 96, "elements": [
+            ["type": "frame", "x": 0, "y": 0, "w": 100, "h": 50, "style": "zigzag"]]]
+        let refused = try await call("preview_label", ["template_json": bad])
+        XCTAssertEqual(refused["isError"], true)
+    }
+
     func testPNGStructure() {
         let b = Bitmap(width: 3, height: 2) { x, y in x == y }
         let png = [UInt8](PNG.encode(b, scale: 2))

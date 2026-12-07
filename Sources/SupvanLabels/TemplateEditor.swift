@@ -23,6 +23,7 @@ extension Template.Element {
         case .qr: return "QR code"
         case .icon: return "Icon"
         case .image: return "Image"
+        case .frame: return "Frame"
         }
     }
 
@@ -38,6 +39,7 @@ extension Template.Element {
             i.x += Int(Int32(clamping: dx))
             i.y += Int(Int32(clamping: dy))
             return .image(i)
+        case .frame(var f): f.x += dx; f.y += dy; return .frame(f)
         }
     }
 
@@ -51,6 +53,7 @@ extension Template.Element {
         case "barcode": return .barcode(.init(x: x, y: y, h: 40, data: "12345678"))
         case "qr": return .qr(.init(x: x, y: y, size: 80, data: "https://example.com"))
         case "icon": return .icon(.init(x: x, y: y, size: 48, name: "star"))
+        case "frame": return .frame(.init(x: x, y: y, w: 160, h: 80, style: .rounded))
         default: return nil
         }
     }
@@ -162,7 +165,14 @@ public struct TemplateEditor: Sendable {
     public func hit(x: Int, y: Int, record: [String: String] = [:]) -> Int? {
         template.elements.indices.reversed().first { i in
             let b = bounds(at: i, record: record)
-            return b.contains(x, y, slop: min(b.w, b.h) < 6 ? 3 : 0)
+            guard b.contains(x, y, slop: min(b.w, b.h) < 6 ? 3 : 0) else { return false }
+            // A frame is hit on its border only, so the layers inside it stay selectable.
+            if case .frame(let f) = template.elements[i] {
+                let dot = ElementTransform(frame: f.unrotatedFrame, rotation: f.rotation ?? .upright)
+                    .sourceRect(for: DotRect(x: x, y: y, w: 1, h: 1))
+                return !f.interior.contains(dot.x, dot.y)
+            }
+            return true
         }
     }
 

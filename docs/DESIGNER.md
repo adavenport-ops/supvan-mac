@@ -26,7 +26,7 @@ If you have changed the layout or a template field, opening another file, choosi
 
 | Action | How |
 |---|---|
-| Add | Choose **Add Layer** in the toolbar for text, dates, images, icons, QR codes, barcodes, boxes and lines. |
+| Add | Choose **Add Layer** in the toolbar for text, dates, images, icons, stamps, QR codes, barcodes, boxes, lines and frames. |
 | Select | Click the topmost layer on the canvas or a row in Layers. Command-click or Shift-click toggles individual layers. Click empty canvas or press Escape to clear. |
 | Select all | **Edit → Select All** (Command-A) selects all layers. In a text field it selects the text. |
 | Move | Drag a selected layer to move the whole selection. Snap applies to the group's top-left corner in 1-dot or 1 mm (8-dot) increments. A whole drag is one undo step. |
@@ -36,6 +36,8 @@ If you have changed the layout or a template field, opening another file, choosi
 | Rotate | Click **Left** or **Right** in the inspector to turn the selection by 90°. A multi-selection turns as one group and keeps its top-left bound fixed. |
 | Order | Bring Forward and Send Backward in the inspector move selected layers one step while preserving their drawing order. |
 | Undo, redo | Command-Z, Shift-Command-Z. 200 steps. |
+| Stamps | **Add Layer → Stamp…** opens the pixel stamp editor (see below). |
+| Frames | **Add Layer → Frame** adds a decorative border sized to the printable part of the label. |
 | Icons | **Add Layer → Icon…** opens a searchable picker over household pictograms, 2,506 Lucide icons and 3,263 brand marks. |
 | Rating marks | **Add Layer → Rating Marks…** inserts repeated 1-bit marks (such as three chili peppers or stars) or translates supported emoji in one undoable edit. |
 
@@ -54,6 +56,20 @@ Choose **Add Layer → Rating Marks…** to insert 1 to 5 repeated monochrome ma
 Choose **Add Layer → Image…** and select a PNG, BMP, GIF or TIFF up to 2,400 × 96 pixels. The designer converts the first frame to monochrome using the current print threshold. Each pixel occupies one printer dot. White and transparent pixels leave the layer below visible. If ink extends past the label, the renderer warns and keeps the visible portion at its original size.
 
 Move the image by dragging, nudging or entering its X and Y position in the inspector. The template embeds the monochrome dots, so the original file can be moved or deleted after import.
+
+## Pixel stamps
+
+**Add Layer → Stamp…** opens a pixel editor where each cell is one printer dot. Draw with the pencil, eraser, line, rectangle and filled rectangle. A stamp is 16 to 88 dots on each side (width and height are set separately; **New** starts a blank square at 16, 24, 32, 48, 64 or 88). **Mirror left/right** and **Mirror top/bottom** repeat every mark across the centre lines, erasing included. **Remove 1-Dot Speckles** deletes inked dots with no inked neighbour (diagonals count), the single dots a thermal head prints unevenly. Undo and redo cover each stroke and each whole-grid action.
+
+Name the drawing and choose **Save Stamp**. Stamps are kept in `~/Library/Application Support/SupvanMac/stamps.json` on this Mac, newest first under **My Stamps**. Click one to edit it (**Save Changes** updates it in place, **Save as New** keeps the original), or Control-click to insert or delete it. A damaged file is renamed `stamps.damaged-<n>.json` and never overwritten.
+
+**Insert in Label** embeds the dots as an ordinary image layer at their native size, so the drawing prints exactly as it looks in the grid. Because the dots live in the label, editing or deleting a stamp later does not change labels that already use it, and a saved label opens on any Mac. The stamp stays at its inserted size; move it like any image.
+
+## Frames
+
+**Add Layer → Frame** offers six styles: Rounded Border, Double Line, Apothecary Notch (ticket corners), Dashed Cut Guide, Corner Brackets and Corner Flourish. A new frame is sized to the printable area of the selected profile with a 1-dot margin, so on the E11 nothing lands in the unprintable top rows or end columns. The inspector shows **Clear inside**: the rectangle no frame ink enters, for text and artwork.
+
+A frame marked **Resize with label length** keeps its margins when you change the label length (or height) in the inspector: lengthen a 35 mm label to 55 mm and the border stretches with it, with the same dots at the corners. Turn it off to keep the frame where it is. Other layers never move. Click a frame's border to select it; clicking inside selects the layers it surrounds.
 
 ## Copy layers between labels
 
