@@ -30,6 +30,7 @@ final class DesignerModel: ObservableObject {
         let profile: ProtocolProfile
     }
     @Published var draftRequest: DraftRequest?
+    @Published var showHouseholdKits = false
 
     func beginDescription() {
         guard draftRequest == nil else { return }
@@ -328,6 +329,7 @@ struct DesignerView: View {
                 Menu {
                     Button("This label") { m.addToQueue(app) }
                     Button("Numbered series…") { showSeries = true }
+                    Button("Household kits…") { m.showHouseholdKits = true }
                     Button("One per row of a CSV or Excel file…") {
                         guard let file = m.chooseSpreadsheet() else { return }
                         let templateID = m.fileURL?.standardizedFileURL.path
@@ -349,6 +351,12 @@ struct DesignerView: View {
         .sheet(isPresented: $showSeries) {
             NumberedLabelsView(template: m.template, values: m.designValues, profile: m.profile, gapMM: app.estimatedGapMM) { labels in
                 app.add(rendered: labels, requiredTape: m.template.tapeHint)
+                app.workspacePage = .queue
+            }
+        }
+        .sheet(isPresented: $m.showHouseholdKits) {
+            HouseholdKitsView(profile: m.profile, gapMM: app.estimatedGapMM) { labels, tape in
+                app.add(rendered: labels, requiredTape: tape)
                 app.workspacePage = .queue
             }
         }
