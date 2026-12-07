@@ -452,6 +452,8 @@ struct StatusMenu: View {
             app.openPersonalTemplate(slug)
         }
         Divider()
+        Button("Fill and Print Form…") { app.openFormStation() }
+        Button("Capture & Import…") { app.openCaptureTray() }
         Button("Household Kits…") { app.openHouseholdKits() }
         Button("Describe a Label…") { app.describeLabel() }
         Button("Label Designer") { app.showWorkspace(.designer) }

@@ -199,6 +199,10 @@ For a hand-cut label, Scan Back can also align distinct words across two or more
 
 In Queue, choose **Contact Sheet…** below the pending list to preview a numbered contact sheet of all waiting labels with identifiers, copy counts, cut/die-cut boundaries, estimated tape and tracked roll usage. Large queues paginate automatically at up to 24 labels per page while keeping every pending label in the full manifest so none are silently omitted. You can export the active page as a 1-bit PNG.
 
+## Fill and print without editing
+
+To let someone change the words on a saved template while its layout stays locked, use **File → Fill and Print Form…** (or **Templates → Fill and Print Form…** here). Operators fill the named fields, review the exact dots and copies, and add one label to the queue; the template is never changed. **Edit Original in Designer…** is the route back here. [docs/FORM-STATION.md](FORM-STATION.md) also covers patch panel strips (**Templates → Patch Panel Strip…**).
+
 ## Household kits
 
 Open **File → Household Kits…**, the menu bar extra, or **Add to Queue → Household kits…** in the Designer to stage matched multi-label kits using the standard queue and tape estimate:
@@ -206,6 +210,17 @@ Open **File → Household Kits…**, the menu bar extra, or **Add to Queue → H
 - **Cable Pairs**: generates two 70 mm two-sided wrap flags per cable (`End A → End B` and `End B → End A`), with inverted emphasis on the local end and mirrored destination text, staged in paired order.
 - **Spice Rack**: locks every jar label to one shared font size so short and long names align across the rack, with optional frame, inverted pill and uppercase styles.
 - **Breaker Panel**: generates left/right alternating two-column switch labels with a locked title font size and inverted circuit number badges.
+
+## Nested strip layouts (opt-in)
+
+In Queue, choose **Nested Strip…** beside **Contact Sheet…** (or open it from the Batch Contact Sheet footer or **Pack as Strip…** inside **Household Kits…**) to combine compatible continuous-tape labels onto one or more bounded physical strips with printable cut marks and feed-direction markers. Default separate-label queueing is unchanged.
+
+- **Two-up rows** stacks two native-dot lanes across the 96-dot head separated by a horizontal centre slit channel (`42` dots per lane max on `eSeries` and `39` dots per lane max on `g15` at the default 4-dot cut clearance) and vertical cross-cuts between columns. **Single-row strip** keeps the full printable band (`94` rows on `eSeries`, `88` on `g15`) with vertical cross-cuts.
+- **1:1 native dots, never scaled**: imported photos and oversized labels are never resampled or cropped to force a fit; any label exceeding the lane or strip limit is refused with an explicit reason. Enable **90° rotation** to rotate narrow upright labels 90° clockwise dot-for-dot when they fit rotated.
+- **QR quiet zones and decode**: QR and Code 128 quiet zones (`4` modules for QR, `10` modules for Code 128) are checked on the emitted post-edge-loss raster and verified with Apple Vision on each cut-out slot. Any code whose quiet zone is compromised or fails to decode is refused.
+- **Die-cut restriction**: nested strips require continuous tape because die-cut rolls have pre-cut gaps and fixed boundaries. Selecting die-cut stock or including a die-cut label blocks staging with a clear notice.
+- **Accessible feed-direction markers and cut order**: an optional leading tab prints a solid `TOP` corner triangle, a left-pointing `FEED` arrow (`x = 0` exits the printer first), and a distinct cut pattern (`· · ·` lengthwise centre slit before `— —` vertical cross-cuts) strictly inside printable bounds.
+- **Exact tape comparison and explicit staging**: compare exact `QueuePlan` separate-print millimetres against strip millimetres alongside profile `edgeLoss` dot counts and cut/marker overhead. Choosing **Stage Strip in Queue** places continuous strip row(s) into the normal print/cut queue without printing automatically; packed source rows can be marked skipped non-destructively so originals stay recoverable.
 
 ## Editing and comparing a design
 

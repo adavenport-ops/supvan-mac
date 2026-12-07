@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Pantry jar",
+  "summary": "Household jar or tin: large Hyperlegible item name, opened date and best-before date",
+  "lengthMM": 45,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "item": "Plain flour", "opened": "2026-12-06", "best_before": "2027-06-06" },
+  "elements": [
+    { "type": "text", "x": 4, "y": 3, "w": 352, "h": 44, "text": "{{item}}", "size": 40, "font": "hyperlegible", "align": "center", "fit": true },
+    { "type": "line", "x1": 4, "y1": 50, "x2": 355, "y2": 50, "thickness": 2 },
+    { "type": "text", "x": 4, "y": 54, "w": 352, "h": 20, "text": "Opened {{opened}}", "size": 20, "font": "hyperlegible", "weight": "regular", "fit": true },
+    { "type": "text", "x": 4, "y": 74, "w": 352, "h": 22, "text": "Best before {{best_before}}", "size": 20, "font": "hyperlegible", "fit": true }
+  ]
+}
