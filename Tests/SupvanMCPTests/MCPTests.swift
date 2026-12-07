@@ -161,7 +161,22 @@ final class MCPTests: XCTestCase {
     func testToolList() async throws {
         let r = try await rpc("tools/list")
         let names = r["result"]?["tools"]?.array?.compactMap { $0["name"]?.string }
-        XCTAssertEqual(names, ["list_templates", "inspect_template", "patch_template", "search_household_catalogue", "lookup_household_item", "fill_template_form", "build_patch_panel_strip", "suggest_label_project", "build_project_label_set", "build_household_kit", "search_icons", "printer_status", "preview_label", "batch_contact_sheet", "print_labels", "test_pattern", "confirm_print"])
+        XCTAssertEqual(names, ["list_templates", "inspect_template", "patch_template", "search_household_catalogue", "lookup_household_item", "fill_template_form", "build_patch_panel_strip", "suggest_label_project", "suggest_label_ideas", "build_project_label_set", "build_household_kit", "search_icons", "printer_status", "preview_label", "batch_contact_sheet", "print_labels", "test_pattern", "confirm_print"])
+    }
+
+    func testLabelIdeasRenderWithoutStaging() async throws {
+        let r = try await call("suggest_label_ideas", ["description": "smoked paprika, opened today", "length_mm": 40, "limit": 3])
+        XCTAssertEqual(r["isError"], false, text(r))
+        let body = try JSON.parse(Data(text(r).utf8))
+        let ideas = try XCTUnwrap(body["ideas"]?.array)
+        XCTAssertFalse(ideas.isEmpty)
+        XCTAssertLessThanOrEqual(ideas.count, 3)
+        XCTAssertEqual(ideas.first?["title"]?.string, "Smoked paprika")
+        XCTAssertNotNil(ideas.first?["template_json"]?["elements"]?.array)
+        XCTAssertEqual(r["content"]?.array?.filter { $0["type"]?.string == "image" }.count, ideas.count)
+        let bad = try await call("suggest_label_ideas", ["description": "keys", "length_mm": 2])
+        XCTAssertEqual(bad["isError"], true)
+        XCTAssertTrue(backend.printer.writes.isEmpty)
     }
 
     func testDescribedHouseholdLabelMatchesStagedProofAndConfirmsOnce() async throws {
