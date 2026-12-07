@@ -12,7 +12,7 @@ final class PrinterDoctorAppTests: XCTestCase {
     private func makeIsolatedModel() throws -> (model: AppModel, dir: URL) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-doctor-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let suiteName = "supvan-doctor-test-\(UUID().uuidString)"
+        let suiteName = ThrowawayDefaults.suite("supvan-doctor-test")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         addTeardownBlock {
             ThrowawayDefaults.remove(suiteName)

@@ -17,7 +17,7 @@ final class CaptureImportFlowTests: XCTestCase {
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("supvan-capture-app-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defaultsSuite = "supvan-capture-tests-\(UUID().uuidString)"
+        defaultsSuite = ThrowawayDefaults.suite("supvan-capture-tests")
         defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsSuite))
     }
 

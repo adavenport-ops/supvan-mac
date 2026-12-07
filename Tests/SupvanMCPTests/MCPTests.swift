@@ -423,6 +423,7 @@ final class MCPTests: XCTestCase {
 
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
         let csv = dir.appendingPathComponent("rows.csv")
         try "item,sku\nWashers,2001\nSpacers,2002\nRivets,2003\n".write(to: csv, atomically: true, encoding: .utf8)
         let staged = try await call("print_labels", ["template_json": template, "data": .string(csv.path), "copies": 2])

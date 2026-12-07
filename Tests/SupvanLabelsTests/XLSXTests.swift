@@ -66,6 +66,7 @@ final class XLSXTests: XCTestCase {
     func testLoadPicksReaderByExtension() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
         let x = dir.appendingPathComponent("Food.XLSX")
         try fixture("assets.xlsx").write(to: x)
         XCTAssertEqual(try CSVTable.load(path: x.path, sheet: "Food").records.first?["item"], "Beef chilli")

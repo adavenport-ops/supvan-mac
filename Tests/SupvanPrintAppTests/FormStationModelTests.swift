@@ -235,7 +235,7 @@ final class FormStationModelTests: XCTestCase {
         let saved = try save("radio-unit-tag")
         let before = try Data(contentsOf: saved.fileURL)
         let log = directory.appendingPathComponent("frames.log")
-        let suite = "form-station-queue-" + UUID().uuidString
+        let suite = ThrowawayDefaults.suite("form-station-queue")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { ThrowawayDefaults.remove(suite) }
         let app = AppModel(persist: false, log: FrameLogFile(url: log), printDefaults: defaults)

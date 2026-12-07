@@ -84,7 +84,7 @@ Versioning: [SemVer](https://semver.org/).
 - `SupvanPrintApp`: SwiftUI app with queue, true-dot preview, remembered settings, debug panel.
 
 ### Fixed
-- **Test runs leave no preference files behind.** Throwaway preference suites in the app tests and the `--snapshots` renderer now delete their plist from `~/Library/Preferences` as well as clearing it (`ThrowawayDefaults`).
+- **Test runs leave no preference files or temporary folders behind.** Throwaway preference suites in the app tests and the `--snapshots` renderer live in a temporary folder of their own that is deleted afterwards, since macOS writes a deleted suite's plist back into `~/Library/Preferences` (`ThrowawayDefaults`). A model that does not save (tests, snapshots) deletes its temporary folder when it goes away.
 - A packaged app or a copied CLI would crash loading fonts, templates or icons: SwiftPM's `Bundle.module` only looks at the bundle root (where codesign forbids extra files) and the build directory. Resources now ship in `Contents/Resources` and `SupvanLabels` looks there first. CI checks the bundle, `codesign --verify --strict`, and runs `SupvanPrint --self-test` with the build directory hidden.
 - The "first and last dot are not printed" warning fired for every full-width image, including every template, even with nothing there. It now fires only when ink falls in the dropped columns (or, on g15, the dropped rows). Five starters had a 1-dot border in the dropped column; they are inset by one dot.
 - `e11print` frame log was always empty: `FrameLogFile.logger` held its file weakly, so the CLI's log file was freed as soon as the channel was built. The logger now keeps the file alive.

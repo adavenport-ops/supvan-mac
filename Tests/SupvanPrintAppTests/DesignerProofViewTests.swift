@@ -12,7 +12,7 @@ final class DesignerProofViewTests: XCTestCase {
 
     @MainActor
     private func isolatedModel(reportedMM: Double? = 302, probe: DisplayIdentity? = nil) throws -> (DisplayScaleModel, UserDefaults, () -> DisplayScaleModel) {
-        let suite = "supvan-proof-\(UUID().uuidString)"
+        let suite = ThrowawayDefaults.suite("supvan-proof")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { ThrowawayDefaults.remove(suite) }
         let id = probe ?? macbook
@@ -68,7 +68,7 @@ final class DesignerProofViewTests: XCTestCase {
 
         // Survives a relaunch (a new model over the same defaults) and is specific to this display mode.
         XCTAssertEqual(try XCTUnwrap(remake().scale).pointsPerMillimetre, 5.1, accuracy: 1e-9)
-        let otherSuite = "supvan-proof-none-\(UUID().uuidString)"
+        let otherSuite = ThrowawayDefaults.suite("supvan-proof-none")
         defer { ThrowawayDefaults.remove(otherSuite) }
         let other = DisplayScaleModel(store: .init(defaults: try XCTUnwrap(UserDefaults(suiteName: otherSuite))),
                                       probe: DisplayProbe(identity: DisplayIdentity(hardwareKey: macbook.hardwareKey, pointsWide: 1728, pointsHigh: 1117, name: "Built-in"),
@@ -93,7 +93,7 @@ final class DesignerProofViewTests: XCTestCase {
 
     @MainActor
     func testCorruptStoredCalibrationFallsBackToTheReportedSize() throws {
-        let suite = "supvan-proof-\(UUID().uuidString)"
+        let suite = ThrowawayDefaults.suite("supvan-proof")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { ThrowawayDefaults.remove(suite) }
         defaults.set(Data("{ broken".utf8), forKey: DisplayCalibrationStore.defaultsKey)

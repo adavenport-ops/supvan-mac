@@ -236,6 +236,7 @@ final class StarterTemplateTests: XCTestCase {
         XCTAssertEqual(try Template.load("asset-tag-qr").name, "Asset tag, QR")
         XCTAssertThrowsError(try Template.load("no-such-template"))
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
         try StarterTemplates.named("caution")!.encoded().write(to: url)
         XCTAssertEqual(try Template.load(url.path).name, "Caution")
     }

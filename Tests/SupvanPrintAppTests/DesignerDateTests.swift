@@ -22,7 +22,7 @@ final class DesignerDateTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = QueueStore(directory: directory)
         let log = FrameLogFile(url: directory.appendingPathComponent("frames.log"))
-        let defaultsName = UUID().uuidString
+        let defaultsName = ThrowawayDefaults.suite("designer-date")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
         defer { ThrowawayDefaults.remove(defaultsName) }
         let staging = AppModel(log: log, store: store, printDefaults: defaults)

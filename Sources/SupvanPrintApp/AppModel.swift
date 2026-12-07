@@ -459,6 +459,13 @@ final class AppModel: ObservableObject {
 
     /// `persist: false` (snapshots) neither reads nor writes the saved queue and history.
     let persist: Bool
+    /// Where a `persist: false` model keeps handover and bridge journal files. Deleted with the model,
+    /// so tests and snapshot runs leave nothing in the temporary directory.
+    private let ephemeralDirectory: URL?
+
+    deinit {
+        if let ephemeralDirectory { try? FileManager.default.removeItem(at: ephemeralDirectory) }
+    }
     /// Use the simulated printer without touching the remembered Simulator setting.
     var forceSimulator = false
     /// Whether this app's shared frame logging path can redact sensitive payloads at source.
@@ -492,6 +499,7 @@ final class AppModel: ObservableObject {
         self.bridgeNow = bridgeNow
         let ephemeralDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("supvan-ephemeral-\(UUID().uuidString)", isDirectory: true)
+        self.ephemeralDirectory = persist ? nil : ephemeralDir
         self.handover = handover ?? PrinterHandoverCoordinator(directory: persist ? store.directory : ephemeralDir)
         self.bridgeCredentialStore = bridgeCredentialStore ?? (persist ? KeychainBridgeCredentialStore() : InMemoryBridgeCredentialStore())
         self.bridgeJournalStore = bridgeJournalStore ?? BridgeJournalStore(directory: persist ? store.directory : ephemeralDir)
