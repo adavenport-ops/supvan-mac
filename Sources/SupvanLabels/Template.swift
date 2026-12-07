@@ -164,8 +164,12 @@ public struct Template: Codable, Equatable, Sendable {
             public var data: String
             /// L, M (default), Q or H. Nayuki's encoder raises it when that costs no extra size.
             public var ecc: String?
-            public init(x: Int, y: Int, size: Int, data: String, ecc: String? = nil, rotation: Rotation? = nil) {
+            /// Reserve four clear modules on every side inside the layer's square.
+            public var includesQuietZone: Bool?
+            func moduleDots(for modules: Int) -> Int { size / (modules + (includesQuietZone == true ? 8 : 0)) }
+            public init(x: Int, y: Int, size: Int, data: String, ecc: String? = nil, rotation: Rotation? = nil, includesQuietZone: Bool? = nil) {
                 self.x = x; self.y = y; self.size = size; self.data = data; self.ecc = ecc
+                self.includesQuietZone = includesQuietZone
                 self.rotation = rotation
             }
         }

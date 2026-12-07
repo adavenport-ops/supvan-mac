@@ -487,9 +487,9 @@ public enum ScanPreflight {
                     throw LabelError.barcode("QR \(index + 1): ecc is L, M, Q or H")
                 }
                 let code = try QRCode.encode(text: q.data, ecc: ecc)
-                let m = q.size / code.size
+                let m = q.moduleDots(for: code.size)
                 guard m >= 1 else {
-                    throw LabelError.barcode("QR \(index + 1) needs at least \(code.size) dots; it has \(q.size)")
+                    throw LabelError.barcode("QR \(index + 1) needs at least \(code.size + (q.includesQuietZone == true ? 8 : 0)) dots; it has \(q.size)")
                 }
                 let off = (q.size - m * code.size) / 2
                 let unrotatedInk = DotRect(x: q.x + off, y: q.y + off, w: code.size * m, h: code.size * m)

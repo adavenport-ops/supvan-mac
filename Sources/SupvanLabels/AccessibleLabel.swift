@@ -66,7 +66,7 @@ public enum AccessibleLabel {
         let textWidth = max(titleWidth, detailWidth)
 
         if hasQR, let qrPayload = trimmedQR {
-            // Printed orientation bar (x=4..13) + 72-dot QR (x=29..100) + text starting at x=118.
+            // Printed orientation bar (x=4..13) + 86-dot QR including its quiet zone (x=22..107) + text starting at x=118.
             let textX = 118
             let rightPad = 12
             let needed = textX + textWidth + rightPad
@@ -76,7 +76,7 @@ public enum AccessibleLabel {
 
             var elements: [Template.Element] = [
                 .box(.init(x: 4, y: 4, w: 10, h: 88, fill: true)),
-                .qr(.init(x: 29, y: 12, size: 72, data: qrPayload, ecc: "L")),
+                .qr(.init(x: 22, y: 5, size: 86, data: qrPayload, ecc: "L", includesQuietZone: true)),
             ]
             if hasDetail, let detailText = trimmedDetail {
                 elements.append(.text(.init(x: textX, y: 4, w: textW, h: 60, text: title,
