@@ -36,13 +36,18 @@ If you have changed the layout or a template field, opening another file, choosi
 | Rotate | Click **Left** or **Right** in the inspector to turn the selection by 90°. A multi-selection turns as one group and keeps its top-left bound fixed. |
 | Order | Bring Forward and Send Backward in the inspector move selected layers one step while preserving their drawing order. |
 | Undo, redo | Command-Z, Shift-Command-Z. 200 steps. |
-| Icons | **Add Layer → Icon…** opens a searchable picker over 2,506 icons and 3,263 brand marks. |
+| Icons | **Add Layer → Icon…** opens a searchable picker over household pictograms, 2,506 Lucide icons and 3,263 brand marks. |
+| Rating marks | **Add Layer → Rating Marks…** inserts repeated 1-bit marks (such as three chili peppers or stars) or translates supported emoji in one undoable edit. |
 
 The inspector shows property controls for a single layer or the layer count and group actions for a multi-selection. Each selected layer is outlined on the canvas.
 
 Text, shapes, barcodes, QR codes, icons and images stay editable after turning. Rotation moves whole dots and is saved with the template. A turned layer can extend past the label edge.
 
-Anything that runs off the label gets a dashed orange outline, and the bar under the canvas lists every warning: clipped text, barcodes that won't scan, ink in the unprintable columns.
+Anything that runs off the label gets a dashed orange outline, and the bar under the canvas lists every warning: clipped text, unsupported glyphs that would print as `?`, barcodes that won't scan, ink in the unprintable columns.
+
+## Rating marks and emoji
+
+Choose **Add Layer → Rating Marks…** to insert 1 to 5 repeated monochrome marks (such as three chili peppers, flames, stars, hearts, water drops, snowflakes or suns) at an exact stored dot size with configurable spacing. You can also enter supported household emoji (for example `Chili oil 🌶️🌶️🌶️`) in the same sheet, in **Describe a Label…**, or in a selected text layer's inspector via **Convert Emoji to Monochrome Marks**. Each conversion creates editable native-dot icon layers in one undoable step. Characters missing from both the bitmap font and the emoji map raise an explicit warning instead of silently printing `?`.
 
 ## Image layers
 

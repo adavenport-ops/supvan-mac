@@ -73,6 +73,39 @@ final class ArtworkQueueTests: XCTestCase {
     }
 
     @MainActor
+    func testSilhouettePreviewScaleAndStableQueueRoundTrip() async throws {
+        XCTAssertEqual(ArtworkPreviewScale.native.pointsPerDot(pageWidth: 440, pageHeight: 96, viewport: CGSize(width: 576, height: 150)), 1)
+        XCTAssertEqual(ArtworkPreviewScale.native.pointsPerDot(pageWidth: 1200, pageHeight: 96, viewport: CGSize(width: 576, height: 150)), 1)
+        XCTAssertLessThan(ArtworkPreviewScale.fit.pointsPerDot(pageWidth: 1200, pageHeight: 96, viewport: CGSize(width: 576, height: 150)), 1)
+
+        let directory = try temporaryDirectory()
+        let source = directory.appendingPathComponent("wrench.png")
+        let sample = Bitmap(width: 400, height: 96) { x, y in (60..<340).contains(x) && (20..<76).contains(y) }
+        try PNG.encode(sample).write(to: source)
+        let file = try XCTUnwrap(ArtworkFile.collect([source]).first)
+        let dots = try file.prepare(heightDots: 88, mode: .silhouette, threshold: 144)
+        XCTAssertFalse(dots[dots.width / 2, dots.height / 2], "silhouette interior stays hollow")
+        XCTAssertTrue(dots.data.contains(1), "silhouette outline contains ink")
+
+        let app = AppModel(persist: false)
+        app.applyArtwork([(file, dots)], replacing: nil)
+        let approved = try XCTUnwrap(app.queue.first)
+        XCTAssertEqual(approved.image, dots)
+        XCTAssertTrue(approved.designed)
+
+        let isolatedStore = QueueStore(directory: directory.appendingPathComponent("silhouette-store"))
+        try isolatedStore.saveQueue([app.saved(approved)])
+        try FileManager.default.removeItem(at: source)
+
+        let restored = AppModel(persist: false)
+        restored.restore(isolatedStore.loadQueue(), asDone: false)
+        restored.reloadThreshold()
+        let row = try XCTUnwrap(restored.queue.first)
+        XCTAssertEqual(row.image, dots)
+        XCTAssertEqual(row.lengthMM, LabelLayout.lengthMM(forWidth: dots.width))
+    }
+
+    @MainActor
     func testInvalidReplacementAndBusyQueueMakeNoPartialChanges() async throws {
         let directory = try temporaryDirectory()
         let source = try artwork(in: directory)
