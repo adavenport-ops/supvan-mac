@@ -54,6 +54,15 @@ final class DesignerDocumentChangesTests: XCTestCase {
         XCTAssertFalse(model.hasUnsavedChanges)
     }
 
+    func testQuitKeepsDirtyLabelIfSaveIsCancelled() {
+        let model = DesignerModel(confirmReplacement: { _ in .save }, chooseSaveURL: { _ in nil })
+        model.load(original)
+        model.values["name"] = "Keep this"
+        XCTAssertEqual(model.prepareToClose(), .cancel)
+        XCTAssertTrue(model.hasUnsavedChanges)
+        XCTAssertEqual(model.values["name"], "Keep this")
+    }
+
     func testSaveAndSwitchWritesLayoutAndFieldValues() async throws {
         let url = temporaryURL()
         defer { try? FileManager.default.removeItem(at: url) }

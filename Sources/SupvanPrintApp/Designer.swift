@@ -272,25 +272,24 @@ final class DesignerModel: ObservableObject {
     }
 
     func replace(with destination: Template, url: URL? = nil, personalSlug: String? = nil) {
-        if hasUnsavedChanges {
-            let currentID = documentID
-            let choice = confirmReplacement(fileURL?.lastPathComponent ?? template.name)
-            guard documentID == currentID else { return }
-            switch choice {
-            case .cancel: return
-            case .discard: break
-            case .save:
-                guard save() else { return }
-                // Reopening the same file (including a new Save As destination)
-                // must use the document just written, not the pre-save file.
-                if let url, let fileURL, let baseline,
-                   url.standardizedFileURL.resolvingSymlinksInPath() == fileURL.standardizedFileURL.resolvingSymlinksInPath() {
-                    load(baseline, url: url, personalSlug: personalSlug ?? personalTemplateSlug)
-                    return
-                }
-            }
+        let choice = prepareToClose()
+        guard choice != .cancel else { return }
+        if choice == .save, let url, let fileURL, let baseline,
+           url.standardizedFileURL.resolvingSymlinksInPath() == fileURL.standardizedFileURL.resolvingSymlinksInPath() {
+            load(baseline, url: url, personalSlug: personalSlug ?? personalTemplateSlug)
+            return
         }
         load(destination, url: url, personalSlug: personalSlug)
+    }
+
+    /// A cancelled dialog or unsuccessful save keeps the current document open.
+    func prepareToClose() -> DesignerSwitchChoice {
+        guard hasUnsavedChanges else { return .discard }
+        let id = documentID
+        let choice = confirmReplacement(fileURL?.lastPathComponent ?? template.name)
+        guard id == documentID else { return .cancel }
+        if choice == .save, !save() { return .cancel }
+        return choice
     }
 
     @discardableResult
