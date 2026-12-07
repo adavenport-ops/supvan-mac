@@ -3,6 +3,21 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
+## Parked (2026-12-07)
+
+The project is parked. The last session made Describe a Label suggest ideas instead of demanding quotes (PR #117 and its follow-up).
+
+- **Label ideas.** `SupvanLabels/LabelIdeas.swift` reads loose words, or a photo's printed text, object classes and codes, into one `LabelIntent` across 20 everyday families. Recipes return up to five rendered ideas with the printed title height; small or clipped ideas sort last. Describe a Label shows them as cards, with **Photo…**, drag and drop and Continuity Camera read on the Mac by Vision (`SupvanMac/PhotoLabelReader.swift`). Apple's on-device model adds checked proposals when available. MCP clients get the same ideas from `suggest_label_ideas`. Quoted text keeps the verbatim interpreter. [Designer guide](docs/DESIGNER.md#ideas-from-loose-words-or-a-photo) · [MCP](docs/MCP.md#suggest-label-ideas)
+- **Issues.** Closed as shipped: #5, #8, #11, #13. #9 closed as superseded by the reviewed request folder. #10 and #16 retitled to their remaining scope.
+- **Not verified.** The FoundationModels code (`LabelIdeaAdvisor` in `DescribeLabelView.swift`) builds only with the macOS 26 SDK or later. It compiled on the maintainer's Mac (Xcode 27.1), but CI (Xcode 16.4) skips it and nobody has run it with Apple Intelligence on. Photo ideas have not been tried on real packaging.
+
+When it unparks, in order:
+
+1. In the installed app, try ideas with Apple Intelligence on and off, and with a few pantry, workshop and cable photos. Tune the category terms from what misses.
+2. Recipes for the remaining label types: moving box with numbered series, cable wrap, breaker map, paint tin, first-aid kit, road case and set list strip.
+3. A Household "track this item" idea that creates the record and puts its `supvanprint://item/<code>` QR on the label.
+4. The hardware work in section 2.
+
 ## Main workspace, printer research and platform boundary
 
 **Queue → Create labels** starts from a description or a pasted list. Preview the exact dots and estimated tape, add the reviewed selection, then print from the Queue. The draft renderer now lives in `SupvanLabels` so it can run without SwiftUI or Bluetooth. [Help](docs/HELP.md) · [Figma workspace](https://www.figma.com/design/XnmDwqqsUZ0mCOpKmYp4aM?node-id=4-108)

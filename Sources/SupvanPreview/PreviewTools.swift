@@ -173,6 +173,7 @@ extension PreviewService {
 
         return [
             .suggestLabelProject,
+            .suggestLabelIdeas,
             .projectLabelSet(profiles: ["e-series"], enterRender: { [rendering] in rendering.gate.enter() },
                              leaveRender: { [rendering] in rendering.gate.leave() }) { [self] review, _ in
                 guard review.selected.count <= limits.maxRecords else {

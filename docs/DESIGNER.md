@@ -175,6 +175,14 @@ To revise the draft, enter a change such as `Change the subtitle to “Shelf B�
 
 Choose **Keep Current** (or **Cancel**) to leave an existing design unchanged. **Use Alternative** applies the chosen layout to a blank label, and **Replace Layers** replaces an existing design in one undo step (Command-Z restores the previous layers, and reopening **Describe a Label…** reflects the current design). All layers remain editable in the designer. Use **Add to Queue** when ready.
 
+### Ideas from loose words or a photo
+
+Type what you are labelling in your own words, without quotes: `smoked paprika, opened today`, `batteries in the hall cupboard`, `chicken soup, use within 3 days` or `laptop, serial C02XK1ABJG5H`. **Create Draft** shows up to five ideas, each with the exact dots, what it contains and how tall the title prints (`Text 2.4 mm`). Ideas include an everyday label, a dated or use-by label, where it lives, an allergen flag, an asset tag, icon and name, large print and a shorter title. Ideas whose title prints under 2 mm, or that clip, sort last. Pick one to open the usual layout comparison; **Back to Ideas** returns to the list. Nothing is applied or queued from a card.
+
+**Photo…**, dropping an image on the sheet, or **Edit → Import from iPhone** (Continuity Camera) reads a photo on this Mac with Apple Vision: printed text, object classes and any QR or barcode. The largest printed line usually becomes the title. Type a few words as well to steer it. With Apple Intelligence available, the on-device model adds up to three proposals; each is checked against the icon catalogue and the printer font before it is shown. No photo or text leaves the Mac.
+
+The same reading is shared with MCP clients as `suggest_label_ideas` ([MCP](MCP.md#suggest-label-ideas)).
+
 All drafting happens on the Mac. On a compatible Mac, Apple’s on-device Foundation Models framework can identify verbatim text and QR data, and suggest a border and text alignment. The built-in layout interpreter and alternative generator also work on macOS 14 and when Apple Intelligence is unavailable.
 
 ### Scoped draft editing (non-destructive)

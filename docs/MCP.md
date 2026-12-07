@@ -35,6 +35,16 @@ The server returns a PNG proof, the estimated 90 mm of continuous tape and a job
 
 macOS asks for Bluetooth permission the first time the server connects. Close the Katasymbol phone app first, because the printer takes only one connection.
 
+## Suggest label ideas
+
+`suggest_label_ideas` takes loose words and returns up to five rendered ideas for one label length, the same ideas Describe a Label shows on the Mac.
+
+```json
+{"description":"smoked paprika, opened today","length_mm":40,"limit":3}
+```
+
+Each idea has its title, subtitle, icon, date offset, QR data, the printed title height (`title_cap_height_mm`) and a `template_json`. Show the PNG proofs, let the person choose, then pass that `template_json` to `preview_label` or `print_labels`. The tool only renders; staging still needs `print_labels` and printing still needs `confirm_print`. Quoted text is copied verbatim.
+
 ## Options
 
 | Flag | Meaning |
@@ -58,6 +68,7 @@ macOS asks for Bluetooth permission the first time the server connects. Close th
 | `patch_template` | No | Atomic edits (`resize_text`, `move`, `nudge`, `place_edge`, `align`, `swap_icon`, `border`, `resize_length`, etc.) via `TemplateEditor`, returning updated `template_json` and 1-bit proof |
 | `search_household_catalogue` | No | Find household catalogue items by name, room or location; read-only, no notes returned ([Household catalogue](HOUSEHOLD.md#mcp)) |
 | `lookup_household_item` | No | Resolve a `supvanprint://item/<code>` link or code to its record; read-only |
+| `suggest_label_ideas` | No | Up to five rendered label ideas from loose words, each with its fields, title height and `template_json` |
 | `search_icons` | No | Icons by name or tag, with a preview sheet |
 | `printer_status` | No | Model, firmware, battery, loaded tape, errors |
 | `preview_label` | No | PNG(s) rendered exactly as they would print, with scan preflight and warnings |
