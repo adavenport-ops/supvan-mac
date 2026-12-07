@@ -40,11 +40,13 @@ Hard rules:
 - Native image import, queueing and wire encoding preserve the approved dots. The explicit Prepare Artwork action creates a derived bitmap from a high-resolution source before queueing, as documented in [ADR 0005](docs/adr/0005-artwork-preparation.md).
 - `SupvanCore` imports Foundation only. No Apple-only frameworks, so it keeps
   building and testing on Linux.
-- Tests leave nothing behind. Remove a throwaway preference suite with
-  `ThrowawayDefaults.remove(_:)`, never `removePersistentDomain` alone (it leaves
-  the plist in `~/Library/Preferences`), and delete every temporary directory in
-  teardown. After a run on a real Mac, delete any build worktrees, rollback copies
-  and backups you made once they are no longer needed.
+- Tests leave nothing behind. Make a throwaway preference suite with
+  `ThrowawayDefaults.suite(_:)` and delete it with `ThrowawayDefaults.remove(_:)`.
+  Never use a plain suite name: macOS writes its plist back into
+  `~/Library/Preferences` after it is deleted. Delete every temporary directory in
+  teardown. To check, compare `ls ~/Library/Preferences` and `ls "$TMPDIR"` before
+  and after `swift test`. After a run on a real Mac, delete any build worktrees,
+  rollback copies and backups you made once they are no longer needed.
 
 ## 2. Hardware safety
 

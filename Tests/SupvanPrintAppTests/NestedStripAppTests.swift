@@ -102,7 +102,7 @@ final class NestedStripAppTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let store = QueueStore(directory: tempDir)
-        let suiteName = "supvan-nested-strip-\(UUID().uuidString)"
+        let suiteName = ThrowawayDefaults.suite("supvan-nested-strip")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { ThrowawayDefaults.remove(suiteName) }
         let model = AppModel(persist: true, store: store, printDefaults: defaults)

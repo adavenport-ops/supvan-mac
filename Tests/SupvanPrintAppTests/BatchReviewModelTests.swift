@@ -59,7 +59,7 @@ final class BatchReviewModelTests: XCTestCase {
     }
 
     func testQuantityMappingRestoresByNameAndCanBeForgotten() throws {
-        let suite = UUID().uuidString
+        let suite = ThrowawayDefaults.suite("batch-review")
         let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { ThrowawayDefaults.remove(suite) }
         func model(_ csv: String) throws -> BatchReviewModel {
@@ -125,7 +125,7 @@ final class BatchReviewModelTests: XCTestCase {
     }
 
     func testSuccessfulImportCanRememberOrForgetMatchesAfterColumnReorder() throws {
-        let suite = UUID().uuidString
+        let suite = ThrowawayDefaults.suite("batch-review")
         let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { ThrowawayDefaults.remove(suite) }
         let first = try SpreadsheetTable.parse("Display,Barcode\nPliers,P1")

@@ -23,7 +23,7 @@ final class LabelRequestsAppTests: XCTestCase {
         let folder = root.appendingPathComponent("requests", isDirectory: true)
         try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let name = UUID().uuidString
+        let name = ThrowawayDefaults.suite("label-requests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         let previousInbox = LabelRequestEnvironment.inbox
         LabelRequestEnvironment.inbox = RequestInbox(store: RequestInboxStore(directory: support))

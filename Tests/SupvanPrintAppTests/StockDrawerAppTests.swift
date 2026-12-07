@@ -23,7 +23,7 @@ final class StockDrawerAppTests: XCTestCase {
     private func rig() throws -> Rig {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let name = UUID().uuidString
+        let name = ThrowawayDefaults.suite("stock-drawer")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         addTeardownBlock {
             ThrowawayDefaults.remove(name)

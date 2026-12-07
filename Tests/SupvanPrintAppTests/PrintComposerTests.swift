@@ -8,7 +8,7 @@ import XCTest
 final class PrintComposerTests: XCTestCase {
     @MainActor
     func testPreviewDoesNotTouchQueueAndStagePreservesProof() async throws {
-        let suite = "PrintComposerTests." + UUID().uuidString
+        let suite = ThrowawayDefaults.suite("PrintComposerTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { ThrowawayDefaults.remove(suite) }
         let app = AppModel(persist: false, printDefaults: defaults)
@@ -30,7 +30,7 @@ final class PrintComposerTests: XCTestCase {
 
     @MainActor
     func testEditingOrChangingStockContextInvalidatesPreview() async throws {
-        let suite = "PrintComposerTests." + UUID().uuidString
+        let suite = ThrowawayDefaults.suite("PrintComposerTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { ThrowawayDefaults.remove(suite) }
         let app = AppModel(persist: false, printDefaults: defaults)
@@ -52,7 +52,7 @@ final class PrintComposerTests: XCTestCase {
 
     @MainActor
     func testEveryFamilyHelpRouteLandsOnPublishedSection() throws {
-        let suite = "PrintComposerTests." + UUID().uuidString
+        let suite = ThrowawayDefaults.suite("PrintComposerTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { ThrowawayDefaults.remove(suite) }
         let app = AppModel(persist: false, printDefaults: defaults)

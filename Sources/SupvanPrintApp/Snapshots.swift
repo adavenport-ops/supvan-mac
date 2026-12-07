@@ -317,7 +317,7 @@ enum Snapshots {
             }
         }
         // The proof with a made-up 14-inch panel and no saved calibration; defaults suite is private and removed after.
-        let proofSuite = "supvan-snapshots-\(UUID().uuidString)"
+        let proofSuite = ThrowawayDefaults.suite("supvan-snapshots")
         let proofDefaults = UserDefaults(suiteName: proofSuite)!
         defer { ThrowawayDefaults.remove(proofSuite) }
         let panel = DisplayProbe(identity: DisplayIdentity(hardwareKey: "snapshot", pointsWide: 1512, pointsHigh: 982, name: "Example display"),

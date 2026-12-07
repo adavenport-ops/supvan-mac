@@ -22,7 +22,7 @@ final class JobSheetAppTests: XCTestCase {
     private func rig() throws -> Rig {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-jobsheet-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let suite = "supvan-jobsheet-\(UUID().uuidString)"
+        let suite = ThrowawayDefaults.suite("supvan-jobsheet")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock {
             ThrowawayDefaults.remove(suite)

@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class PrinterAlignmentTests: XCTestCase {
     func testPreferencesArePerPrinterAndSimulatorWithClampedRangeAndReset() throws {
-        let suite = "SupvanAlignmentTests.\(UUID())"
+        let suite = ThrowawayDefaults.suite("SupvanAlignmentTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { ThrowawayDefaults.remove(suite) }
         var store = PrinterAlignmentStore(defaults: defaults)
@@ -30,7 +30,7 @@ final class PrinterAlignmentTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let suite = "SupvanAlignmentTests.\(UUID())"
+        let suite = ThrowawayDefaults.suite("SupvanAlignmentTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { ThrowawayDefaults.remove(suite) }
         let app = AppModel(persist: false, log: FrameLogFile(url: directory.appendingPathComponent("frames.log")),
