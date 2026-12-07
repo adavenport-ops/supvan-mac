@@ -95,7 +95,7 @@ Move the image by dragging, nudging or entering its X and Y position in the insp
 
 Name the drawing and choose **Save Stamp**. Stamps are kept in `~/Library/Application Support/SupvanMac/stamps.json` on this Mac, newest first under **My Stamps**. Click one to edit it (**Save Changes** updates it in place, **Save as New** keeps the original), or Control-click to insert or delete it. A damaged file is renamed `stamps.damaged-<n>.json` and never overwritten.
 
-**Insert in Label** embeds the dots as an ordinary image layer at their native size, so the drawing prints exactly as it looks in the grid. Because the dots live in the label, editing or deleting a stamp later does not change labels that already use it, and a saved label opens on any Mac. The stamp stays at its inserted size; move it like any image.
+**Insert in Label** embeds the dots as an ordinary image layer at their native size, so the drawing prints exactly as it looks in the grid. Stamps are included in [library backups](LIBRARY-BACKUP.md). Because the dots live in the label, editing or deleting a stamp later does not change labels that already use it, and a saved label opens on any Mac. The stamp stays at its inserted size; move it like any image.
 
 ## Frames
 
@@ -131,7 +131,7 @@ Queued and printed labels retain the dated bitmap. Reprint from Queue, History o
 
 ## Files and printing
 
-Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The **Templates** menu starts from any bundled starter, opens **Browse Template Library…** to search Starters and **My Templates** by name, tag (Kitchen, Cables, Kids, Workshop or custom tags) or pin state, and offers **Save to My Templates…** for atomic library saves. Pinning a personal template adds it to the menu bar extra and the Templates menu for quick reopen; renaming updates both the display name and `my:<slug>` ID atomically while preserving tags and pins. Standalone **Open** and **Save** continue working with loose `.json` files anywhere on your Mac. Choose **Add to queue → This label** to stage the current label in Queue. Start printing when you are ready.
+Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The **Templates** menu starts from any bundled starter, opens **Browse Template Library…** to search Starters and **My Templates** by name, tag (Kitchen, Cables, Kids, Workshop or custom tags) or pin state, and offers **Save to My Templates…** for atomic library saves. Pinning a personal template adds it to the menu bar extra and the Templates menu for quick reopen; renaming updates both the display name and `my:<slug>` ID atomically while preserving tags and pins. **Export Library Backup…** and **Restore from Backup…** (also under **Backup** in the library) save and restore your templates, pins, tags and stamps as one file, with a preview of what a restore would add before anything changes: [Back up and restore your library](LIBRARY-BACKUP.md). Standalone **Open** and **Save** continue working with loose `.json` files anywhere on your Mac. Choose **Add to queue → This label** to stage the current label in Queue. Start printing when you are ready.
 
 ### Tape preflight
 
@@ -150,6 +150,8 @@ Under **Copies per row**, choose a quantity column or keep the displayed default
 3. Review the printed-dot previews. Row 1 is the first data record after the header. Set a first and last row or untick individual rows to omit them. A missing mapped cell or unrenderable barcode identifies the affected row.
 4. Choose **Add _n_ labels to queue**. The queue receives the included rows in their original order after the whole selection renders successfully.
 5. Leave **Remember these matches** on to reuse named columns with the same template and headers, including when the columns are rearranged. Give selected columns unique names to remember them. The Mac stores column matches without storing the cell contents.
+
+To print from the same sheet again and again without repeating labels, choose **Add to Queue → Re-usable spreadsheet job…** or **Track as Reusable Job…** in this review. A job remembers a key column and what was printed for each key, and a newer sheet then proposes only what is new, changed or short. See [Re-usable spreadsheet jobs](SPREADSHEET-JOBS.md).
 
 ## Where the logic lives
 
@@ -181,6 +183,18 @@ To number your own design, use the same field (for example `{{number}}`) in any 
 
 Choose **Scan Proof** in the Designer toolbar to inspect QR codes and Code 128 barcodes on the exact post-layout printed dots for the active printer profile. The popover checks 4-module QR and 10-module Code 128 quiet zones (including rotated 90°, 180° and 270° codes), edge clipping, overlapping ink and 1-dot thermal risk, and runs Apple Vision on both the raw printed dots and a simulated thermal bloom copy. It reports expected versus decoded payloads alongside explicit limitations (bloom is an approximation; physical tape contrast, burn density and camera optics still affect real-world reads).
 
+## Scan back (local printed-strip check)
+
+Choose **Scan Back** in the Designer toolbar (or **Printer → Scan Back**) to compare a local photo of a printed label or calibration strip against its reference dots. File import works strictly from local PNG, JPEG, HEIC or TIFF images with no camera or background permissions required.
+
+1. Select the **55 mm Guided Reference Strip**, the **Current Design**, or **Load Target…** to open a previously exported Scan Back target (`.json`), Designer template (`.json`) or 1-bit reference `.png`.
+2. To print the 55 mm Guided Reference Strip (which includes 8-dot edge staircases on all four sides, interior registration fiducials, solid ink and clean paper contrast patches, 1-dot and 2-dot line-pair bars, a 20 mm physical scale bar and two synthetic QR codes), choose **Stage Strip in Queue**. The strip enters the normal print queue for explicit approval and never prints automatically.
+3. Choose **Import Photo…** (or drop an image file onto the photo pane). Apple Vision detects the strip and applies perspective correction automatically; switch to **Manual Corners** to drag the TL, TR, BR and BL handles whenever lighting, glare or background contrast prevents automatic detection.
+For a hand-cut label, Scan Back can also align distinct words across two or more lines. Recognition runs on the Mac. If the text lines up but the printed dots are unclear, the app asks for a flatter photo. Recognised words are excluded from the exported report.
+
+4. Review **Measured (From Photo)** results separately from **Suggested (Not Applied to Hardware)** guidance. Scan Back reports edge clipping, optical contrast, sharpness/blur, and decoded QR/Code 128 matches or payload mismatches with confidence levels and explicit limits. It never writes an uncalibrated density or alignment setting to printer hardware or stock presets.
+5. Export a **Portable Unit Report** (`.md` or `.json`) to share per-unit bring-up or comparison data. Portable reports exclude Bluetooth peripheral UUIDs, roll chip IDs, local file paths and non-synthetic label payloads.
+
 ## Batch contact sheet
 
 In Queue, choose **Contact Sheet…** below the pending list to preview a numbered contact sheet of all waiting labels with identifiers, copy counts, cut/die-cut boundaries, estimated tape and tracked roll usage. Large queues paginate automatically at up to 24 labels per page while keeping every pending label in the full manifest so none are silently omitted. You can export the active page as a 1-bit PNG.
@@ -192,6 +206,17 @@ Open **File → Household Kits…**, the menu bar extra, or **Add to Queue → H
 - **Cable Pairs**: generates two 70 mm two-sided wrap flags per cable (`End A → End B` and `End B → End A`), with inverted emphasis on the local end and mirrored destination text, staged in paired order.
 - **Spice Rack**: locks every jar label to one shared font size so short and long names align across the rack, with optional frame, inverted pill and uppercase styles.
 - **Breaker Panel**: generates left/right alternating two-column switch labels with a locked title font size and inverted circuit number badges.
+
+## Nested strip layouts (opt-in)
+
+In Queue, choose **Nested Strip…** beside **Contact Sheet…** (or open it from the Batch Contact Sheet footer or **Pack as Strip…** inside **Household Kits…**) to combine compatible continuous-tape labels onto one or more bounded physical strips with printable cut marks and feed-direction markers. Default separate-label queueing is unchanged.
+
+- **Two-up rows** stacks two native-dot lanes across the 96-dot head separated by a horizontal centre slit channel (`42` dots per lane max on `eSeries` and `39` dots per lane max on `g15` at the default 4-dot cut clearance) and vertical cross-cuts between columns. **Single-row strip** keeps the full printable band (`94` rows on `eSeries`, `88` on `g15`) with vertical cross-cuts.
+- **1:1 native dots, never scaled**: imported photos and oversized labels are never resampled or cropped to force a fit; any label exceeding the lane or strip limit is refused with an explicit reason. Enable **90° rotation** to rotate narrow upright labels 90° clockwise dot-for-dot when they fit rotated.
+- **QR quiet zones and decode**: QR and Code 128 quiet zones (`4` modules for QR, `10` modules for Code 128) are checked on the emitted post-edge-loss raster and verified with Apple Vision on each cut-out slot. Any code whose quiet zone is compromised or fails to decode is refused.
+- **Die-cut restriction**: nested strips require continuous tape because die-cut rolls have pre-cut gaps and fixed boundaries. Selecting die-cut stock or including a die-cut label blocks staging with a clear notice.
+- **Accessible feed-direction markers and cut order**: an optional leading tab prints a solid `TOP` corner triangle, a left-pointing `FEED` arrow (`x = 0` exits the printer first), and a distinct cut pattern (`· · ·` lengthwise centre slit before `— —` vertical cross-cuts) strictly inside printable bounds.
+- **Exact tape comparison and explicit staging**: compare exact `QueuePlan` separate-print millimetres against strip millimetres alongside profile `edgeLoss` dot counts and cut/marker overhead. Choosing **Stage Strip in Queue** places continuous strip row(s) into the normal print/cut queue without printing automatically; packed source rows can be marked skipped non-destructively so originals stay recoverable.
 
 ## Editing and comparing a design
 

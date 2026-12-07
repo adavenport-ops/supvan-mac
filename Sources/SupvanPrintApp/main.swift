@@ -81,6 +81,8 @@ struct SupvanPrintApp: App {
                 Button("Label Designer") { model.showWorkspace(.designer) }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
                 Button("Household Kits…") { model.openHouseholdKits() }
+                Button("Household Catalogue") { model.showWorkspace(.household) }
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
                 Button("Describe a Label…") { model.describeLabel() }
                 Button("Quick Label…") { QuickLabelController.shared.show() }
                     .keyboardShortcut("l", modifiers: [.command, .option])

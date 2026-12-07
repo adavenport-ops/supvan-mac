@@ -142,7 +142,7 @@ public enum VisionBarcodeScanner {
         return overlapX > 0 && overlapY > 0
     }
 
-    private static func makeGrayscaleCGImage(_ bitmap: Bitmap, scale: Int) throws -> CGImage {
+    static func makeGrayscaleCGImage(_ bitmap: Bitmap, scale: Int) throws -> CGImage {
         let s = max(1, scale)
         let w = bitmap.width * s
         let h = bitmap.height * s
