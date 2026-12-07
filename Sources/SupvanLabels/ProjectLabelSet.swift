@@ -2,6 +2,15 @@ import Foundation
 import SupvanCore
 
 public enum ProjectLabelSet {
+    /// Bundled first-party editor assets used by the temporary phone session.
+    public static func phoneEditorAsset(_ name: String) -> Data? {
+        let parts = name.split(separator: ".")
+        guard parts.count == 2, parts[0] == "phone-project",
+              ["html", "js", "css"].contains(String(parts[1])),
+              let url = LabelResources.url(String(parts[0]), String(parts[1]), in: "Resources/Capture") else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
     public static let maxRows = 24
     public static let maxCopies = 200
 
