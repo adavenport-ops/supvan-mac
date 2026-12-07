@@ -1156,6 +1156,14 @@ final class AppModel: ObservableObject {
         designer.beginDescription()
     }
 
+    /// Describe a Label with ideas already drawn for `text`: Siri, Shortcuts, Services and supvanprint://describe.
+    /// Ideas are proposals only; nothing is queued or printed from the sheet.
+    func describeLabel(ideasFor text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        showWorkspace(.designer)
+        designer.beginDescription(ideasFor: trimmed.isEmpty ? nil : String(trimmed.prefix(500)))
+    }
+
     /// The Label Requests sheet, over the Queue.
     func showRequestReview() {
         showWorkspace(.queue)
@@ -1219,6 +1227,8 @@ final class AppModel: ObservableObject {
         case .designer(let t):
             pendingTemplate = t
             showWorkspace(.designer)
+        case .describe(let text):
+            describeLabel(ideasFor: text)
         case .importProof(let reference, let digest):
             showWorkspace(.printer)
             Task { await openBridgeProof(reference, digest: digest) }

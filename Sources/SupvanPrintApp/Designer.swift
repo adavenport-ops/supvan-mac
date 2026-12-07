@@ -45,6 +45,8 @@ final class DesignerModel: ObservableObject {
         let previewRecord: [String: String]
         let profile: ProtocolProfile
         let dateContext: LabelDateContext
+        /// Words to draw ideas for when the sheet opens (Siri, Shortcuts, Services, supvanprint://describe).
+        var ideasRequest: String? = nil
     }
     struct ScopedEditRequest: Identifiable {
         let id: UUID
@@ -58,14 +60,15 @@ final class DesignerModel: ObservableObject {
     @Published var showHouseholdKits = false
     @Published var scopedEditRequest: ScopedEditRequest?
 
-    func beginDescription() {
+    func beginDescription(ideasFor ideasRequest: String? = nil) {
         guard draftRequest == nil else { return }
         draftRequest = DraftRequest(
             id: documentID,
             original: template,
             previewRecord: previewRecord,
             profile: profile,
-            dateContext: dateContext()
+            dateContext: dateContext(),
+            ideasRequest: ideasRequest
         )
     }
 
@@ -614,7 +617,8 @@ struct DesignerView: View {
         }
         .sheet(item: $m.draftRequest) { request in
             DescribeLabelView(original: request.original, profile: request.profile,
-                              previewRecord: request.previewRecord, dateContext: request.dateContext) { draft in
+                              previewRecord: request.previewRecord, dateContext: request.dateContext,
+                              initialIdeasRequest: request.ideasRequest) { draft in
                 try m.applyDescription(draft, replacing: request.original, document: request.id)
                 canvasFocused = true
             }

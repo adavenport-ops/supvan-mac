@@ -406,6 +406,54 @@ final class LabelRequestsAppTests: XCTestCase {
         XCTAssertTrue(model.queue.isEmpty)
     }
 
+    func testLabelIdeasActionDrawsProofsAndRecordsNothing() async throws {
+        let rig = try rig()
+        let model = app(rig)
+        let intent = SuggestLabelIdeasIntent()
+        intent.details = "smoked paprika, opened today"
+        intent.photo = nil
+        _ = try await intent.perform()
+
+        let label = Template(name: "Label idea", lengthMM: 50, elements: [], tape: "continuous")
+        let result = try LabelIdeasIntentCore.ideas(description: "smoked paprika, opened today", photo: nil,
+                                                    original: label, profile: .eSeries)
+        XCTAssertFalse(result.ideas.isEmpty)
+        XCTAssertLessThanOrEqual(result.ideas.count, 3)
+        XCTAssertEqual(result.files.count, result.ideas.count)
+        for file in result.files {
+            XCTAssertEqual(Array(file.data.prefix(8)), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        }
+        XCTAssertTrue(result.dialog.hasSuffix("Nothing was queued or printed."), result.dialog)
+        XCTAssertTrue(result.dialog.contains(result.ideas[0].name), result.dialog)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: rig.support.appendingPathComponent(RequestInboxStore.fileName).path),
+                       "ideas record nothing")
+        XCTAssertTrue(model.queue.isEmpty)
+
+        XCTAssertThrowsError(try LabelIdeasIntentCore.ideas(description: "   ", photo: nil, original: label, profile: .eSeries),
+                             "no words and no photo: ask what is being labelled")
+        let empty = SuggestLabelIdeasIntent()
+        empty.details = "  "
+        empty.photo = nil
+        do {
+            _ = try await empty.perform()
+            XCTFail("Siri should ask what is being labelled")
+        } catch {}
+    }
+
+    func testDescribeLinkOpensDescribeALabelWithIdeasAndQueuesNothing() throws {
+        let rig = try rig()
+        let model = app(rig)
+        model.handle(.describe(text: "  spare keys for the shed  "))
+        XCTAssertEqual(model.workspacePage, .designer)
+        XCTAssertEqual(model.designer.draftRequest?.ideasRequest, "spare keys for the shed")
+        XCTAssertTrue(model.queue.isEmpty)
+
+        model.designer.draftRequest = nil
+        model.handle(.describe(text: ""))
+        XCTAssertNotNil(model.designer.draftRequest, "an empty description opens the sheet alone")
+        XCTAssertNil(model.designer.draftRequest?.ideasRequest)
+    }
+
     func testRequestingFromShortcutsUsesTheSameValidationAndTheSameIdempotency() async throws {
         let rig = try rig()
         let model = app(rig)

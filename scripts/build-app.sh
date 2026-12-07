@@ -26,7 +26,7 @@ mkdir -p "$APP/Contents/Resources/Help"
 cp -R docs/. "$APP/Contents/Resources/Help/"
 # Shortcuts actions (docs/LABEL-REQUESTS.md). SwiftPM does not run Xcode's App Intents metadata step, so run it
 # here from the compiler's constant-value files. Best effort: without it the app is complete, but Shortcuts does not
-# list "Preview Label" and "Request a Label". Needs Xcode (not only the Command Line Tools).
+# list its actions (LabelIntents.swift). Needs Xcode (not only the Command Line Tools).
 add_app_intents_metadata() {
   local dev tool xcode_version arch work
   dev="${DEVELOPER_DIR:-$(xcode-select -p 2>/dev/null || true)}"

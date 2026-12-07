@@ -102,5 +102,16 @@ final class ServiceProvider: NSObject {
             QuickLabelController.shared.app?.handle(.quick(text: String(text.prefix(200)), icon: nil))
         }
     }
+
+    /// Services > Label Ideas: Describe a Label with ideas drawn for the selected text.
+    @objc func labelIdeas(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        guard let text = pboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            error.pointee = "No text was selected." as NSString
+            return
+        }
+        MainActor.assumeIsolated {
+            QuickLabelController.shared.app?.handle(.describe(text: String(text.prefix(500))))
+        }
+    }
 }
 #endif
