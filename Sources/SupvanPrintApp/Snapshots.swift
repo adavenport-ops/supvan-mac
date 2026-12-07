@@ -1,7 +1,9 @@
 #if os(macOS)
 import AppKit
+import CoreGraphics
 import SupvanCore
 import SupvanLabels
+import SupvanMac
 import SwiftUI
 
 // `SupvanPrint --snapshots <folder>`: draw every main screen offscreen, light
@@ -112,6 +114,11 @@ enum Snapshots {
         m.designer.canvasPage = .edit
         await shot("scan-proof", CGSize(width: 440, height: 420)) {
             ScanProofView(template: m.designer.template, record: m.designer.previewRecord, profile: m.profile)
+        }
+        if let sampleScanBack = makeSampleScanBackViewModel(profile: m.profile) {
+            await shot("scan-back", CGSize(width: 960, height: 660)) {
+                ScanBackView(app: m, viewModel: sampleScanBack)
+            }
         }
         await shot("contact-sheet", CGSize(width: 860, height: 600)) { BatchContactSheetView() }
         await shot("household-kits", CGSize(width: 600, height: 590)) {
@@ -230,6 +237,36 @@ enum Snapshots {
         host.cacheDisplay(in: host.bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]) else { return false }
         return (try? png.write(to: url)) != nil
+    }
+
+    private static func makeSampleScanBackViewModel(profile: ProtocolProfile) -> ScanBackViewModel? {
+        let target = ScanBackReference.GuidedStrip.target(profile: profile)
+        let src = target.bitmap
+        // Render a clean synthetic desk photo with top 2 rows clipped (matching ADR 0004) for UI review.
+        let scale = 3
+        let padX = 120, padY = 120
+        let stripW = src.width * scale, stripH = src.height * scale
+        let imgW = stripW + 2 * padX, imgH = stripH + 2 * padY
+        var pixels = [UInt8](repeating: 48, count: imgW * imgH)
+        for sy in 0..<stripH {
+            let dotY = sy / scale
+            for sx in 0..<stripW {
+                let dotX = sx / scale
+                let clipped = dotY < 2 || dotX < 2 || dotX >= src.width - 1
+                let isInk = !clipped && src[dotX, dotY]
+                pixels[(padY + sy) * imgW + (padX + sx)] = isInk ? 36 : 242
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let cg = CGImage(width: imgW, height: imgH, bitsPerComponent: 8, bitsPerPixel: 8,
+                               bytesPerRow: imgW, space: CGColorSpaceCreateDeviceGray(),
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+              let result = try? ScanBackAnalyzer.analyze(photo: cg, target: target) else { return nil }
+        let vm = ScanBackViewModel(profile: profile, initialSource: .guidedStrip)
+        vm.reportDensityNote = 5
+        vm.seedForPreview(photo: cg, photoName: "sample-strip-photo.png", result: result)
+        return vm
     }
 }
 #endif
