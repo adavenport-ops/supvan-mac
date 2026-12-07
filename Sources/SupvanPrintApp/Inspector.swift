@@ -78,6 +78,7 @@ struct Inspector: View {
                         Button { m.editor.reorder(up: false) } label: { Image(systemName: "square.2.layers.3d.bottom.filled") }.help("Send backward")
                         Button { m.editor.reorder(up: true) } label: { Image(systemName: "square.2.layers.3d.top.filled") }.help("Bring forward")
                         Button { m.editor.duplicateSelection() } label: { Image(systemName: "plus.square.on.square") }.help("Duplicate (Command-D)")
+                        Button("Scoped Edit…") { m.beginScopedEdit() }.help("Resize, move or align selected layers with live preview and undo")
                         Spacer()
                         Button(role: .destructive) { m.editor.deleteSelection() } label: { Image(systemName: "trash") }.help("Delete")
                     }
