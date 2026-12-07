@@ -98,6 +98,8 @@ Let other people, or your own Shortcuts, ask for a label: requests from an optio
 
 Keep a searchable catalogue of what is in each room and bin on the **Household** page. A label's QR opens its record, so moving an item never invalidates the label. [Household catalogue](docs/HOUSEHOLD.md).
 
+Walk around with your phone, list what needs a label, and bring the list to the Mac with **File → Phone Capture…**. The Mac shows every item and adds labels to the queue only when you say so. [Phone capture](docs/MOBILE-CAPTURE.md).
+
 For high-resolution photos or illustrations, choose **File → Prepare Artwork…** to fit the source to the tape and compare the printer dots before queueing. [Artwork guide](docs/ARTWORK.md).
 
 For photos, scans, multi-page PDFs or copied tables (TSV), choose **File → Capture & Import…** (`Shift-Command-I`) to crop, run on-device Vision OCR and barcode decoding into editable native fields, or map tab-separated rows through the shared row review before staging. [Capture and import guide](docs/CAPTURE-IMPORT.md).
@@ -158,6 +160,7 @@ Every frame sent and received is logged in full to `~/Library/Logs/SupvanMac/fra
 | [docs/QUICK-LABEL.md](docs/QUICK-LABEL.md) | Quick Label hotkey, menu bar, `e11print quick` |
 | [docs/LABEL-REQUESTS.md](docs/LABEL-REQUESTS.md) | Request folder, request files, Shortcuts actions, review and de-duplication |
 | [docs/HOUSEHOLD.md](docs/HOUSEHOLD.md) | Household catalogue, item QR links, maintenance dates, export and import |
+| [docs/MOBILE-CAPTURE.md](docs/MOBILE-CAPTURE.md) | Phone capture: an offline page for listing items on a phone, and the capture manifest the Mac reviews and stages |
 | [docs/LIBRARY-BACKUP.md](docs/LIBRARY-BACKUP.md) | Export and restore My Templates, pins, tags and stamps as one file |
 | [docs/FORM-STATION.md](docs/FORM-STATION.md) | Fill and Print Form: locked fill-and-print from a saved template, patch panel strips |
 | [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) | First-print procedure and how to read the test pattern |

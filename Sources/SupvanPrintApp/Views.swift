@@ -131,6 +131,13 @@ struct ContentView: View {
             m.historyFocus = nil
         }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
+        .sheet(item: $m.phoneCapture) { sheet in
+            PhoneCaptureView(model: PhoneCaptureModel(ledger: m.captureManifestLedger), initialFile: sheet.file,
+                             profile: m.profile, gapMM: m.estimatedGapMM) { labels, tape in
+                m.add(rendered: labels, requiredTape: tape)
+                m.workspacePage = .queue
+            }
+        }
         .sheet(isPresented: $m.showingRequestReview) { LabelRequestsSheet(inbox: m.requestInbox).environmentObject(m) }
         .sheet(item: $m.formStationRoute) { route in
             switch route.kind {
@@ -293,8 +300,15 @@ struct QueueList: View {
             }
             .overlay {
                 if rows.isEmpty {
-                    Text(m.showingPrinted ? "No printed labels in this queue" : "No labels waiting")
-                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                    VStack(spacing: 10) {
+                        Text(m.showingPrinted ? "No printed labels in this queue" : "No labels waiting")
+                            .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        if !m.showingPrinted {
+                            Button("Import a List from Your Phone…") { m.openPhoneCapture() }
+                                .help("Save the offline capture page for your phone, or open a request it made")
+                        }
+                    }
+                    .padding()
                 }
             }
             Divider()

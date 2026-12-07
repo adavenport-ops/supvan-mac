@@ -1128,6 +1128,8 @@ final class AppModel: ObservableObject {
     @Published var showingRequestReview = false
     @Published var workspacePage: WorkspacePage = .queue
     @Published var pendingTemplate: String?
+    /// The phone-capture sheet (docs/MOBILE-CAPTURE.md): open at its start page, or at a request file.
+    @Published var phoneCapture: PhoneCaptureSheet?
     /// The Fill and Print Form or patch-strip sheet the workspace window is showing.
     @Published var formStationRoute: FormStationRoute?
     @Published private(set) var windowRequest: WindowRequest?
@@ -1153,6 +1155,22 @@ final class AppModel: ObservableObject {
         showWorkspace(.designer)
         designer.showHouseholdKits = true
     }
+
+    /// Phone capture: the start page, or a request file chosen or dropped on the app. Never prints.
+    func openPhoneCapture(file: URL? = nil) {
+        showWorkspace(.queue)
+        phoneCapture = PhoneCaptureSheet(file: file)
+    }
+
+    /// A dropped `.json` is a label request, not a template, when it says so. Reads only the start of the file.
+    static func isCaptureManifestFile(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: CaptureManifest.Limits.maxFileBytes + 1) else { return false }
+        return CaptureManifest.looksLikeCaptureManifest(data)
+    }
+
+    var captureManifestLedger: CaptureManifestLedger { CaptureManifestLedger(directory: store.directory) }
 
     func openCaptureTray(tab: CaptureTrayTab = .photoScan, fileURL: URL? = nil, initialTSV: String? = nil) {
         windowRequest = WindowRequest(scene: .workspace)
@@ -1201,14 +1219,18 @@ final class AppModel: ObservableObject {
 
     /// Files from the Dock, Finder's Open With, or `open -a`: images join the queue; templates open in the designer.
     func open(_ urls: [URL]) {
-        // A request file joins the review list. Opening it asks for nothing and prints nothing.
-        let requests = urls.filter { $0.pathExtension.lowercased() == LabelRequest.fileExtension }
-        for request in requests { requestInbox.open(requestFile: request) }
-        if !requests.isEmpty { showRequestReview() }
-        let urls = urls.filter { $0.pathExtension.lowercased() != LabelRequest.fileExtension }
-        let templates = urls.filter { $0.pathExtension.lowercased() == "json" }
-        add(urls: urls.filter { $0.pathExtension.lowercased() != "json" })
-        if let t = templates.first {
+        let inboxFiles = urls.filter { $0.pathExtension.lowercased() == LabelRequest.fileExtension }
+        for file in inboxFiles { requestInbox.open(requestFile: file) }
+        let otherFiles = urls.filter { $0.pathExtension.lowercased() != LabelRequest.fileExtension }
+        let json = otherFiles.filter { $0.pathExtension.lowercased() == "json" }
+        let manifests = json.filter(Self.isCaptureManifestFile)
+        let templates = json.filter { !manifests.contains($0) }
+        add(urls: otherFiles.filter { $0.pathExtension.lowercased() != "json" })
+        if let manifest = manifests.first {
+            openPhoneCapture(file: manifest)
+        } else if !inboxFiles.isEmpty {
+            showRequestReview()
+        } else if let t = templates.first {
             pendingTemplate = t.path
             showWorkspace(.designer)
         } else if !urls.isEmpty {
