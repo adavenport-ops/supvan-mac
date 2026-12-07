@@ -1,0 +1,8 @@
+title: Supvan Print
+description: App help, printer manuals and independently verified research.
+theme: jekyll-theme-minimal
+plugins:
+  - jekyll-relative-links
+relative_links:
+  enabled: true
+  collections: true

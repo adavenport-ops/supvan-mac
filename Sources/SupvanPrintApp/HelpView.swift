@@ -4,6 +4,7 @@ import SwiftUI
 
 struct HelpView: View {
     let library: HelpLibrary
+    var request: HelpRequest? = nil
     @State private var query = ""
     @FocusState private var searchFocused: Bool
     @State private var selection = HelpLibrary.Destination("HELP.md")
@@ -21,6 +22,12 @@ struct HelpView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 690, minHeight: 470)
+        .onChange(of: request, initial: true) { _, request in
+            guard let request, let article = library.article(request.article) else { return }
+            query = ""
+            let section = request.anchor.flatMap { anchor in article.sections.first { $0.anchor == anchor }?.id }
+            selection = .init(article.id, section: section ?? 0)
+        }
     }
 
     private var searchField: some View {

@@ -77,6 +77,12 @@ enum Snapshots {
         await shot("help", CGSize(width: 920, height: 660)) { HelpView(library: .bundled) }
         if helpOnly {
             await shot("help-queue", CGSize(width: 1570, height: 720)) { ContentView() }
+            let composer = PrintComposer()
+            composer.source = .list
+            composer.list = "Red lentils\nPlain flour\nplain flour\nBrown rice"
+            composer.preview(on: m)
+            await composer.waitForPreview()
+            await shot("help-list-review", CGSize(width: 1000, height: 690)) { ContentView(composer: composer) }
             await shot("project-pantry-review", CGSize(width: 820, height: 600), projectExample)
             return
         }

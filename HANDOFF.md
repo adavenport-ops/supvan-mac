@@ -3,6 +3,12 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
+## Main workspace, printer research and platform boundary
+
+**Queue → Create labels** starts from a description or a pasted list. Preview the exact dots and estimated tape, add the reviewed selection, then print from the Queue. The draft renderer now lives in `SupvanLabels` so it can run without SwiftUI or Bluetooth. [Help](docs/HELP.md) · [Figma workspace](https://www.figma.com/design/XnmDwqqsUZ0mCOpKmYp4aM?node-id=4-108)
+
+**Printer Help** beside connection controls and in the family catalogue opens the corresponding offline documentation and vendor links. The public research brief grades observations by hardware verification, reference vectors, upstream evidence and identification only. [Printer help](docs/PRINTER-SUPPORT.md) · [Research brief](docs/PRINTER-RESEARCH.md) · [Cross-platform architecture](docs/PLATFORM-ARCHITECTURE.md)
+
 ## Everyday projects and current workflows
 
 **Household → Start on Phone** opens a temporary local browser editor for one set. The Mac displays the same PNGs at approval, then stages the original dots in Queue. The local HTTP phone session is separate from the loopback MCP. [Phone projects](docs/PHONE-PROJECT.md)

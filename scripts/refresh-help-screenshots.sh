@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 temporary=$(mktemp -d)
 trap 'rm -rf "$temporary"' EXIT
-screens=(help-queue project-pantry-review)
+screens=(help-queue help-list-review project-pantry-review)
 swift run SupvanPrintApp --help-snapshots "$temporary"
 for screen in "${screens[@]}"; do
   test -s "$temporary/$screen-light.png"

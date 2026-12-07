@@ -125,6 +125,7 @@ private struct AlignmentControls: View {
 }
 
 private struct FamilyGuide: View {
+    @EnvironmentObject private var app: AppModel
     @State private var search = ""
 
     var body: some View {
@@ -140,8 +141,11 @@ private struct FamilyGuide: View {
                     Text(family.displayName).fontWeight(.medium)
                     Text(support(family)).foregroundStyle(.secondary)
                     Text(family.transports.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                    Button("Help for this family", systemImage: "book") { app.showPrinterHelp(family: family) }
+                        .buttonStyle(.link)
+                        .accessibilityLabel("Help for " + family.displayName)
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
             }
         }
     }

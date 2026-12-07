@@ -1,6 +1,6 @@
 # Supvan Print product roadmap
 
-Product review on 2026-12-06. The owner’s everyday jobs include labelling pantry jars, cables, small containers and sets from a spreadsheet. The small-studio workflow adds repeatable designs, fulfilment counts and more than one operator. All proposals below are candidates. Merged changes are recorded in the [changelog](../CHANGELOG.md).
+Product review on 2026-12-06. The owner’s everyday jobs include labelling pantry jars, cables, small containers and sets from a spreadsheet. The small-studio workflow adds repeatable designs, fulfilment counts and more than one operator. All proposals below are candidates. Merged changes are recorded in the [changelog](https://github.com/adavenport-ops/supvan-mac/blob/main/CHANGELOG.md).
 
 ## Where the three independent assessments agreed
 

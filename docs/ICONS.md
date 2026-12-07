@@ -16,7 +16,7 @@ e11print icons instrument       # tags work too: guitar, piano, drum...
 e11print icons raspberry pi     # brand marks come back as brands:<slug>
 ```
 
-A bare name resolves to Lucide first; brand marks are named `brands:github`, `brands:raspberrypi` and so on. Brand marks are trademarks of their owners: use them to label your own gear, nothing more. See [TRADEMARKS.md](../TRADEMARKS.md).
+A bare name resolves to Lucide first; brand marks are named `brands:github`, `brands:raspberrypi` and so on. Brand marks are trademarks of their owners: use them to label your own gear, nothing more. See [TRADEMARKS.md](https://github.com/adavenport-ops/supvan-mac/blob/main/TRADEMARKS.md).
 
 Over MCP, `search_icons` returns the matches and a preview sheet. In code, `Icons.search("battery")` and `Icons.find("lucide:battery-full")`.
 
