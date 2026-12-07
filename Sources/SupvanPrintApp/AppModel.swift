@@ -29,6 +29,7 @@ struct QueueItem: Identifiable {
     var printedPage: PrintedPage?
     /// Opt-in expiry reminder from a Date layer; scheduled once the print is confirmed.
     var reminder: ExpiryReminderRequest?
+    var copyReview: CopyReview?
     var displayName: String { batchName ?? url.lastPathComponent }
 
     /// Queue jobs send one laid-out page per row. Keep that page for later repeats.
@@ -343,8 +344,20 @@ final class AppModel: ObservableObject {
     @Published var message: String?
     @Published var logLines: [String] = []
 
+    // Printer Doctor local observation state (AppModel+PrinterDoctor.swift).
+    @Published var bluetoothPermission: BluetoothPermissionState = .unknown
+    @Published var bluetoothPower: BluetoothPowerState = .unknown
+    @Published var hasScannedForPrinters = false
+    @Published var recentErrorCategory: PrinterErrorCategory = .none
+    @Published var recentErrorHistory: [PrinterErrorCategory] = []
+    @Published var rejectedHardware: ObservedHardware?
+    var bluetoothPermissionOverride: BluetoothPermissionState?
+    var bluetoothPowerOverride: BluetoothPowerState?
+    var doctorNowOverride: Date?
+    var bluetoothPowerObserver: BluetoothPowerObserver?
+
     let log: FrameLogFile
-    private var ble: BLETransport?
+    var ble: BLETransport?
     private var driver: E11Driver?
     private var printTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
@@ -450,6 +463,7 @@ final class AppModel: ObservableObject {
         self.bridgeCredentialStore = bridgeCredentialStore ?? (persist ? KeychainBridgeCredentialStore() : InMemoryBridgeCredentialStore())
         self.bridgeJournalStore = bridgeJournalStore ?? BridgeJournalStore(directory: persist ? store.directory : ephemeralDir)
         defer { restored = persist }
+        refreshBluetoothState()
         if persist {
             refreshPrintUsage()
             history = store.loadHistory()
@@ -687,11 +701,30 @@ final class AppModel: ObservableObject {
     func scan() async {
         let b = ble ?? BLETransport()
         ble = b
+        attachBluetoothStateObserver(to: b)
+        hasScannedForPrinters = true
+        rejectedHardware = nil
         message = "Scanning… close the phone app if it is connected."
         do {
             found = try await b.scan(seconds: 5)
-            message = found.isEmpty ? "No printer found." : nil
-        } catch { message = "\(error)" }
+            refreshBluetoothState()
+            if found.isEmpty {
+                recordDiagnosticErrorCategory(.deviceNotFound)
+                message = "No printer found."
+            } else {
+                let observed = observedDiscoveredHardware
+                if !observed.isEmpty && !observed.contains(where: { $0.qualification == .supported }) {
+                    recordDiagnosticErrorCategory(.unsupportedHardware)
+                } else {
+                    recentErrorCategory = .none
+                }
+                message = nil
+            }
+        } catch {
+            refreshBluetoothState()
+            recordDiagnosticError(error)
+            message = "\(error)"
+        }
     }
 
     func connect(_ id: UUID? = nil, simulator: SimulatedPrinter? = nil) async {
@@ -699,6 +732,7 @@ final class AppModel: ObservableObject {
         let token = UUID()
         connectionToken = token
         connecting = true
+        rejectedHardware = nil
         defer { if connectionToken == token { connecting = false } }
         let lease: PrinterLease
         do {
@@ -723,11 +757,14 @@ final class AppModel: ObservableObject {
             lastSimulatorForHandover = nil
             let b = ble ?? BLETransport()
             ble = b
+            attachBluetoothStateObserver(to: b)
             do {
                 try await b.connect(to: id ?? UUID(uuidString: lastPrinterID), requiringFamily: .e11)
             } catch {
                 guard connectionToken == token else { return }
                 disconnect()
+                refreshBluetoothState()
+                recordDiagnosticError(error)
                 message = "\(error)"
                 return
             }
@@ -738,6 +775,7 @@ final class AppModel: ObservableObject {
             b.onDisconnect = { [weak self] _ in Task { @MainActor in
                 guard let self, self.connectionToken == token else { return }
                 self.didDisconnect()
+                self.recordDiagnosticErrorCategory(.disconnected)
             } }
             channel = FrameChannel(transport: b)
         }
@@ -765,6 +803,7 @@ final class AppModel: ObservableObject {
             if let tape { tapeKind = tape.kind }
             connected = true
             autoApplyStockPreset()
+            clearDiagnosticErrorIfHealthy()
             message = nil
             refreshPrintUsage()
             publishTelemetry(connected: true, owner: "Supvan Print")
@@ -772,6 +811,7 @@ final class AppModel: ObservableObject {
         } catch {
             guard driver === d else { return }
             disconnect()
+            recordDiagnosticError(error)
             message = "\(error)"
         }
     }
@@ -782,6 +822,8 @@ final class AppModel: ObservableObject {
         pollTask?.cancel()
         ble?.disconnect()
         didDisconnect()
+        recentErrorCategory = .none
+        rejectedHardware = nil
     }
 
     private func didDisconnect(preservingYieldState: Bool = false) {
@@ -924,6 +966,11 @@ final class AppModel: ObservableObject {
             tapeNeedsRecheck = true
             lastPresetRoll = nil
         }
+        if let status, let category = PrinterErrorCategory.classify(status: status) {
+            recordDiagnosticErrorCategory(category)
+        } else if status != nil {
+            clearDiagnosticErrorIfHealthy()
+        }
         if connected {
             publishTelemetry(connected: true, owner: "Supvan Print")
         }
@@ -956,11 +1003,13 @@ final class AppModel: ObservableObject {
             let info = try await TapePreflight.read(using: d)
             guard driver === d else { return }
             updateStock(tape: info.tape, status: info.status)
+            clearDiagnosticErrorIfHealthy()
             message = nil
         } catch {
             guard driver === d else { return }
             tape = nil
             tapeNeedsRecheck = true
+            recordDiagnosticError(error)
             message = "Could not recheck tape. Check the roll and connection, then try again."
         }
         guard let scope, driver === d else { return }
@@ -1009,6 +1058,13 @@ final class AppModel: ObservableObject {
         templateLibrary: templateLibrary,
         onLibraryChanged: { [weak self] in self?.personalTemplates.refresh() }
     )
+    /// Household catalogue (docs/HOUSEHOLD.md). Behaviour is in HouseholdModel.swift.
+    lazy var household = HouseholdModel(
+        store: HouseholdCatalogueStore(directory: store.directory), persist: persist,
+        stage: { [weak self] name, bitmap, warnings, tape in
+            self?.stageHouseholdLabel(name: name, bitmap: bitmap, warnings: warnings, tape: tape)
+        },
+        isQueued: { [weak self] id in self?.isPendingInQueue(id) ?? false })
     @Published var workspacePage: WorkspacePage = .queue
     @Published var pendingTemplate: String?
     @Published private(set) var windowRequest: WindowRequest?
@@ -1058,6 +1114,8 @@ final class AppModel: ObservableObject {
             Task { await openBridgeProof(reference, digest: digest) }
         case .setup:
             windowRequest = WindowRequest(scene: .setup)
+        case .item(let code):
+            openHouseholdItem(code)
         }
     }
 
@@ -1121,7 +1179,10 @@ final class AppModel: ObservableObject {
             record(PrintBatch(labels: [label]), printer: printer)
             if !needsStatus, let s = try? await d.status(), driver === d { updateStatus(s) }
             return nil
-        } catch { return "\(error)" }
+        } catch {
+            recordDiagnosticError(error)
+            return "\(error)"
+        }
     }
 
     func quickPrint(_ text: String) async -> String? {
@@ -1243,9 +1304,10 @@ final class AppModel: ObservableObject {
     // MARK: Saved queue and history
 
     func saved(_ i: QueueItem) -> SavedLabel {
-        var label = SavedLabel(path: i.url.path, name: i.displayName, dots: i.designed ? i.image : nil, lengthMM: i.lengthMM,
+        var label = SavedLabel(path: i.url.path, name: i.displayName, dots: i.designed || i.copyReview != nil ? i.image : nil, lengthMM: i.lengthMM,
                                requiredTape: i.requiredTape, edits: i.edits, copies: i.copies, skip: i.skip, done: i.state == .done,
                                reminder: i.reminder)
+        label.copyReview = i.copyReview
         if label.done { label.printedPage = i.printedPage }
         return label
     }
@@ -1260,21 +1322,23 @@ final class AppModel: ObservableObject {
     func restore(_ labels: [SavedLabel], asDone: Bool, selectIfEmpty: Bool = true) -> [QueueItem] {
         let items: [QueueItem] = labels.compactMap { label in
             let url = URL(fileURLWithPath: label.path)
-            let state: QueueItem.State = asDone && label.done ? .done : .ready
+            let review = asDone && label.copyReview?.valid == true ? label.copyReview : nil
+            let state: QueueItem.State = review == nil ? (asDone && label.done ? .done : .ready)
+                : .failed("Check how many complete labels came out.")
             if let bitmap = label.dots?.bitmap {
                 return QueueItem(url: url, image: bitmap, warnings: [], state: state, designed: true,
                                  lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder)
+                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder, copyReview: review)
             }
             guard let loaded = try? ImageLoader.load(url, threshold: UInt8(clamping: threshold)) else {
                 guard state == .done, let page = label.printedPage, let bitmap = page.dots.bitmap else { return nil }
                 return QueueItem(url: url, image: bitmap, warnings: [], state: state, designed: true,
                                  lengthMM: page.lengthMM, requiredTape: page.tape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: page, reminder: label.reminder)
+                                 skip: label.skip, batchName: label.name, printedPage: page, reminder: label.reminder, copyReview: review)
             }
             var item = QueueItem(url: url, image: loaded.bitmap, warnings: loaded.warnings, state: state,
                                  lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder)
+                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder, copyReview: review)
             if !label.edits.isIdentity {
                 item.original = loaded.bitmap
                 item.edits = label.edits
@@ -1414,6 +1478,11 @@ final class AppModel: ObservableObject {
 
     private func startBatch(_ items: [QueueItem], cutMode: CutMode, cutIntervalSeconds: Int, singleSample: Bool = false) {
         guard let d = driver, connected, !busy, !servicingPrinter, !items.isEmpty else { return }
+        if let review = items.first(where: { $0.copyReview != nil }) {
+            selection = review.id
+            message = "Count the usable copies of “\(review.displayName)” before continuing."
+            return
+        }
         resetBatchFeedback()
         let cueToken = UUID()
         cueBatch = cueToken
@@ -1490,7 +1559,10 @@ final class AppModel: ObservableObject {
                             try await checkBatchStock(using: d, required: item.requiredTape ?? tape)
                         }
                         guard driver === d, !Task.isCancelled, !pauseRequested else { break batchLoop }
-                        set(item.id, .printing)
+                        update(item.id) {
+                            $0.state = .printing
+                            $0.copyReview = CopyReview(requested: queuedCopies, confirmed: printed)
+                        }
                         let length = layout.labelLengthMM
                         let job = printJob(for: item.image, layout: layout, copies: perJob, density: density,
                                            tape: item.requiredTape ?? tape)
@@ -1517,6 +1589,7 @@ final class AppModel: ObservableObject {
                         let printedLabel = batch.labels[batch.labels.count - 1]
                         sessionLastPrint = printedLabel
                         update(item.id) {
+                            $0.copyReview = nil
                             let remaining = queuedCopies - printed
                             $0.state = remaining == 0 ? .done : .ready
                             $0.copies = remaining == 0 ? item.copies : remaining
@@ -1530,8 +1603,13 @@ final class AppModel: ObservableObject {
                         if checksEachCopy { record(batch, printer: printer) }
                     } catch {
                         let reason = driver === d ? String(describing: error) : "Printer disconnected."
-                        set(item.id, .failed(reason))
-                        if printStarts.withLock({ $0 }) != previousStarts {
+                        if driver === d { recordDiagnosticError(error) } else { recordDiagnosticErrorCategory(.disconnected) }
+                        let uncertain = printStarts.withLock({ $0 }) != previousStarts
+                        update(item.id) {
+                            $0.state = .failed(reason)
+                            if !uncertain { $0.copyReview = nil }
+                        }
+                        if uncertain {
                             finish(.unconfirmed(label: item.displayName, reason: reason))
                         } else {
                             finish(.blocked(label: item.displayName, reason: reason))
@@ -1656,8 +1734,21 @@ final class AppModel: ObservableObject {
         finishCutConfirmation(false)
     }
 
+    /// A person counts usable output. Hardware receipts and roll usage keep their original evidence.
+    func reconcileCopies(_ id: QueueItem.ID, usable: Int) {
+        guard !busy, let item = queue.first(where: { $0.id == id }),
+              let review = item.copyReview, review.valid, (0...review.requested).contains(usable) else { return }
+        let remaining = review.requested - usable
+        update(id) {
+            $0.copyReview = nil
+            $0.copies = remaining > 0 ? remaining : review.requested
+            $0.state = remaining > 0 ? .ready : .done
+        }
+        message = remaining == 0 ? "All copies accounted for." : "\(remaining) remaining for “\(item.displayName)”."
+    }
+
     func retry(_ id: QueueItem.ID) {
-        guard !busy, queue.contains(where: { $0.id == id }) else { return }
+        guard !busy, queue.contains(where: { $0.id == id && $0.copyReview == nil }) else { return }
         update(id) {
             $0.skip = false
             $0.state = .ready

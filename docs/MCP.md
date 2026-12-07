@@ -50,6 +50,8 @@ macOS asks for Bluetooth permission the first time the server connects. Close th
 | `list_templates` | No | Built-in starter templates and local personal templates (`my:<slug>`) with tags, pins, fields and samples |
 | `inspect_template` | No | Layer IDs, dot bounds, unused printable regions, warnings and 1-bit proof for a template |
 | `patch_template` | No | Atomic edits (`resize_text`, `move`, `nudge`, `place_edge`, `align`, `swap_icon`, `border`, `resize_length`, etc.) via `TemplateEditor`, returning updated `template_json` and 1-bit proof |
+| `search_household_catalogue` | No | Find household catalogue items by name, room or location; read-only, no notes returned ([Household catalogue](HOUSEHOLD.md#mcp)) |
+| `lookup_household_item` | No | Resolve a `supvanprint://item/<code>` link or code to its record; read-only |
 | `search_icons` | No | Icons by name or tag, with a preview sheet |
 | `printer_status` | No | Model, firmware, battery, loaded tape, errors |
 | `preview_label` | No | PNG(s) rendered exactly as they would print, with scan preflight and warnings |

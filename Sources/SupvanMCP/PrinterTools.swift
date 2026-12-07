@@ -66,6 +66,8 @@ public final class PrinterTools: @unchecked Sendable {
     private let lock = NSLock()
     private let usageStore: PrintUsageStore
     public let templateLibrary: PersonalTemplateLibrary
+    /// Read-only: the catalogue tools never write to it.
+    public let catalogueStore: HouseholdCatalogueStore
     private let explicitHandover: PrinterHandoverCoordinator?
 
     public init(backend: PrinterBackend,
@@ -76,6 +78,7 @@ public final class PrinterTools: @unchecked Sendable {
         self.usageStore = usageStore
         self.templateLibrary = templateLibrary ?? PersonalTemplateLibrary(directory: usageStore.directory.appendingPathComponent("Templates", isDirectory: true))
         self.explicitHandover = handover
+        self.catalogueStore = HouseholdCatalogueStore(directory: usageStore.directory)
     }
 
     private var activeHandover: PrinterHandoverCoordinator? {
@@ -348,7 +351,7 @@ public final class PrinterTools: @unchecked Sendable {
         sheetProps["printer_id"] = ["type": "string", "description": "Optional printer UUID to read remaining roll balance from PrintUsageStore when remaining_roll is omitted."]
         sheetProps["roll_tag"] = ["type": "string", "description": "Optional 14-hex-digit roll tag used with printer_id to read remaining roll balance from PrintUsageStore."]
 
-        return templateLibraryTools + [householdKitTool,
+        return templateLibraryTools + catalogueTools + [householdKitTool,
             Tool(name: "search_icons",
                  description: "Search the bundled 1-bit icons and brand logos by name or tag (e.g. \"battery\", \"instrument\", \"raspberry pi\"). Brand results are prefixed brands: and are trademarks of their owners. Returns names and tags, plus a preview sheet of the top matches at 48 dots. Use a name in a template icon element: {\"type\":\"icon\",\"x\":4,\"y\":4,\"size\":88,\"name\":\"wifi\"}. Does not print.",
                  inputSchema: ["type": "object", "properties": [

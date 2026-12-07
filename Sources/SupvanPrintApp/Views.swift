@@ -106,6 +106,7 @@ struct ContentView: View {
             case .queue: QueueWorkspace()
             case .designer: DesignerView(m: m.designer)
             case .history: PrintHistoryView(browser: $historyBrowser)
+            case .household: HouseholdView()
             case .printer: PrinterWorkspace()
             }
             if m.workspacePage != .queue {
@@ -233,7 +234,7 @@ struct QueueList: View {
                     QueueRow(item: item)
                         .tag(item.id)
                         .contextMenu {
-                            if case .failed = item.state { Button("Retry") { m.retry(item.id) }.disabled(m.busy) }
+                            if case .failed = item.state, item.copyReview == nil { Button("Retry") { m.retry(item.id) }.disabled(m.busy) }
                             if item.state == .done {
                                 Button("Return to Queue") { m.retry(item.id) }
                                     .disabled(m.busy)
@@ -336,6 +337,34 @@ struct QueueList: View {
     }
 }
 
+private struct UsableCopyControls: View {
+    @EnvironmentObject var model: AppModel
+    let itemID: UUID
+    let review: CopyReview
+    @State private var usable: Int
+
+    init(itemID: UUID, review: CopyReview) {
+        self.itemID = itemID
+        self.review = review
+        _usable = State(initialValue: review.confirmed)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label("Check the printed strip", systemImage: "scissors").font(.callout.weight(.medium))
+            Text("Printer confirmed \(review.confirmed) of \(review.requested). Count the usable copies in this run.")
+                .font(.caption).foregroundStyle(.secondary)
+            Stepper("Usable copies: \(usable)", value: $usable, in: 0...review.requested)
+                .fixedSize().monospacedDigit()
+            Button(usable == review.requested ? "Mark complete" : "Keep \(review.requested - usable) in queue") {
+                model.reconcileCopies(itemID, usable: usable)
+            }
+            .buttonStyle(.bordered).controlSize(.small)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
 struct QueueRow: View {
     @EnvironmentObject var m: AppModel
     let item: QueueItem
@@ -347,6 +376,9 @@ struct QueueRow: View {
         HStack {
             VStack(alignment: .leading) {
                 Text(item.displayName).lineLimit(1).strikethrough(item.skip)
+                if let review = item.copyReview, !m.busy {
+                    UsableCopyControls(itemID: item.id, review: review)
+                }
                 Text("\(length) mm · \(receipt?.dots.width ?? item.image.width) × \(receipt?.dots.height ?? item.image.height) dots")
                     .font(.caption).foregroundStyle(.secondary)
                 if let required = tape {
@@ -358,7 +390,7 @@ struct QueueRow: View {
             }
             .opacity(item.skip ? 0.5 : 1)
             Spacer()
-            if item.state != .done {
+            if item.state != .done && item.copyReview == nil {
                 Stepper(value: Binding(get: { m.copies(for: item) }, set: { v in m.update(item.id) { $0.copies = v } }), in: 1...99) {
                     Text("x\(m.copies(for: item))").monospacedDigit()
                         .foregroundStyle(item.copies == nil ? .secondary : .primary)

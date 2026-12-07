@@ -59,6 +59,7 @@ public func looksLikePrinter(name: String?, services: [CBUUID]) -> Bool {
 public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelegate, CBPeripheralDelegate, @unchecked Sendable {
     public var onReceive: (([UInt8]) -> Void)?
     public var onDisconnect: ((Error?) -> Void)?
+    public var onStateChange: ((CBManagerState) -> Void)?
 
     private let queue = DispatchQueue(label: "supvan-mac.ble")
     private var central: CBCentralManager!
@@ -86,6 +87,7 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
 
     public var connectedName: String? { queue.sync { peripheral?.name } }
     public var connectedID: UUID? { queue.sync { peripheral?.identifier } }
+    public var managerState: CBManagerState { queue.sync { central.state } }
 
     private func linkDetails() -> BluetoothDetails? {
         guard let p = peripheral, p.state == .connected, let w = writeChar, let n = notifyChar else { return nil }
@@ -168,6 +170,7 @@ public final class BLETransport: NSObject, ByteTransport, CBCentralManagerDelega
     }
 
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        onStateChange?(central.state)
         let waiters = stateWaiters
         stateWaiters.removeAll()
         for w in waiters {

@@ -6,6 +6,8 @@ Choose **Designer** in the main window or press Shift-Command-D. You can visit Q
 
 The canvas shows the 1-bit bitmap the printer receives. **Fit to Window** shows the whole label as you resize the window or inspector. Choose a fixed magnification up to 12× to inspect a detail. Red marks dots the head cannot print: one column at each end on the default e-series profile, or 16 columns and four rows on g15. The grid appears at six points per dot, with a darker line every millimetre.
 
+Use **Edit**, **Proof** and **Compare** above the canvas to switch views in the same window. Proof uses the width of the workspace for the actual-size preview. Return to Edit to continue with the same layers and field values.
+
 ## Proof: actual size and tape look
 
 Choose **Proof** in the toolbar (Command-0). It opens a separate sheet over the editor, so it never changes the design, the dots or the Inspector.
@@ -93,7 +95,7 @@ Move the image by dragging, nudging or entering its X and Y position in the insp
 
 Name the drawing and choose **Save Stamp**. Stamps are kept in `~/Library/Application Support/SupvanMac/stamps.json` on this Mac, newest first under **My Stamps**. Click one to edit it (**Save Changes** updates it in place, **Save as New** keeps the original), or Control-click to insert or delete it. A damaged file is renamed `stamps.damaged-<n>.json` and never overwritten.
 
-**Insert in Label** embeds the dots as an ordinary image layer at their native size, so the drawing prints exactly as it looks in the grid. Because the dots live in the label, editing or deleting a stamp later does not change labels that already use it, and a saved label opens on any Mac. The stamp stays at its inserted size; move it like any image.
+**Insert in Label** embeds the dots as an ordinary image layer at their native size, so the drawing prints exactly as it looks in the grid. Stamps are included in [library backups](LIBRARY-BACKUP.md). Because the dots live in the label, editing or deleting a stamp later does not change labels that already use it, and a saved label opens on any Mac. The stamp stays at its inserted size; move it like any image.
 
 ## Frames
 
@@ -129,7 +131,7 @@ Queued and printed labels retain the dated bitmap. Reprint from Queue, History o
 
 ## Files and printing
 
-Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The **Templates** menu starts from any bundled starter, opens **Browse Template Library…** to search Starters and **My Templates** by name, tag (Kitchen, Cables, Kids, Workshop or custom tags) or pin state, and offers **Save to My Templates…** for atomic library saves. Pinning a personal template adds it to the menu bar extra and the Templates menu for quick reopen; renaming updates both the display name and `my:<slug>` ID atomically while preserving tags and pins. Standalone **Open** and **Save** continue working with loose `.json` files anywhere on your Mac. Choose **Add to queue → This label** to stage the current label in Queue. Start printing when you are ready.
+Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The **Templates** menu starts from any bundled starter, opens **Browse Template Library…** to search Starters and **My Templates** by name, tag (Kitchen, Cables, Kids, Workshop or custom tags) or pin state, and offers **Save to My Templates…** for atomic library saves. Pinning a personal template adds it to the menu bar extra and the Templates menu for quick reopen; renaming updates both the display name and `my:<slug>` ID atomically while preserving tags and pins. **Export Library Backup…** and **Restore from Backup…** (also under **Backup** in the library) save and restore your templates, pins, tags and stamps as one file, with a preview of what a restore would add before anything changes: [Back up and restore your library](LIBRARY-BACKUP.md). Standalone **Open** and **Save** continue working with loose `.json` files anywhere on your Mac. Choose **Add to queue → This label** to stage the current label in Queue. Start printing when you are ready.
 
 ### Tape preflight
 
@@ -206,3 +208,7 @@ Open **File → Household Kits…**, the menu bar extra, or **Add to Queue → H
 Use the **Label** inspector for stock, dimensions and field values. **Layers** lists the stack from front to back and shows controls for the selection. With the canvas focused, press **]** for the next layer or **[** for the previous one. Arrow keys move the selection by one dot, or one millimetre with Shift. Layer rows expose their type, contents, position and size to VoiceOver. Hatched bands mark the printer’s unprintable area.
 
 Switch the canvas to **Compare** to inspect the original and current artwork at the same scale. Separate added-ink and removed-ink proofs include changes beyond the end of a shortened label. Saving establishes the new comparison baseline. When the most recent physical print in History includes a complete stored page, choose **Compare with → Last print** to compare the current layout with the dots sent for that label. Short artwork is centred on its full tape page for this comparison.
+
+## Recover a stopped batch
+
+If a copy starts and the printer stops responding, the Queue row asks you to count the usable copies from that run. Enter the count and choose **Keep … in queue** or **Mark complete**. A restart preserves the review and the remaining quantity. Resuming is a separate print action. The roll ledger and History retain the printer-confirmed counts.
