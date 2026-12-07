@@ -12,6 +12,8 @@ struct BatchImportView: View {
     let dateContext: LabelDateContext
     var defaultCopies = 1
     var gapMM = 0
+    /// Offered when set: leave this one-off review and start a re-usable job from the same file.
+    var reuseAsJob: ((URL) -> Void)?
     let enqueue: ([LabelBatch.Label]) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -29,6 +31,11 @@ struct BatchImportView: View {
                     Text(url.lastPathComponent).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
+                if let reuseAsJob {
+                    Button("Track as Reusable Job…") { dismiss(); reuseAsJob(url) }
+                        .help("Remember a key column and what was printed, so a newer copy of this sheet only proposes what is new or missing.")
+                        .disabled(isRendering)
+                }
                 if let source, !source.sheetNames.isEmpty {
                     Picker("Worksheet", selection: $sheet) {
                         ForEach(source.sheetNames, id: \.self) { Text($0).tag(Optional($0)) }

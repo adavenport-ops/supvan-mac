@@ -151,6 +151,8 @@ Under **Copies per row**, choose a quantity column or keep the displayed default
 4. Choose **Add _n_ labels to queue**. The queue receives the included rows in their original order after the whole selection renders successfully.
 5. Leave **Remember these matches** on to reuse named columns with the same template and headers, including when the columns are rearranged. Give selected columns unique names to remember them. The Mac stores column matches without storing the cell contents.
 
+To print from the same sheet again and again without repeating labels, choose **Add to Queue → Re-usable spreadsheet job…** or **Track as Reusable Job…** in this review. A job remembers a key column and what was printed for each key, and a newer sheet then proposes only what is new, changed or short. See [Re-usable spreadsheet jobs](SPREADSHEET-JOBS.md).
+
 ## Where the logic lives
 
 Selection, hit testing, snapping, undo and the rest are in `SupvanLabels/TemplateEditor.swift` and tested on Linux (`EditorTests`). `SupvanLabels/LabelBatch.swift` prepares and renders spreadsheet ranges (`LabelBatchTests`). The designer and batch review use these types from SwiftUI.
