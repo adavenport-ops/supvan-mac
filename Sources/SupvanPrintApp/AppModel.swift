@@ -337,6 +337,7 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var artworkRequest: ArtworkRequest?
+    @Published var captureTrayRequest: CaptureTrayRequest?
     @Published var found: [DiscoveredPrinter] = []
     @Published var connected = false
     @Published var connecting = false
@@ -648,18 +649,28 @@ final class AppModel: ObservableObject {
     /// Labels rendered by the designer go straight into the print queue.
     /// `reminders` lines up with `bitmaps` by position; a shorter or empty list means no reminders.
     func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String], copies: Int?)], requiredTape: TapeKind? = nil,
-             reminders: [ExpiryReminderRequest?] = []) {
-        queue.append(contentsOf: bitmaps.enumerated().map { index, b in
+             reminders: [ExpiryReminderRequest?] = [], skipping sourceIDs: Set<UUID> = []) {
+        let additions = bitmaps.enumerated().map { index, b in
             QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings,
                       designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width), requiredTape: requiredTape, copies: b.copies,
                       batchName: b.name, reminder: reminders.indices.contains(index) ? reminders[index] : nil)
-        })
+        }
+        if sourceIDs.isEmpty {
+            queue.append(contentsOf: additions)
+        } else {
+            var updated = queue
+            for index in updated.indices where sourceIDs.contains(updated[index].id) {
+                updated[index].skip = true
+            }
+            updated.append(contentsOf: additions)
+            queue = updated
+        }
         selection = queue.last?.id
     }
 
-    func add(rendered labels: [LabelBatch.Label], requiredTape: TapeKind?) {
+    func add(rendered labels: [LabelBatch.Label], requiredTape: TapeKind?, skipping sourceIDs: Set<UUID> = []) {
         add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings, $0.copies) }, requiredTape: requiredTape,
-            reminders: labels.map(\.reminder))
+            reminders: labels.map(\.reminder), skipping: sourceIDs)
     }
 
     func addTestPattern() {
@@ -1093,6 +1104,8 @@ final class AppModel: ObservableObject {
         isQueued: { [weak self] id in self?.isPendingInQueue(id) ?? false })
     @Published var workspacePage: WorkspacePage = .queue
     @Published var pendingTemplate: String?
+    /// The Fill and Print Form or patch-strip sheet the workspace window is showing.
+    @Published var formStationRoute: FormStationRoute?
     @Published private(set) var windowRequest: WindowRequest?
 
     func showWorkspace(_ page: WorkspacePage) {
@@ -1108,6 +1121,16 @@ final class AppModel: ObservableObject {
     func openHouseholdKits() {
         showWorkspace(.designer)
         designer.showHouseholdKits = true
+    }
+
+    func openCaptureTray(tab: CaptureTrayTab = .photoScan, fileURL: URL? = nil, initialTSV: String? = nil) {
+        windowRequest = WindowRequest(scene: .workspace)
+        captureTrayRequest = CaptureTrayRequest(tab: tab, initialFileURL: fileURL, initialTSV: initialTSV)
+    }
+
+    func openTablePasteFromClipboard(_ rawOverride: String? = nil) {
+        let clip = rawOverride ?? NSPasteboard.general.string(forType: .string)
+        openCaptureTray(tab: .tablePaste, initialTSV: clip)
     }
 
     func openPersonalTemplate(_ slug: String) {

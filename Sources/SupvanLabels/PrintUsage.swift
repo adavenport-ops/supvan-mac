@@ -91,14 +91,18 @@ public struct PrintUsageStore: Sendable {
     }
 
     public func load() throws -> PrintUsage {
+        try StockDrawerLedger(directory: directory).read { try readUnlocked() }
+    }
+
+    func readUnlocked() throws -> PrintUsage {
         do { return try JSONDecoder().decode(PrintUsage.self, from: Data(contentsOf: file)) }
         catch let error as CocoaError where error.code == .fileReadNoSuchFile { return PrintUsage() }
     }
 
     @discardableResult
     public func update(_ change: (inout PrintUsage) throws -> Void) throws -> PrintUsage {
-        try withStorageLock(lockFile) {
-            var usage = try load()
+        try StockDrawerLedger(directory: directory).withRecoveredState {
+            var usage = try readUnlocked()
             try change(&usage)
             try write(usage)
             return usage

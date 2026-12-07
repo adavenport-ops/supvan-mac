@@ -111,6 +111,10 @@ enum Snapshots {
         }
         await shot("household", CGSize(width: 1100, height: 700)) { ContentView() }
         await shot("household-compact", CGSize(width: 900, height: 560)) { ContentView() }
+        home.roomFilter = "Loft"
+        home.attentionOnly = true
+        await shot("household-no-maintenance", CGSize(width: 900, height: 560)) { ContentView() }
+        home.clearFilters()
         m.queue.removeAll { $0.displayName == "Water filter" }
         m.selection = m.queue.first?.id
         m.designer.openTemplate("wifi-qr")
@@ -144,9 +148,77 @@ enum Snapshots {
             await shot("stock-drawer-detail-cost", CGSize(width: 600, height: 700)) { DrawerRollDetailView(rollID: id) }
         }
         await shot("stock-drawer-add", CGSize(width: 520, height: 640)) { DrawerAddRollView() }
+        let microQR = (try? NestedStrip.microLabelBitmap(text: "10kR 1%", heightDots: 36, minWidthDots: 120, qrPayload: "R-10K"))
+            ?? Bitmap(width: 120, height: 36, data: [UInt8](repeating: 0, count: 120 * 36))
+        let microR2 = (try? NestedStrip.microLabelBitmap(text: "4.7kR 1%", heightDots: 36, minWidthDots: 120))
+            ?? Bitmap(width: 120, height: 36, data: [UInt8](repeating: 0, count: 120 * 36))
+        let microC1 = (try? NestedStrip.microLabelBitmap(text: "100nF", heightDots: 36, minWidthDots: 120))
+            ?? Bitmap(width: 120, height: 36, data: [UInt8](repeating: 0, count: 120 * 36))
+        let nestedItems: [NestedStrip.Item] = [
+            NestedStrip.Item(
+                id: "snap-r1",
+                name: "10kR 1% Drawer",
+                bitmap: microQR,
+                copies: 1,
+                separateLengthMM: 22,
+                contentKind: .barcode,
+                barcodes: MacNestedStripBuilder.detectBarcodeRequirements(in: microQR),
+                allowsTrimBlankMargin: false
+            ),
+            NestedStrip.Item(
+                id: "snap-r2",
+                name: "4.7kR 1% Drawer",
+                bitmap: microR2,
+                copies: 2,
+                separateLengthMM: 22,
+                allowsTrimBlankMargin: false
+            ),
+            NestedStrip.Item(
+                id: "snap-r3",
+                name: "100nF Ceramic",
+                bitmap: microC1,
+                copies: 1,
+                separateLengthMM: 22,
+                allowsTrimBlankMargin: false
+            ),
+            NestedStrip.Item(
+                id: "snap-photo",
+                name: "Studio photo (too tall)",
+                bitmap: Bitmap(width: 160, height: 72) { x, y in (x + y) % 3 == 0 },
+                copies: 1,
+                separateLengthMM: 25,
+                contentKind: .photo
+            ),
+        ]
+        await shot("nested-strip", CGSize(width: 900, height: 650)) {
+            NestedStripSheetView(source: .custom(title: "Parts Drawer", items: nestedItems) { _ in }, initialMode: .twoUp)
+        }
         await shot("household-kits", CGSize(width: 600, height: 590)) {
             HouseholdKitsView(profile: .eSeries, gapMM: 0) { _, _ in }
         }
+        let formFolder = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-form-snapshots-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: formFolder) }
+        let formLibrary = PersonalTemplateLibrary(directory: formFolder)
+        if let jar = StarterTemplates.named("pantry-jar") { _ = try? formLibrary.save(jar, pinned: true) }
+        let strip = try? PatchPanelStrip.template(for: .init(ports: 12, pitchHundredthsMM: 1450),
+                                                  labels: ["NAS-01", "NAS-02", "Switch 1", "Switch 2", "Mic 1", "Mic 2"])
+        if let strip { _ = try? formLibrary.save(strip, overwrite: false) }
+        let incomplete = FormStationModel(library: formLibrary, initial: "my:pantry-jar")
+        incomplete.values["item"] = "Plain flour"
+        await shot("form-station-incomplete", CGSize(width: 900, height: 640)) { FormStationView(model: incomplete) }
+        let ready = FormStationModel(library: formLibrary, initial: "radio-unit-tag")
+        ready.values = ["unit": "R-07", "channel": "Channel 4", "holder": "Front desk"]
+        ready.copiesText = "6"
+        await shot("form-station", CGSize(width: 900, height: 640)) { FormStationView(model: ready) }
+        let oversized = FormStationModel(library: formLibrary, initial: "radio-unit-tag")
+        oversized.values = ["unit": String(repeating: "R", count: 160), "channel": "Channel 4", "holder": ""]
+        await shot("form-station-blocked", CGSize(width: 900, height: 640)) { FormStationView(model: oversized) }
+        if let id = formLibrary.list().first(where: { $0.template.name.hasPrefix("Patch panel") })?.id {
+            let panel = FormStationModel(library: formLibrary, initial: id)
+            panel.values["port_03"] = "Switch 1"
+            await shot("form-station-patch-panel", CGSize(width: 900, height: 640)) { FormStationView(model: panel) }
+        }
+        await shot("patch-panel-strip", CGSize(width: 700, height: 640)) { PatchPanelStripView() }
         let stamp = StampEditorModel(store: StampStore(url: dir.appendingPathComponent("snapshot-stamps.json")))
         stamp.editor.beginStroke(.rectangle, at: 6, 6)
         stamp.editor.continueStroke(to: 25, 25)
@@ -243,6 +315,26 @@ enum Snapshots {
             }
         }
         await shot("quick-label", CGSize(width: 620, height: 340)) { QuickLabelView(close: {}) }
+        let captureChoices = CaptureImportModel.templateChoices(from: m)
+        if let sampleTemplate = StarterTemplates.named("asset-tag-qr"),
+           let renderedSample = try? Renderer.render(sampleTemplate, record: sampleTemplate.sample ?? [:]) {
+            let sampleNS = nsImage(renderedSample.bitmap, pixelsPerDot: 3)
+            if let sampleCG = sampleNS.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                let photoCapture = CaptureImportModel(initialTab: .photoScan, templateChoices: captureChoices, profile: .eSeries)
+                photoCapture.loadImage(sampleCG, displayName: "asset-tag-scan.png")
+                photoCapture.analyzeCurrentCropSynchronously()
+                photoCapture.showAllTextCrops = true
+                await shot("capture-photo", CGSize(width: 940, height: 640)) {
+                    CaptureTrayView(model: photoCapture)
+                }
+            }
+        }
+        let tsvCapture = CaptureImportModel(initialTab: .tablePaste, templateChoices: captureChoices,
+                                            selectedTemplateID: "food-date", profile: .eSeries)
+        tsvCapture.parseTSV("Item\tMade\tUse by\nChilli\t2026-12-06\t2027-03-06\nOat milk\t2026-12-06\t2026-12-13\n")
+        await shot("capture-tsv", CGSize(width: 940, height: 640)) {
+            CaptureTrayView(model: tsvCapture)
+        }
         await shot("menu-bar", CGSize(width: 280, height: 300)) {
             VStack(alignment: .leading, spacing: 6) { StatusMenu() }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }

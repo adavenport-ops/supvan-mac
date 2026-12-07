@@ -681,7 +681,6 @@ public struct StockDrawer: Codable, Equatable, Sendable {
 public struct StockDrawerStore: Sendable {
     public let directory: URL
     var file: URL { directory.appendingPathComponent("stock-drawer.json") }
-    var lockFile: URL { directory.appendingPathComponent("stock-drawer.lock") }
 
     public init(directory: URL) { self.directory = directory }
 
@@ -693,7 +692,7 @@ public struct StockDrawerStore: Sendable {
     }()
     private static let whole = ISO8601DateFormatter()
 
-    private static func decoder() -> JSONDecoder {
+    fileprivate static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
@@ -706,7 +705,7 @@ public struct StockDrawerStore: Sendable {
         return decoder
     }
 
-    private static func encoded(_ drawer: StockDrawer) throws -> Data {
+    fileprivate static func encoded<T: Encodable>(_ drawer: T) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
@@ -718,14 +717,18 @@ public struct StockDrawerStore: Sendable {
 
     /// A missing file is an empty drawer. A damaged one throws and stays on disk.
     public func load() throws -> StockDrawer {
+        try StockDrawerLedger(directory: directory).read { try readUnlocked() }
+    }
+
+    fileprivate func readUnlocked() throws -> StockDrawer {
         do { return try Self.decoder().decode(StockDrawer.self, from: Data(contentsOf: file)) }
         catch let error as CocoaError where error.code == .fileReadNoSuchFile { return StockDrawer() }
     }
 
     @discardableResult
     public func update(_ change: (inout StockDrawer) throws -> Void) throws -> StockDrawer {
-        try withStorageLock(lockFile) {
-            var drawer = try load()
+        try StockDrawerLedger(directory: directory).withRecoveredState {
+            var drawer = try readUnlocked()
             try change(&drawer)
             try write(drawer)
             return drawer
@@ -735,32 +738,57 @@ public struct StockDrawerStore: Sendable {
     func write(_ drawer: StockDrawer) throws { try Self.encoded(drawer).write(to: file, options: .atomic) }
 }
 
-/// The drawer and the print ledger changed together. The usage lock is taken
-/// first and the drawer lock second, always in that order, so a roll change in
-/// one process cannot deadlock a print confirmation or a correction in another.
-/// If the second write fails, the drawer already names the new roll and the
-/// ledger still holds the old number: a balance is duplicated, never lost, and
-/// loading the roll again repairs it.
+/// The usage lock also protects roll transfers. Persist both intended balances
+/// before replacing either file, so every reader or recorder can finish an
+/// interrupted transfer without double counting or discarding a later print.
 public struct StockDrawerLedger: Sendable {
     public let usage: PrintUsageStore
     public let drawer: StockDrawerStore
+    private var journal: URL { usage.directory.appendingPathComponent("stock-drawer-transfer.json") }
+
+    private struct Transfer: Codable {
+        let drawer: StockDrawer
+        let usage: PrintUsage
+    }
 
     public init(directory: URL) {
         usage = PrintUsageStore(directory: directory)
         drawer = StockDrawerStore(directory: directory)
     }
 
+    /// A normal single-file read needs no writable directory. Atomic replacement
+    /// makes either revision readable; a pending transfer must settle first.
+    func read<T>(_ body: () throws -> T) throws -> T {
+        if FileManager.default.fileExists(atPath: journal.path) { return try withRecoveredState(body) }
+        return try body()
+    }
+
+    func withRecoveredState<T>(_ body: () throws -> T) throws -> T {
+        try withStorageLock(usage.lockFile) {
+            let data: Data?
+            do { data = try Data(contentsOf: journal) }
+            catch let error as CocoaError where error.code == .fileReadNoSuchFile { data = nil }
+            if let data { try finish(StockDrawerStore.decoder().decode(Transfer.self, from: data)) }
+            return try body()
+        }
+    }
+
+    private func finish(_ transfer: Transfer) throws {
+        try drawer.write(transfer.drawer)
+        try usage.write(transfer.usage)
+        try FileManager.default.removeItem(at: journal)
+    }
+
     @discardableResult
     public func transact<T>(_ change: (inout StockDrawer, inout PrintUsage) throws -> T) throws -> (value: T, drawer: StockDrawer, usage: PrintUsage) {
-        try withStorageLock(usage.lockFile) {
-            try withStorageLock(drawer.lockFile) {
-                var currentUsage = try usage.load()
-                var currentDrawer = try drawer.load()
-                let value = try change(&currentDrawer, &currentUsage)
-                try drawer.write(currentDrawer)
-                try usage.write(currentUsage)
-                return (value, currentDrawer, currentUsage)
-            }
+        try withRecoveredState {
+            var currentUsage = try usage.readUnlocked()
+            var currentDrawer = try drawer.readUnlocked()
+            let value = try change(&currentDrawer, &currentUsage)
+            let transfer = Transfer(drawer: currentDrawer, usage: currentUsage)
+            try StockDrawerStore.encoded(transfer).write(to: journal, options: .atomic)
+            try finish(transfer)
+            return (value, currentDrawer, currentUsage)
         }
     }
 }

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Radio unit tag",
+  "summary": "Two-way radio or studio kit tag: large Hyperlegible unit number with a QR of it, channel and holder",
+  "lengthMM": 60,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": { "unit": "R-07", "channel": "Channel 4", "holder": "Front desk" },
+  "elements": [
+    { "type": "box", "x": 3, "y": 3, "w": 474, "h": 92, "thickness": 2 },
+    { "type": "qr", "x": 10, "y": 10, "size": 76, "data": "{{unit}}", "ecc": "M" },
+    { "type": "text", "x": 98, "y": 6, "w": 374, "h": 46, "text": "{{unit}}", "size": 40, "font": "hyperlegible", "fit": true },
+    { "type": "text", "x": 98, "y": 52, "w": 374, "h": 26, "text": "{{channel}}", "size": 24, "font": "hyperlegible", "fit": true },
+    { "type": "text", "x": 98, "y": 74, "w": 374, "h": 20, "text": "{{holder}}", "size": 20, "font": "hyperlegible", "weight": "regular", "fit": true }
+  ]
+}

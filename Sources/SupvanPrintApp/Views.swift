@@ -94,6 +94,10 @@ struct ContentView: View {
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 .accessibilityLabel("Workspace")
                 Spacer()
+                Button { m.openCaptureTray() } label: {
+                    Label("Capture & Import…", systemImage: "viewfinder")
+                }
+                .help("Scan a photo, PDF or copied table on-device before staging")
                 Button { m.describeLabel() } label: {
                     Label("Describe a Label…", systemImage: "text.bubble")
                 }
@@ -127,6 +131,26 @@ struct ContentView: View {
             m.historyFocus = nil
         }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
+        .sheet(item: $m.formStationRoute) { route in
+            switch route.kind {
+            case .fill(let reference): FormStationView(reference: reference, library: m.templateLibrary).environmentObject(m)
+            case .patchStrip: PatchPanelStripView().environmentObject(m)
+            }
+        }
+        .sheet(item: $m.captureTrayRequest) { request in
+            let choices = CaptureImportModel.templateChoices(from: m)
+            let captureModel = CaptureImportModel(
+                initialTab: request.tab,
+                templateChoices: choices,
+                selectedTemplateID: choices.first?.id,
+                profile: m.profile,
+                defaultCopies: m.copies,
+                gapMM: m.estimatedGapMM,
+                dateContext: m.designer.renderedContext
+            )
+            CaptureTrayView(model: captureModel, initialFileURL: request.initialFileURL, initialTSV: request.initialTSV)
+                .environmentObject(m)
+        }
         .alert(item: $m.croppedReprint) { item in
             let copies = m.copies(for: item)
             return Alert(title: Text("Reprint cropped artwork?"),
@@ -184,6 +208,9 @@ private struct QueueWorkspace: View {
                 Button { m.openPanel() } label: { Label("Add Images", systemImage: "photo.badge.plus") }
                     .help("Add images to the queue")
                 Menu {
+                    Button("Capture & Import…") { m.openCaptureTray() }
+                    Button("Paste Table (TSV)…") { m.openTablePasteFromClipboard() }
+                    Divider()
                     Button("Prepare Artwork…") { m.openArtworkPanel() }
                     Button("Paste") { m.paste() }
                     Button("Paste URL as QR") { m.pasteURLAsQR() }
@@ -204,6 +231,7 @@ struct QueueList: View {
     @State private var confirmClear = false
     @State private var croppedSample: QueueItem?
     @State private var showContactSheet = false
+    @State private var showNestedStrip = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -287,12 +315,20 @@ struct QueueList: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(e.labels) label\(e.labels == 1 ? "" : "s") · \(e.tapeMM) mm\(e.seconds.map { " · about \(QueuePlan.duration($0))" } ?? "")")
                         .foregroundStyle(.secondary)
-                    Button("Contact Sheet…") { showContactSheet = true }
-                        .font(.body)
-                        .help("Preview a numbered contact sheet for all pending labels in the batch.")
-                        .sheet(isPresented: $showContactSheet) {
-                            BatchContactSheetView()
-                        }
+                    HStack(spacing: 8) {
+                        Button("Contact Sheet…") { showContactSheet = true }
+                            .font(.body)
+                            .help("Preview a numbered contact sheet for all pending labels in the batch.")
+                            .sheet(isPresented: $showContactSheet) {
+                                BatchContactSheetView()
+                            }
+                        Button("Nested Strip…") { showNestedStrip = true }
+                            .font(.body)
+                            .help("Opt-in physical strip layout with cut marks, two-up rows where native dots fit, and exact tape comparison.")
+                            .sheet(isPresented: $showNestedStrip) {
+                                NestedStripSheetView(source: .queue)
+                            }
+                    }
                     if e.labels > 1, let first = m.pending.first {
                         Button("Print One Sample") {
                             if m.cropsImportedImage(first) { croppedSample = first }
@@ -611,7 +647,10 @@ struct PreviewPane: View {
                     if m.showingPrinted {
                         Button("Browse Print History") { m.workspacePage = .history }
                     } else {
-                        Button("Add Images…") { m.openPanel() }
+                        HStack(spacing: 8) {
+                            Button("Add Images…") { m.openPanel() }
+                            Button("Capture & Import…") { m.openCaptureTray() }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

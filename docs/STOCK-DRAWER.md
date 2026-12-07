@@ -47,7 +47,7 @@ A roll can name a stock preset. It is applied when you load the roll or the prin
 
 The drawer is saved as `stock-drawer.json` beside `print-usage.json` in the app's support folder. It holds the rolls, which roll is recorded in which printer, and an append-only history (the latest 2,000 lines, with millisecond times).
 
-A roll change or correction writes both files in one step, taking the print-usage lock first and the drawer lock second. A second copy of the app, `e11print` and the MCP server can print at the same time. Every update re-reads the files under the lock, so no copy's older picture overwrites another's changes. Prints from `e11print` and MCP reduce the same balance as prints from the app. If the second write fails, the drawer already names the new roll while the ledger still holds the old number. A balance is duplicated, never lost, and loading the roll again repairs it. A damaged drawer file is reported and left untouched.
+The tape drawer, app, CLI and MCP use the same print-usage lock. Each roll transfer records both intended balances before replacing either file. After an interruption, the next read or print confirmation finishes that transfer before it uses the balance. A damaged file is reported and left in place.
 
 ## Limits
 

@@ -36,6 +36,32 @@ final class StockDrawerTests: XCTestCase {
 
     // MARK: Fixture and reporting
 
+    func testInterruptedRollTransferCompletesBeforeNextPrintConfirmation() throws {
+        let (directory, ledger) = try fixtureWorkspace()
+        let usageFile = directory.appendingPathComponent("print-usage.json")
+        let drawerFile = directory.appendingPathComponent("stock-drawer.json")
+        let journal = directory.appendingPathComponent("stock-drawer-transfer.json")
+        let before = try Data(contentsOf: usageFile)
+        let printer = UUID()
+        let roll = UsageRoll(kind: .continuous, tag: nil)
+        try ledger.transact { _, usage in usage.setRemaining(1000, for: roll, printer: printer) }
+        let after: [String: Any] = [
+            "usage": try JSONSerialization.jsonObject(with: Data(contentsOf: usageFile)),
+            "drawer": try JSONSerialization.jsonObject(with: Data(contentsOf: drawerFile))
+        ]
+        // The drawer reached disk; the process stopped before the usage file did.
+        try JSONSerialization.data(withJSONObject: after).write(to: journal, options: .atomic)
+        try before.write(to: usageFile, options: .atomic)
+        let run = UUID()
+        for _ in 0..<2 {
+            try ledger.usage.update { $0.record(printer: printer, roll: roll, run: run, completed: 1, lengthMM: 45) }
+        }
+        let restored = try ledger.usage.load()
+        XCTAssertEqual(restored.remaining(for: roll, printer: printer), 955)
+        XCTAssertEqual(restored.confirmed(for: printer), 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: journal.path))
+    }
+
     func testFixtureDecodesAndReportsEachRollsBalanceFromWhereItLives() throws {
         let (_, ledger) = try fixtureWorkspace()
         let drawer = try ledger.drawer.load()

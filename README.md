@@ -98,6 +98,8 @@ Keep a searchable catalogue of what is in each room and bin on the **Household**
 
 For high-resolution photos or illustrations, choose **File → Prepare Artwork…** to fit the source to the tape and compare the printer dots before queueing. [Artwork guide](docs/ARTWORK.md).
 
+For photos, scans, multi-page PDFs or copied tables (TSV), choose **File → Capture & Import…** (`Shift-Command-I`) to crop, run on-device Vision OCR and barcode decoding into editable native fields, or map tab-separated rows through the shared row review before staging. [Capture and import guide](docs/CAPTURE-IMPORT.md).
+
 Switch between **Queue**, **Designer** and **History** at the top of the main window. Your in-progress design stays open as you move between them. Choose **Describe a Label…** on any page, try one of the examples or enter your own description, then review the printed-dot preview before applying the layers.
 
 In **Queue**, the **Pending** list includes waiting, skipped and failed labels. **Printed** shows completed rows. To repeat one label, choose **History**, search for its name, select it, set the copies and choose **Add to Queue**. You can repeat a second label before starting the batch. New history entries keep the printed page and tape size even if the source image moves. Older entries saved only as file paths still need their source images.
@@ -154,6 +156,7 @@ Every frame sent and received is logged in full to `~/Library/Logs/SupvanMac/fra
 | [docs/QUICK-LABEL.md](docs/QUICK-LABEL.md) | Quick Label hotkey, menu bar, `e11print quick` |
 | [docs/HOUSEHOLD.md](docs/HOUSEHOLD.md) | Household catalogue, item QR links, maintenance dates, export and import |
 | [docs/LIBRARY-BACKUP.md](docs/LIBRARY-BACKUP.md) | Export and restore My Templates, pins, tags and stamps as one file |
+| [docs/FORM-STATION.md](docs/FORM-STATION.md) | Fill and Print Form: locked fill-and-print from a saved template, patch panel strips |
 | [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) | First-print procedure and how to read the test pattern |
 | [docs/ADDING-A-PRINTER.md](docs/ADDING-A-PRINTER.md) | Bringing up another family |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow, style, how to report hardware results |
