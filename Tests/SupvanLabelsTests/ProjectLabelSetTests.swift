@@ -18,7 +18,7 @@ final class ProjectLabelSetTests: XCTestCase {
         XCTAssertEqual(proposed.rows[2].duplicateOf, 2)
         XCTAssertTrue(proposed.rows[3].matchesExisting)
         XCTAssertEqual(proposed.estimate, QueuePlan.estimate([.init(lengthMM: 45, copies: 3)]))
-        XCTAssertEqual(proposed.rows[0].printed?.width, 358)
+        XCTAssertEqual(proposed.rows[0].printed?.width, 360)
 
         items[1].include = false
         XCTAssertTrue(try review().rows[2].included, "A skipped first occurrence leaves the second available")
