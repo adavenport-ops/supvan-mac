@@ -150,6 +150,7 @@ struct Inspector: View {
         case .box: return "rectangle"
         case .line: return "line.diagonal"
         case .image: return "photo"
+        case .frame: return "square.dashed"
         }
     }
 
