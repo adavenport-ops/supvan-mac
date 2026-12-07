@@ -23,8 +23,8 @@ private struct HouseholdPage: View {
         let items = model.visibleItems
         let isEditing = model.isDirty || (model.draft != nil && model.draft?.id == nil)
         VStack(spacing: 0) {
-            toolbar
             if !model.book.items.isEmpty || model.draft != nil {
+                toolbar
                 DisclosureGroup("Find labels for a project", isExpanded: $suggestProject) {
                     HouseholdProjectView().padding(.vertical, 6)
                 }.padding(.horizontal, 16).padding(.bottom, 8)
@@ -42,7 +42,11 @@ private struct HouseholdPage: View {
                         Text("Track a household item").font(.headline)
                         Text("Give a bin, shelf or appliance a QR label so you can find its record later.")
                             .foregroundStyle(.secondary)
-                        Button("Add Item") { model.beginNewItem() }
+                        HStack {
+                            Button("Add Item") { model.beginNewItem() }
+                            Button("Import Catalogue…") { importCatalogue() }
+                            Button("Look Up Label Code…") { lookupText = ""; showLookup = true }
+                        }
                     }.padding(24).frame(maxWidth: 600, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

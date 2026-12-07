@@ -17,7 +17,7 @@ struct HouseholdProjectView: View {
                 Button { app.openFormStation(template: choice.id) } label: {
                     HStack(spacing: 10) {
                         if let icon = iconBitmap(choice.iconID, size: 24) {
-                            Image(nsImage: nsImage(icon)).renderingMode(.template).accessibilityHidden(true)
+                            DotsImage(bitmap: icon, pointsPerDot: 1).accessibilityHidden(true)
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(choice.title).font(.body.weight(.medium))
