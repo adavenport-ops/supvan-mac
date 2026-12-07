@@ -55,7 +55,7 @@ An MCP client points at `http://127.0.0.1:8787/mcp` with `Authorization: Bearer 
 | `list_templates`, `search_icons` | Starter templates and icon names |
 | `preview_label` | PNG proofs of a starter template, an inline template or a description. Stores nothing |
 | `stage_remote_job` | One job per design: id, SHA-256 digest, expiry, PNG proof. `copies` 1-200, `tape`, `expires_in_minutes` (default 240, max 1440). `records` (up to 24) stage one job each |
-| `job_status` | `pending`, `claimed`, `printed`, `uncertain`, `declined`, `revoked`, `handed_off`, `expired` |
+| `job_status` | `pending`, `claimed`, `printed`, `simulated`, `uncertain`, `declined`, `revoked`, `handed_off`, `expired` |
 | `revoke_job` | Withdraw a pending job and its links |
 | `create_share_link` | `proof` (web page, opens once) or `handoff` (`supvanprint://import-ticket?share=…&sha256=…`, moves the job to the Mac that redeems it). Default 15 minutes, never outlives the job |
 | `revoke_share_link` | Cancel a link before use |
@@ -70,7 +70,7 @@ The Mac sends `Authorization: Bearer <bridge credential>`. The tenant comes from
 |---|---|
 | `GET /bridge/v1/jobs` | `{"jobs":[{"id","name","lengthMM","copies","tape":"continuous"\|"dieCut","expiresAt","dots":{"width","height","bits"},"digest"}]}`. Pending, unexpired jobs only, oldest first, at most 20 jobs and 1 MiB |
 | `POST /bridge/v1/jobs/{id}/claim` `{"digest"}` | `200` once. `409` already claimed or declined. `410` expired or withdrawn. `422` digest mismatch (job stays pending). `404` unknown |
-| `POST /bridge/v1/jobs/{id}/receipt` `{"status","completedCopies"}` | `printed` (1…copies, default all), `uncertain` (0…copies), `declined` (0). Same body again is `200`; a different outcome is `409`. Only `declined` is accepted before a claim. `422` out-of-range count, `410` withdrawn |
+| `POST /bridge/v1/jobs/{id}/receipt` `{"status","completedCopies"}` | `printed` (1…copies, default all), `simulated` (all copies, no tape), `uncertain` (0…copies), `declined` (0). Same body again is `200`; a different outcome is `409`. Only `declined` is accepted before a claim. `422` out-of-range count, `410` withdrawn |
 | `POST /bridge/v1/handoff` `{"token"}` | Redeem a handoff link into the caller's tenant; returns the new job in the list shape. `404` for a used, expired or revoked token, `429` over quota |
 
 `dots` is `SupvanLabels.PackedBitmap`: `width` is exactly `8 × lengthMM`, `height` exactly 96, `bits` base64 of one bit per dot, row-major, MSB first. `digest` is the lowercase SHA-256 of the decoded bytes. Dimensions, tape, copies and expiry never change after staging.
@@ -100,5 +100,5 @@ Not authorised and not built in: do not bind anywhere but loopback. The code ref
 - State is in memory: a restart drops tickets and links. There is no audit log and no authentication-failure throttling.
 - No SSE stream, sessions, resumability or server-to-client messages.
 - Share and handoff tokens live in URLs, which is what makes them links. They are one-time, hashed at rest and short-lived, but a link-preview crawler that fetches a proof URL consumes it.
-- The proof card has no QR code. The app does not yet handle `supvanprint://import-ticket`, and the Mac-side client, notification tray and approval UI are a separate component that uses this contract.
+- Open the proof card’s review link on the paired Mac. Its QR encodes the same identifier and digest. A one-time transfer link can move a ticket into the paired queue. Each path opens a proof for explicit approval.
 - One process. There is no multi-instance consistency.
