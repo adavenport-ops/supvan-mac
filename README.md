@@ -96,6 +96,8 @@ From other apps: Services > Print as Label, `supvanprint://quick?text=...` links
 
 Keep a searchable catalogue of what is in each room and bin on the **Household** page. A label's QR opens its record, so moving an item never invalidates the label. [Household catalogue](docs/HOUSEHOLD.md).
 
+Walk around with your phone, list what needs a label, and bring the list to the Mac with **File → Phone Capture…**. The Mac shows every item and adds labels to the queue only when you say so. [Phone capture](docs/MOBILE-CAPTURE.md).
+
 For high-resolution photos or illustrations, choose **File → Prepare Artwork…** to fit the source to the tape and compare the printer dots before queueing. [Artwork guide](docs/ARTWORK.md).
 
 Switch between **Queue**, **Designer** and **History** at the top of the main window. Your in-progress design stays open as you move between them. Choose **Describe a Label…** on any page, try one of the examples or enter your own description, then review the printed-dot preview before applying the layers.
@@ -153,6 +155,7 @@ Every frame sent and received is logged in full to `~/Library/Logs/SupvanMac/fra
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Services menu, `supvanprint://` links, Finder and Dock |
 | [docs/QUICK-LABEL.md](docs/QUICK-LABEL.md) | Quick Label hotkey, menu bar, `e11print quick` |
 | [docs/HOUSEHOLD.md](docs/HOUSEHOLD.md) | Household catalogue, item QR links, maintenance dates, export and import |
+| [docs/MOBILE-CAPTURE.md](docs/MOBILE-CAPTURE.md) | Phone capture: an offline page for listing items on a phone, and the capture list the Mac reviews and stages |
 | [docs/LIBRARY-BACKUP.md](docs/LIBRARY-BACKUP.md) | Export and restore My Templates, pins, tags and stamps as one file |
 | [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) | First-print procedure and how to read the test pattern |
 | [docs/ADDING-A-PRINTER.md](docs/ADDING-A-PRINTER.md) | Bringing up another family |

@@ -80,6 +80,7 @@ struct SupvanPrintApp: App {
                 Button("Household Kits…") { model.openHouseholdKits() }
                 Button("Household Catalogue") { model.showWorkspace(.household) }
                     .keyboardShortcut("h", modifiers: [.command, .shift])
+                Button("Phone Capture…") { model.openPhoneCapture() }
                 Button("Describe a Label…") { model.describeLabel() }
                 Button("Quick Label…") { QuickLabelController.shared.show() }
                     .keyboardShortcut("l", modifiers: [.command, .option])

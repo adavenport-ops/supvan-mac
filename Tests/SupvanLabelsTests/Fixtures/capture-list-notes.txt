@@ -1,0 +1,9 @@
+# Pantry walk, typed in a notes app
+Name, Quantity, Date, Note
+Smoked Paprika, 2, 2027-03-01, Shelf 3
+007 Bond Spice x3
+Salt
+salt, 2
+Café – 烧	4
+
+Oregano ×2

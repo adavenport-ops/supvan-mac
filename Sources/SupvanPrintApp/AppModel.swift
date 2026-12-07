@@ -1067,6 +1067,8 @@ final class AppModel: ObservableObject {
         isQueued: { [weak self] id in self?.isPendingInQueue(id) ?? false })
     @Published var workspacePage: WorkspacePage = .queue
     @Published var pendingTemplate: String?
+    /// The phone-capture sheet (docs/MOBILE-CAPTURE.md): open at its start page, or at a request file.
+    @Published var phoneCapture: PhoneCaptureSheet?
     @Published private(set) var windowRequest: WindowRequest?
 
     func showWorkspace(_ page: WorkspacePage) {
@@ -1083,6 +1085,22 @@ final class AppModel: ObservableObject {
         showWorkspace(.designer)
         designer.showHouseholdKits = true
     }
+
+    /// Phone capture: the start page, or a request file chosen or dropped on the app. Never prints.
+    func openPhoneCapture(file: URL? = nil) {
+        showWorkspace(.queue)
+        phoneCapture = PhoneCaptureSheet(file: file)
+    }
+
+    /// A dropped `.json` is a label request, not a template, when it says so. Reads only the start of the file.
+    static func isCaptureListFile(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: CaptureList.Limits.maxFileBytes + 1) else { return false }
+        return CaptureList.looksLikeCaptureList(data)
+    }
+
+    var captureListLedger: CaptureListLedger { CaptureListLedger(directory: store.directory) }
 
     func openPersonalTemplate(_ slug: String) {
         pendingTemplate = PersonalTemplate.namespacePrefix + slug
@@ -1121,9 +1139,13 @@ final class AppModel: ObservableObject {
 
     /// Files from the Dock, Finder's Open With, or `open -a`: images join the queue; templates open in the designer.
     func open(_ urls: [URL]) {
-        let templates = urls.filter { $0.pathExtension.lowercased() == "json" }
+        let json = urls.filter { $0.pathExtension.lowercased() == "json" }
+        let requests = json.filter(Self.isCaptureListFile)
+        let templates = json.filter { !requests.contains($0) }
         add(urls: urls.filter { $0.pathExtension.lowercased() != "json" })
-        if let t = templates.first {
+        if let request = requests.first {
+            openPhoneCapture(file: request)
+        } else if let t = templates.first {
             pendingTemplate = t.path
             showWorkspace(.designer)
         } else if !urls.isEmpty {

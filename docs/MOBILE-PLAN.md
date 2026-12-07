@@ -2,6 +2,8 @@
 
 Build native mobile apps for the E11, starting with foreground printing. Each platform must qualify its own transport and print flow. Use iOS 17 and Android 12 (API 31) as provisional minimums and confirm them in the build and device matrix. The [macOS E11 bring-up](adr/0004-e11-bring-up-results.md) gives both apps a reference for continuous stock, print orientation and observed edge loss. The [feature matrix](FEATURE-PARITY.md) tracks the broader editor and printer scope.
 
+Offline walk-around capture, a shared capture-list file and a Mac review step that need no phone app or Bluetooth, are described in [Phone capture](MOBILE-CAPTURE.md). They do not replace the phases below.
+
 ## Phases and graduation gates
 
 | Phase | Scope | Graduate when |
