@@ -380,6 +380,13 @@ final class DesignerModel: ObservableObject {
         } catch { problems = ["\(error)"] }
     }
 
+    /// Saved column choices and spreadsheet jobs are keyed by the file, starter or document being designed.
+    var spreadsheetTemplateID: String {
+        fileURL?.standardizedFileURL.path
+            ?? StarterTemplates.all.first { $0.template == template }?.id
+            ?? documentID.uuidString
+    }
+
     /// Select the source file. Import review owns all changes before confirmation.
     func chooseSpreadsheet() -> URL? {
         let panel = NSOpenPanel()
@@ -389,6 +396,17 @@ final class DesignerModel: ObservableObject {
 }
 
 struct DesignerView: View {
+    private struct SpreadsheetJobRequest: Identifiable {
+        let id = UUID()
+        /// A sheet already chosen in the one-off review; nil opens the job list.
+        let file: URL?
+        let templateID: String
+        let template: Template
+        let values: [String: String]
+        let profile: ProtocolProfile
+        let dateContext = LabelDateContext()
+    }
+
     private struct SpreadsheetReview: Identifiable {
         let id = UUID()
         let file: URL
@@ -412,6 +430,7 @@ struct DesignerView: View {
     @State private var showSaveToLibrary = false
     @State private var showTextArtwork = false
     @State private var spreadsheetReview: SpreadsheetReview?
+    @State private var jobRequest: SpreadsheetJobRequest?
     @FocusState private var canvasFocused: Bool
 
     private func addLayer(_ kind: String) {
@@ -515,11 +534,12 @@ struct DesignerView: View {
                     Button("Household kits…") { m.showHouseholdKits = true }
                     Button("One per row of a CSV or Excel file…") {
                         guard let file = m.chooseSpreadsheet() else { return }
-                        let templateID = m.fileURL?.standardizedFileURL.path
-                            ?? StarterTemplates.all.first { $0.template == m.template }?.id
-                            ?? m.documentID.uuidString
-                        spreadsheetReview = SpreadsheetReview(file: file, templateID: templateID, template: m.template,
+                        spreadsheetReview = SpreadsheetReview(file: file, templateID: m.spreadsheetTemplateID, template: m.template,
                                                               values: m.values, profile: m.profile)
+                    }
+                    Button("Re-usable spreadsheet job…") {
+                        jobRequest = SpreadsheetJobRequest(file: nil, templateID: m.spreadsheetTemplateID, template: m.template,
+                                                           values: m.values, profile: m.profile)
                     }
                 } label: { Label("Add to Queue", systemImage: "tray.and.arrow.down").labelStyle(.titleAndIcon) }
                 .accessibilityLabel("Add to Queue")
@@ -578,7 +598,24 @@ struct DesignerView: View {
         }
         .sheet(item: $spreadsheetReview) { request in
             BatchImportView(url: request.file, templateID: request.templateID, template: request.template, values: request.values,
-                            profile: request.profile, dateContext: request.dateContext, defaultCopies: app.copies, gapMM: app.estimatedGapMM) { labels in
+                            profile: request.profile, dateContext: request.dateContext, defaultCopies: app.copies, gapMM: app.estimatedGapMM,
+                            reuseAsJob: { file in
+                                // One sheet at a time: close the one-off review, then open the job window on the same file.
+                                spreadsheetReview = nil
+                                DispatchQueue.main.async {
+                                    jobRequest = SpreadsheetJobRequest(file: file, templateID: request.templateID, template: request.template,
+                                                                       values: request.values, profile: request.profile)
+                                }
+                            }) { labels in
+                app.add(rendered: labels, requiredTape: request.template.tapeHint)
+                app.workspacePage = .queue
+            }
+        }
+        .sheet(item: $jobRequest) { request in
+            SpreadsheetJobView(context: .init(templateID: request.templateID, template: request.template, values: request.values,
+                                              dateContext: request.dateContext, defaultCopies: app.copies, gapMM: app.estimatedGapMM),
+                               profile: request.profile, history: { app.history }, initialFile: request.file,
+                               chooseFile: { m.chooseSpreadsheet() }) { labels in
                 app.add(rendered: labels, requiredTape: request.template.tapeHint)
                 app.workspacePage = .queue
             }
