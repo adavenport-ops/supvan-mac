@@ -28,6 +28,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         QuickLabelController.shared.app?.refreshHistory()
         QuickLabelController.shared.app?.refreshCachedTelemetry()
         QuickLabelController.shared.app?.refreshPersonalTemplates()
+        if let inbox = QuickLabelController.shared.app?.requestInbox {
+            inbox.reload()
+            Task { await inbox.scanNow() }
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -37,11 +41,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                                                            name: PrinterHandoverCoordinator.handoverRequestedNotification, object: nil, suspensionBehavior: .deliverImmediately)
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(handoverReleased(_:)),
                                                            name: PrinterHandoverCoordinator.handoverReleasedNotification, object: nil, suspensionBehavior: .deliverImmediately)
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(requestsDidChange(_:)),
+                                                           name: RequestInboxStore.changed, object: nil, suspensionBehavior: .deliverImmediately)
         NSApp.servicesProvider = ServiceProvider()
         NSUpdateDynamicServices()
         if !RuntimeEnvironment.isTesting, Bundle.main.bundleIdentifier != nil {
             UNUserNotificationCenter.current().delegate = self
         }
+        // Resume checking a request folder the person chose in an earlier session.
+        if !RuntimeEnvironment.isTesting { QuickLabelController.shared.app?.requestInbox.startWatching() }
     }
 
     /// An expiry reminder that arrives while the app is frontmost still shows.
@@ -56,6 +64,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     @objc private func historyDidChange(_ notification: Notification) {
         Task { @MainActor in QuickLabelController.shared.app?.refreshHistory() }
+    }
+
+    /// A Shortcuts action (possibly run by a separate process) added to the request list.
+    @objc private func requestsDidChange(_ notification: Notification) {
+        Task { @MainActor in QuickLabelController.shared.app?.requestInbox.reload() }
     }
 
     @objc private func handoverRequested(_ notification: Notification) {

@@ -42,6 +42,12 @@ macOS asks for Bluetooth permission the first time the server connects. Close th
 | `--simulate` | Use the simulated printer; nothing reaches hardware |
 | `--printer <uuid>` | Connect to this printer (from `e11print scan`) |
 | `--log <path>` | Frame log path (default `~/Library/Logs/SupvanMac/frames-YYYY-MM-DD.log`) |
+| `--client-id <id>` | Client identifier for scoped local quota accounting (default `supvan-mcp`) |
+| `--max-job-copies <n>` | Optional per-job cap on total label copies (`pages × copies`) |
+| `--max-job-tape-mm <mm>` | Optional per-job cap on estimated tape in millimetres |
+| `--max-client-copies <n>` | Optional per-client rolling-window cap on label copies |
+| `--max-client-tape-mm <mm>` | Optional per-client rolling-window cap on estimated tape in millimetres |
+| `--limit-window-seconds <s>` | Rolling quota window in seconds (default `86400`, max `604800`) |
 
 ## Tools
 
@@ -60,7 +66,19 @@ macOS asks for Bluetooth permission the first time the server connects. Close th
 | `test_pattern` | Preview, or stages with `print: true` | The 50 mm bring-up pattern |
 | `confirm_print` | **Yes** | Prints a staged job; needs `job_id` and `confirm: true` |
 
-Common arguments: `tape` (`continuous` or `die-cut`), `density`, `copies`, `profile` (`e-series` or `g15`), `length_mm`, `threshold`. For images: `path`, `paths` or `folder`. For templates: `template` or `template_json`, with `data` (a .csv, .tsv or .xlsx path, plus `sheet` for workbooks), `records` or `fields` (docs/TEMPLATES.md).
+Common arguments: `tape` (`continuous` or `die-cut`), `density`, `copies`, `profile` (`e-series` or `g15`), `length_mm`, `threshold`, `sensitive` (boolean, default `false`). For images: `path`, `paths` or `folder`. For templates: `template` or `template_json`, with `data` (a .csv, .tsv or .xlsx path, plus `sheet` for workbooks), `records` or `fields` (docs/TEMPLATES.md).
+
+### Sensitive label mode (`sensitive: true`)
+
+Pass `"sensitive": true` to `preview_label`, `print_labels`, `batch_contact_sheet` or `build_household_kit` for opt-in private printing:
+
+- **Assistant diagnostics stay redacted:** Tool responses omit PNG raster images and redact label names, layout warnings, error details and scan-preflight payloads, returning dimensions, tape estimates, pass/fail preflight status and the `job_id` for `confirm_print`.
+- **Zero history or frame payload logs:** `confirm_print` skips `history.json` completely and redacts all transmitted `DATA` frame payloads at source before they reach the frame log. If a host logging path cannot redact payloads at source, sensitive staging and printing are withheld before any command is sent.
+- **Aggregate usage preserved:** `PrintUsageStore` continues updating confirmed label counts and remaining roll estimates without storing any label text or raster.
+
+### Scoped local agent limits
+
+By default, no extra agent caps are applied so existing configurations keep working unchanged. Pass any combination of `--client-id`, `--max-job-copies`, `--max-job-tape-mm`, `--max-client-copies`, `--max-client-tape-mm` and `--limit-window-seconds` to bound single-job and rolling-window per-client usage. Aggregate client totals are persisted in `agent-quota.json` with zero label text or artwork.
 
 ## Why two calls
 
@@ -116,3 +134,5 @@ Call `build_household_kit` with `{"kit":"cable_pairs","items":[{"end_a":"Desk","
 ## Fill a template form and patch panel strips
 
 Call `fill_template_form` with `{"template":"radio-unit-tag","values":{"unit":"R-07","channel":"Channel 4","holder":"Front desk"},"copies":3}` to preview a saved or starter template with only its fields changed. It applies the Mac app's Fill and Print Form review: every field needs a value, a QR code or barcode that would not scan is refused, and copies are 1 to 99. It never edits the template. `build_patch_panel_strip` with `{"ports":12,"pitch_mm":14.5,"labels":["NAS-01","Switch 1"]}` previews a graduated strip and reports its divider columns. Both preview by default; `stage: true` creates a job for the existing `confirm_print` step. See [FORM-STATION.md](FORM-STATION.md).
+
+Use `suggest_label_project` with a short project description such as `{"project":"I want a wire label"}` over stdio or local HTTP. Each suggestion includes the starter ID, fields, length and icon. For the single-name wire flag, fill `wire-flag` with `{"name":"Monitor HDMI"}`. Preview via `fill_template_form` on stdio or `preview_label` with `template_id` and `fields` on HTTP. The suggestion tool reads the bundled catalogue and never stages a job.

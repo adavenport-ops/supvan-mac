@@ -323,6 +323,7 @@ public enum NestedStrip {
         case insufficientCutClearance(requestedDots: Int, minimumDots: Int, resultingLaneHeight: Int)
         case invalidStripLength(requestedMM: Int, validRange: ClosedRange<Int>)
         case emptyBitmap
+        case privateLabel
         case pendingCopyReview
         case expiryReminder
         case tooTallForTwoUp(itemWidth: Int, itemHeight: Int, maxLaneHeight: Int, wouldFitRotated: Bool, contentKind: ContentKind)
@@ -342,6 +343,8 @@ public enum NestedStrip {
                 return "Cut clearance of \(requested) dots leaves only \(laneHeight) dots per lane (minimum \(NestedStrip.minimumLaneHeightDots) dots)."
             case .invalidStripLength(let requested, let range):
                 return "Maximum strip length \(requested) mm is outside the allowed \(range.lowerBound)–\(range.upperBound) mm range."
+            case .privateLabel:
+                return "Print this private label individually to keep its artwork in this session."
             case .pendingCopyReview:
                 return "Review the usable copies in Queue before packing this label."
             case .expiryReminder:

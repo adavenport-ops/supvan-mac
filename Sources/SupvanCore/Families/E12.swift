@@ -232,6 +232,16 @@ public final class E12Driver: @unchecked Sendable {
 
     public func print(_ job: PrintJob, progress: (@Sendable (PrintProgress) -> Void)? = nil) async throws {
         guard !job.pages.isEmpty else { throw E11Error.emptyLabel }
+        if job.sensitive {
+            try await channel.withPayloadRedaction {
+                try await printEncoded(job, progress: progress)
+            }
+        } else {
+            try await printEncoded(job, progress: progress)
+        }
+    }
+
+    private func printEncoded(_ job: PrintJob, progress: (@Sendable (PrintProgress) -> Void)?) async throws {
         let total = job.pages.count * max(1, job.copies)
         let report = { (p: PrintProgress.Phase, n: Int) in progress?(PrintProgress(phase: p, label: n, labels: total)) }
         report(.preparing, 0)

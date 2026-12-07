@@ -1,0 +1,44 @@
+[
+ {
+  "version": 1,
+  "id": "f94af327-f97b-4194-9a5b-dcd26018bfb4",
+  "requester": "Pantry walk",
+  "text": "Smoked Paprika\n2027-03-01",
+  "copies": 5
+ },
+ {
+  "version": 1,
+  "id": "7c16e74a-0127-44ba-b0a7-57dcd5dcc4a8",
+  "requester": "Pantry walk",
+  "text": "007 Bond Spice Mix",
+  "copies": 5
+ },
+ {
+  "version": 1,
+  "id": "d35875ef-b9ab-4481-85b9-83638b32570d",
+  "requester": "Pantry walk",
+  "text": "Smoked Paprika\n2027-06-01",
+  "copies": 1
+ },
+ {
+  "version": 1,
+  "id": "af49f640-39e3-49b4-b833-cdb2d5fe9524",
+  "requester": "Pantry walk",
+  "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "copies": 1
+ },
+ {
+  "version": 1,
+  "id": "02be7b04-a830-4574-88a8-975086bd958b",
+  "requester": "Pantry walk",
+  "text": "Café – 烧",
+  "copies": 4
+ },
+ {
+  "version": 1,
+  "id": "8b9ae12d-72df-4ca0-82d6-f3a5af73845c",
+  "requester": "Pantry walk",
+  "text": "Offline item\n2027-01-31",
+  "copies": 1
+ }
+]

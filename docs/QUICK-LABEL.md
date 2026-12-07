@@ -20,6 +20,14 @@ The preview is the true dots that will print. The panel takes one to three lines
 
 In the print queue, **Paste** (`Command-V`) keeps pasting images and regular text, while **Edit → Paste URL as QR** (`Option-Shift-Command-V`) and **More Actions → Paste URL as QR** explicitly stage a clipboard URL as a QR label with live preview.
 
+## Private label mode (opt-in)
+
+Tick **Private** in Quick Label when printing sensitive labels such as Wi-Fi passwords, passcodes, PINs or private QR codes (an opt-in suggestion pill also appears when a `WIFI:` password or credential pattern is detected; private mode stays off by default).
+
+- **Scope:** Private text, QR content and rendered dots are excluded from recent Quick Labels, persisted `queue.json`, `history.json`, **Reprint Last**, and per-frame protocol payload logs (data frames are redacted at source before reaching disk or the Debug panel). Aggregate tape usage in `print-usage.json` still updates.
+- **Queueing privately:** Choosing **Queue (Session Only)** keeps the item in memory for the current session under the redacted name `Private label`, removes it upon completion, and never writes it to `queue.json`. If the app closes or crashes before printing, nothing sensitive remains on disk.
+- **Source redaction:** Private printing is withheld if a shared logging path cannot redact payloads at source.
+
 The hotkey uses Carbon `RegisterEventHotKey`, so it needs no Accessibility permission.
 
 ## Menu bar

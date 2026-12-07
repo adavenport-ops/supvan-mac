@@ -115,7 +115,7 @@ final class PreviewServiceTests: XCTestCase {
         let names = tools.compactMap { $0["name"]?.string }
         XCTAssertFalse(names.contains("confirm_print"))
         XCTAssertFalse(names.contains { $0.contains("print") && $0 != "preview_label" } , "\(names)")
-        XCTAssertEqual(Set(names), ["list_templates", "search_icons", "preview_label", "stage_remote_job", "job_status", "revoke_job", "create_share_link", "revoke_share_link"])
+        XCTAssertEqual(Set(names), ["suggest_label_project", "list_templates", "search_icons", "preview_label", "stage_remote_job", "job_status", "revoke_job", "create_share_link", "revoke_share_link"])
         let forbidden: Set<String> = ["path", "paths", "folder", "data", "url", "uri", "file", "template", "sheet", "image_url"]
         for t in tools {
             guard case .object(let props)? = t["inputSchema"]?["properties"] else { continue }

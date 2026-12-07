@@ -171,6 +171,12 @@ enum Snapshots {
         m.workspacePage = .designer
         await shot("designer-compact", CGSize(width: 900, height: 560)) { ContentView() }
         await shot("designer", CGSize(width: 1200, height: 640)) { ContentView() }
+        m.designer.values["ssid"] = "Guest-Sample"
+        m.designer.values["password"] = "sample-demo-pass"
+        m.designer.sensitiveMode = true
+        await shot("designer-private", CGSize(width: 1200, height: 640)) { ContentView() }
+        m.designer.sensitiveMode = false
+        m.designer.values = [:]
         if let original = m.designer.originalProof {
             let draft = m.designer
             draft.values["ssid"] = "Guest network"
@@ -298,6 +304,43 @@ enum Snapshots {
         await shot("describe", CGSize(width: 600, height: 360)) {
             DescribeLabelView(original: m.designer.template, profile: m.profile) { _ in }
         }
+        let bilingualDraft = DescriptionDraft(
+            title: "Red lentils",
+            subtitle: "Lentejas rojas",
+            qr: "pantry:07",
+            icon: "home:chili-pepper",
+            style: DraftStyle(framed: false, centred: false),
+            dateField: LabelDateField(format: .isoDate, daysOffset: 30)
+        )
+        await shot("describe-alternatives", CGSize(width: 680, height: 680)) {
+            DescribeLabelView(
+                original: Template(name: "Pantry jar", lengthMM: 65, elements: [], tape: "continuous"),
+                profile: m.profile,
+                dateContext: LabelDateContext(instant: Date(timeIntervalSince1970: 1_796_600_000), timeZone: TimeZone(secondsFromGMT: 0)!),
+                initialDraft: bilingualDraft
+            ) { _ in }
+        }
+        let scopedSample = Template(
+            name: "Shelf Bin",
+            lengthMM: 60,
+            elements: [
+                .text(.init(x: 12, y: 8, w: 280, h: 46, text: "Oats", size: 24, weight: .bold, fit: true)),
+                .text(.init(x: 12, y: 56, w: 280, h: 28, text: "Avena", size: 20, weight: .regular, fit: true)),
+                .qr(.init(x: 376, y: 12, size: 72, data: "bin:oats")),
+            ],
+            tape: "continuous"
+        )
+        await shot("scoped-edit-alternatives", CGSize(width: 680, height: 600)) {
+            ScopedDraftEditView(
+                original: scopedSample,
+                selectedIndices: IndexSet(integersIn: 0...1),
+                previewRecord: [:],
+                profile: m.profile,
+                dateContext: LabelDateContext(instant: Date(timeIntervalSince1970: 1_796_600_000), timeZone: TimeZone(secondsFromGMT: 0)!),
+                initialMode: .alternatives,
+                lockUnselectedPositions: false
+            ) { _ in }
+        }
         if let template = StarterTemplates.named("numbered-storage") {
             await shot("numbered-series", CGSize(width: 500, height: 460)) {
                 NumberedLabelsView(template: template, values: template.sample ?? [:], profile: .eSeries, gapMM: 0) { _ in }
@@ -365,6 +408,29 @@ enum Snapshots {
             }
         }
         await shot("quick-label", CGSize(width: 620, height: 340)) { QuickLabelView(close: {}) }
+        let captureDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-capture-snapshot-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: captureDirectory) }
+        await shot("phone-capture-start", CGSize(width: 664, height: 470)) {
+            PhoneCaptureView(model: PhoneCaptureModel(ledger: CaptureManifestLedger(directory: captureDirectory)), profile: .eSeries, gapMM: 0) { _, _ in }
+        }
+        let captureItems: [(String, Int, String?, String?)] = [("Smoked Paprika", 2, "2027-03-01", "Shelf 3"), ("007 Bond Spice Mix", 3, nil, nil),
+                                                              ("Ground Cumin", 1, "2027-06-01", nil), ("Café – 烧", 4, nil, "Pantry")]
+        if let walk = try? CaptureManifest(id: "5b7f3a1e-2c4d-4e6f-8a9b-0c1d2e3f4a5b", title: "Pantry walk", createdAt: "2026-12-06T18:30:00Z",
+                                        items: captureItems.enumerated().map { CaptureManifest.Item(id: String(format: "00000000-0000-4000-8000-%012d", $0.offset), name: $0.element.0, quantity: $0.element.1, date: $0.element.2, note: $0.element.3) }) {
+            await shot("phone-capture-review", CGSize(width: 664, height: 700)) {
+                let model = PhoneCaptureModel(ledger: CaptureManifestLedger(directory: captureDirectory))
+                model.load(data: walk.encoded(), fileName: "pantry-walk-2026-12-06.supvanmanifest.json")
+                return PhoneCaptureView(model: model, profile: .eSeries, gapMM: 0) { _, _ in }
+            }
+        }
+        m.quickText = "Guest Wi-Fi"
+        m.quickQR = "WIFI:T:WPA;S:Guest-Sample;P:sample-demo-pass;;"
+        m.quickSensitive = true
+        await shot("quick-label-private", CGSize(width: 640, height: 420)) { QuickLabelView(close: {}) }
+        m.quickSensitive = false
+        m.quickQR = nil
+        m.quickText = "Spare cables"
+        await requestSnapshots(into: dir, written: &written)
         let captureChoices = CaptureImportModel.templateChoices(from: m)
         if let sampleTemplate = StarterTemplates.named("asset-tag-qr"),
            let renderedSample = try? Renderer.render(sampleTemplate, record: sampleTemplate.sample ?? [:]) {
@@ -393,6 +459,53 @@ enum Snapshots {
         }
         print("snapshots: \(written.count) files in \(dir.path)")
         for w in written { print("  \(w)") }
+    }
+
+    /// Label Requests over a throwaway folder of invented requests: empty, with requests waiting (and the Queue
+    /// banner), and after the folder has gone away. Nothing here reads or writes the real list or folder.
+    private static func requestSnapshots(into dir: URL, written: inout [String]) async {
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-request-snapshots-\(UUID().uuidString)", isDirectory: true)
+        let folder = work.appendingPathComponent("Label requests", isDirectory: true)
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return }
+        defer { try? FileManager.default.removeItem(at: work) }
+        func shoot(_ name: String, _ model: AppModel, _ size: CGSize, sheet: Bool) async {
+            for dark in [false, true] {
+                let file = dir.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png")
+                let ok: Bool
+                if sheet { ok = await render(LabelRequestsSheet(inbox: model.requestInbox).environmentObject(model), size: size, dark: dark, to: file) }
+                else { ok = await render(ContentView().environmentObject(model), size: size, dark: dark, to: file) }
+                if ok { written.append(file.lastPathComponent) }
+            }
+        }
+        let empty = AppModel(persist: false)
+        await shoot("label-requests-empty", empty, CGSize(width: 680, height: 420), sheet: true)
+
+        let m = AppModel(persist: false)
+        m.forceSimulator = true
+        let files: [(String, String)] = [
+            ("lentils.supvanrequest", #"{"version":1,"id":"pantry-0042","requester":"Sam","text":"Red lentils\nBest before 2027-03","icon":"wheat","copies":2}"#),
+            ("wifi.supvanrequest", #"{"version":1,"id":"guest-wifi","requester":"Alex","text":"Guest Wi-Fi","qr":"WIFI:T:WPA;S:Guest;P:welcome home;;","copies":1}"#),
+            ("broken.supvanrequest", #"{"version":1,"text":"Spare cables","copies":0}"#),
+        ]
+        for (name, body) in files {
+            let url = folder.appendingPathComponent(name)
+            try? Data(body.utf8).write(to: url)
+            try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-600)], ofItemAtPath: url.path)
+        }
+        m.requestInbox.use(folder: folder)
+        await m.requestInbox.scanNow()
+        _ = try? m.requestInbox.inbox.submit(LabelRequest(requester: "Sam", text: "Camping stove", icon: "flame", copies: 1), source: .shortcut)
+        m.requestInbox.reload()
+        if let done = m.requestInbox.pending.first(where: { $0.requestID == "guest-wifi" }) { m.requestInbox.decline(done) }
+        m.workspacePage = .queue
+        await shoot("label-requests", m, CGSize(width: 680, height: 820), sheet: true)
+        await shoot("queue-requests", m, CGSize(width: 1100, height: 640), sheet: false)
+
+        try? FileManager.default.removeItem(at: folder)
+        await m.requestInbox.scanNow()
+        await shoot("label-requests-unavailable", m, CGSize(width: 680, height: 820), sheet: true)
+        try? FileManager.default.removeItem(at: m.requestInboxStore.directory)
+        try? FileManager.default.removeItem(at: empty.requestInboxStore.directory)
     }
 
     /// A restore sheet over throwaway template and stamp stores: the backup holds three templates and three

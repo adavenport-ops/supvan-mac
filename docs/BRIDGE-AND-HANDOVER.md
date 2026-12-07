@@ -71,6 +71,8 @@ Sent only after the Mac user reviews the 1-bit proof in **Pending Remote Approva
 ```
 
 - `status`: `"printed"`, `"simulated"`, `"uncertain"`, or `"declined"`.
+- The relay returns a redacted receipt carrying `id`, `status`, `completedCopies`, `tapeMM`, `tape`, `digest`, `recordedAt`, `sensitive` and `redacted: true` (never label text, field values, QR content or raster).
+- Tickets carrying optional `"sensitive": true` reuse the exact same immutable SHA-256 claim and Mac approval flow, store only the redacted name `"Private label"` in `bridge-journal.json`, redact protocol `DATA` frames at source, update aggregate roll usage, and never enter `history.json` or **Reprint Last**.
 - Retries are idempotent; unsettled receipts remain in `bridge-journal.json` and flush automatically on subsequent polls or **Retry Receipts** without reprinting.
 - Users may click **Decline** before claiming to post `{"status":"declined","completedCopies":0}` with zero printer interaction.
 

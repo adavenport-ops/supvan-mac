@@ -21,6 +21,34 @@ codesign --force --sign - "$APP/Contents/MacOS/supvan-preview"
 # Contents/Resources, not the bundle root: codesign rejects files at the root,
 # and SupvanLabels looks in Contents/Resources first (LabelResources.swift).
 for b in "$(dirname "$BIN")"/*.bundle; do [ -e "$b" ] && cp -R "$b" "$APP/Contents/Resources/"; done
+# Shortcuts actions (docs/LABEL-REQUESTS.md). SwiftPM does not run Xcode's App Intents metadata step, so run it
+# here from the compiler's constant-value files. Best effort: without it the app is complete, but Shortcuts does not
+# list "Preview Label" and "Request a Label". Needs Xcode (not only the Command Line Tools).
+add_app_intents_metadata() {
+  local dev tool xcode_version arch work
+  dev="${DEVELOPER_DIR:-$(xcode-select -p 2>/dev/null || true)}"
+  tool="$dev/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor"
+  if [ ! -x "$tool" ]; then dev="/Applications/Xcode.app/Contents/Developer"; tool="$dev/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor"; fi
+  [ -x "$tool" ] || { echo "note: appintentsmetadataprocessor not found; Shortcuts actions are not packaged"; return 0; }
+  xcode_version="$(plutil -extract ProductBuildVersion raw "$dev/../version.plist" 2>/dev/null || true)"
+  [ -n "$xcode_version" ] || { echo "note: Xcode version unknown; Shortcuts actions are not packaged"; return 0; }
+  arch="$(uname -m)"
+  work="$(mktemp -d)"
+  find .build -path '*elease*' -path '*SupvanPrintApp*' -name '*.swiftconstvalues' 2>/dev/null > "$work/const.txt"
+  if [ ! -s "$work/const.txt" ]; then rm -rf "$work"; echo "note: no constant-value files from this build; Shortcuts actions are not packaged"; return 0; fi
+  ls "$PWD"/Sources/SupvanPrintApp/*.swift > "$work/sources.txt"
+  if "$tool" --output "$work/out" --toolchain-dir "$dev/Toolchains/XcodeDefault.xctoolchain" --module-name SupvanPrintApp \
+       --sdk-root "${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}" --xcode-version "$xcode_version" --platform-family macOS \
+       --deployment-target 14.0 --target-triple "$arch-apple-macos14.0" --source-file-list "$work/sources.txt" \
+       --swift-const-vals-list "$work/const.txt" --force --quiet-warnings >/dev/null 2>&1 && [ -d "$work/out/Metadata.appintents" ]; then
+    cp -R "$work/out/Metadata.appintents" "$APP/Contents/Resources/"
+    echo "Packaged Shortcuts actions (Metadata.appintents)"
+  else
+    echo "note: App Intents metadata could not be generated; Shortcuts actions are not packaged"
+  fi
+  rm -rf "$work"
+}
+add_app_intents_metadata
 cp Resources/App-Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 # Marketing version comes from the latest v* tag (0.1.0 until the first tag);

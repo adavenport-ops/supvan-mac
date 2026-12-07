@@ -207,6 +207,19 @@ final class NestedStripAppTests: XCTestCase {
         XCTAssertFalse(model.queue.contains(where: \.skip))
     }
 
+    @MainActor
+    func testPrivateQueueRowCannotBecomePersistentStripOrContactSheetArtwork() throws {
+        let model = AppModel(persist: false)
+        let dots = Bitmap(width: 64, height: 16) { _, _ in true }
+        model.add(designed: [("Secret", dots, ["Secret warning"], 1)], sensitive: true)
+        XCTAssertEqual(MacNestedStripBuilder.items(fromPending: model).first?.restriction, .privateLabel)
+        let entry = try XCTUnwrap(QueueContactSheetBuilder.build(from: model).entries.first)
+        XCTAssertFalse(entry.page.data.contains(1))
+        XCTAssertFalse(entry.printed.data.contains(1))
+        XCTAssertEqual(entry.identifier, SensitiveLabel.redactedDisplayName)
+        XCTAssertEqual(entry.warnings, ["Private artwork hidden"])
+    }
+
     // MARK: Household Kits Preservation & Die-Cut Guard
 
     @MainActor

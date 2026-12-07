@@ -80,9 +80,12 @@ struct SupvanPrintApp: App {
                 }.keyboardShortcut("i", modifiers: [.command, .shift])
                 Button("Label Designer") { model.showWorkspace(.designer) }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("Label Requests…") { model.showRequestReview() }
+                    .keyboardShortcut("r", modifiers: [.command, .option])
                 Button("Household Kits…") { model.openHouseholdKits() }
                 Button("Household Catalogue") { model.showWorkspace(.household) }
                     .keyboardShortcut("h", modifiers: [.command, .shift])
+                Button("Phone Capture…") { model.openPhoneCapture() }
                 Button("Fill and Print Form…") { model.openFormStation() }
                     .keyboardShortcut("f", modifiers: [.command, .option])
                 Button("Describe a Label…") { model.describeLabel() }

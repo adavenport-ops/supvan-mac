@@ -16,9 +16,12 @@ enum QueueContactSheetBuilder {
         let items = model.pending
         let entries: [BatchContactSheet.Entry] = items.enumerated().map { offset, item in
             let layout = model.layout(for: item)
-            let pageBitmap = layout.page(for: item.image)
-            let printed = (try? layout.printedDots(for: item.image)) ?? pageBitmap
-            let warnings = item.warnings + layout.warnings(for: item.image)
+            let artwork = item.sensitive
+                ? Bitmap(width: item.image.width, height: item.image.height) { _, _ in false }
+                : item.image
+            let pageBitmap = layout.page(for: artwork)
+            let printed = (try? layout.printedDots(for: artwork)) ?? pageBitmap
+            let warnings = item.sensitive ? ["Private artwork hidden"] : item.warnings + layout.warnings(for: artwork)
             return BatchContactSheet.Entry(
                 index: offset + 1,
                 identifier: item.displayName,

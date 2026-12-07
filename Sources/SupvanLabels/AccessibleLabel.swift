@@ -11,7 +11,7 @@ public enum AccessibleLabel {
 
     /// Compute the bitmap font size Renderer.drawText selects for a resolved text element.
     public static func resolvedTextSize(for element: Template.Element.Text) -> Int {
-        let font = BitmapFont.named(element.weight ?? .bold)
+        let font = BitmapFont.named(element.font ?? .sans, element.weight ?? .bold)
         var face = font.face(atMost: element.size)
         guard element.fit == true else { return face.pixelSize }
         for candidate in font.faces.reversed() where candidate.pixelSize <= element.size {

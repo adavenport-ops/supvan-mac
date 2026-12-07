@@ -1,0 +1,15 @@
+{
+  "schema": "supvan.capture-manifest/1",
+  "id": "03f56337-4376-4ee5-879c-cb117b23dfe3",
+  "title": "Pantry walk",
+  "createdAt": "2026-12-07T02:40:42Z",
+  "items": [
+    {"id": "f94af327-f97b-4194-9a5b-dcd26018bfb4", "name": "Smoked Paprika", "quantity": 5, "date": "2027-03-01", "note": "Shelf 3"},
+    {"id": "7c16e74a-0127-44ba-b0a7-57dcd5dcc4a8", "name": "007 Bond Spice Mix", "quantity": 5},
+    {"id": "d35875ef-b9ab-4481-85b9-83638b32570d", "name": "Smoked Paprika", "quantity": 1, "date": "2027-06-01"},
+    {"id": "af49f640-39e3-49b4-b833-cdb2d5fe9524", "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "quantity": 1},
+    {"id": "02be7b04-a830-4574-88a8-975086bd958b", "name": "Café – 烧", "quantity": 4, "note": "Pantry"},
+    {"id": "8b9ae12d-72df-4ca0-82d6-f3a5af73845c", "name": "Offline item", "quantity": 1, "date": "2027-01-31"}
+  ],
+  "digest": "ec9d7fea409dce8b634d664249e2492b1764964db0b04d3eea2642b88f828cec"
+}

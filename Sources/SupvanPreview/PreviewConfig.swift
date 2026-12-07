@@ -5,6 +5,7 @@
 // a client cannot name another owner's queue.
 
 import Foundation
+import SupvanLabels
 
 public enum PreviewScope: String, Codable, CaseIterable, Sendable {
     /// MCP tools: render, stage, share. Never claims or prints.
@@ -18,8 +19,10 @@ public struct Principal: Equatable, Sendable {
     public let credentialID: String
     public let tenant: String
     public let scopes: Set<PreviewScope>
-    public init(credentialID: String, tenant: String, scopes: Set<PreviewScope>) {
-        self.credentialID = credentialID; self.tenant = tenant; self.scopes = scopes
+    /// Optional per-client quantity and tape limits derived from the credential.
+    public let limits: AgentLimits?
+    public init(credentialID: String, tenant: String, scopes: Set<PreviewScope>, limits: AgentLimits? = nil) {
+        self.credentialID = credentialID; self.tenant = tenant; self.scopes = scopes; self.limits = limits
     }
 }
 
@@ -36,8 +39,10 @@ public struct CredentialRecord: Codable, Equatable, Sendable {
     /// Lowercase hex SHA-256 of the token.
     public var sha256: String
     public var scopes: [PreviewScope]
-    public init(id: String, tenant: String, sha256: String, scopes: [PreviewScope]) {
-        self.id = id; self.tenant = tenant; self.sha256 = sha256; self.scopes = scopes
+    /// Optional scoped per-job and per-client quantity/tape limits for this credential.
+    public var limits: AgentLimits?
+    public init(id: String, tenant: String, sha256: String, scopes: [PreviewScope], limits: AgentLimits? = nil) {
+        self.id = id; self.tenant = tenant; self.sha256 = sha256; self.scopes = scopes; self.limits = limits
     }
 }
 
@@ -51,7 +56,7 @@ public struct StaticTokenVerifier: TokenVerifier {
         var match: CredentialRecord?
         // Visit every record so timing does not reveal which one matched.
         for c in credentials where constantTimeEqual(digest, Array(c.sha256.lowercased().utf8)) { match = c }
-        return match.map { Principal(credentialID: $0.id, tenant: $0.tenant, scopes: Set($0.scopes)) }
+        return match.map { Principal(credentialID: $0.id, tenant: $0.tenant, scopes: Set($0.scopes), limits: $0.limits) }
     }
 }
 
@@ -87,6 +92,8 @@ public struct PreviewLimits: Equatable, Sendable {
     public var maxRecords = 24
     public var maxBridgeListJobs = 20
     public var maxBridgeResponseBytes = 1_048_576
+    /// Optional fallback per-job and per-client quantity/tape limits when a credential defines none.
+    public var defaultAgentLimits: AgentLimits?
     public init() {}
 }
 
@@ -129,6 +136,10 @@ public struct PreviewConfig: Sendable {
         if resource != nil, authorizationServers.isEmpty {
             throw PreviewConfigError.invalid("resource metadata needs at least one authorization server (RFC 9728)")
         }
+        if let agentLimits = limits.defaultAgentLimits {
+            do { try agentLimits.validate() }
+            catch { throw PreviewConfigError.invalid("\(error)") }
+        }
     }
 }
 
@@ -137,9 +148,10 @@ public struct PreviewConfigFile: Codable, Equatable, Sendable {
     public var host: String?
     public var port: UInt16?
     public var credentials: [CredentialRecord]
+    public var defaultAgentLimits: AgentLimits?
 
-    public init(host: String? = nil, port: UInt16? = nil, credentials: [CredentialRecord]) {
-        self.host = host; self.port = port; self.credentials = credentials
+    public init(host: String? = nil, port: UInt16? = nil, credentials: [CredentialRecord], defaultAgentLimits: AgentLimits? = nil) {
+        self.host = host; self.port = port; self.credentials = credentials; self.defaultAgentLimits = defaultAgentLimits
     }
 
     public static func load(_ data: Data) throws -> PreviewConfigFile {
@@ -147,6 +159,10 @@ public struct PreviewConfigFile: Codable, Equatable, Sendable {
         do { file = try JSONDecoder().decode(PreviewConfigFile.self, from: data) }
         catch { throw PreviewConfigError.invalid("config is not valid: \(error)") }
         guard !file.credentials.isEmpty else { throw PreviewConfigError.invalid("config has no credentials") }
+        if let defaults = file.defaultAgentLimits {
+            do { try defaults.validate() }
+            catch { throw PreviewConfigError.invalid("defaultAgentLimits: \(error)") }
+        }
         var seen = Set<String>()
         for c in file.credentials {
             guard seen.insert(c.id).inserted else { throw PreviewConfigError.invalid("duplicate credential id \(c.id)") }
@@ -157,6 +173,10 @@ public struct PreviewConfigFile: Codable, Equatable, Sendable {
                 throw PreviewConfigError.invalid("credential \(c.id): sha256 must be 64 hex characters (a hash, not the token)")
             }
             guard !c.scopes.isEmpty else { throw PreviewConfigError.invalid("credential \(c.id) has no scopes") }
+            if let limits = c.limits {
+                do { try limits.validate() }
+                catch { throw PreviewConfigError.invalid("credential \(c.id) limits: \(error)") }
+            }
         }
         return file
     }
@@ -166,7 +186,9 @@ public struct PreviewConfigFile: Codable, Equatable, Sendable {
     }
 
     public func config(log: (@Sendable (String) -> Void)? = nil) throws -> PreviewConfig {
-        let c = PreviewConfig(host: host ?? "127.0.0.1", port: port ?? 0, verifier: StaticTokenVerifier(credentials: credentials), log: log)
+        var limits = PreviewLimits()
+        limits.defaultAgentLimits = defaultAgentLimits
+        let c = PreviewConfig(host: host ?? "127.0.0.1", port: port ?? 0, verifier: StaticTokenVerifier(credentials: credentials), limits: limits, log: log)
         try c.validate()
         return c
     }

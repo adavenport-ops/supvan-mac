@@ -25,15 +25,35 @@ public enum ProofLinks {
 extension PreviewService {
     func ticketJSON(_ t: Ticket, now: Date) -> JSON {
         var o: [String: JSON] = [
-            "id": .string(t.id.uuidString.lowercased()), "name": .string(t.name), "lengthMM": .number(Double(t.lengthMM)),
-            "copies": .number(Double(t.copies)), "tape": .string(t.tape.rawValue), "expiresAt": .string(ISO.string(t.expiresAt)),
-            "digest": .string(t.digest), "state": .string(stateName(t, now: now)),
+            "id": .string(t.id.uuidString.lowercased()),
+            "name": .string(t.sensitive ? SensitiveLabel.redactedDisplayName : t.name),
+            "lengthMM": .number(Double(t.lengthMM)),
+            "copies": .number(Double(t.copies)),
+            "tape": .string(t.tape.rawValue),
+            "expiresAt": .string(ISO.string(t.expiresAt)),
+            "digest": .string(t.digest),
+            "state": .string(stateName(t, now: now)),
             "warnings": .array(t.warnings.map { .string($0) }),
         ]
+        if t.sensitive {
+            o["sensitive"] = .bool(true)
+        }
         if t.state == .pending, !t.isExpired(at: now) {
             o["handoffURL"] = .string(ProofLinks.importURL(jobID: t.id, digest: t.digest))
         }
-        if let r = t.receipt { o["completedCopies"] = .number(Double(r.completedCopies)) }
+        if let r = t.receipt {
+            o["completedCopies"] = .number(Double(r.completedCopies))
+            o["receipt"] = .object([
+                "status": .string(r.status.rawValue),
+                "completedCopies": .number(Double(r.completedCopies)),
+                "tapeMM": .number(Double(r.completedCopies * t.lengthMM)),
+                "tape": .string(t.tape.rawValue),
+                "digest": .string(t.digest),
+                "recordedAt": .string(ISO.string(t.receiptRecordedAt ?? t.ended ?? now)),
+                "sensitive": .bool(t.sensitive),
+                "redacted": .bool(true),
+            ])
+        }
         return .object(o)
     }
 
@@ -52,12 +72,13 @@ extension PreviewService {
 
     static func text(_ j: JSON) -> String { String(decoding: j.serialized(), as: UTF8.self) }
 
-    func makeTicket(_ l: RenderedLabel, copies: Int, tape: TapeKind, lifetime: TimeInterval, now: Date) -> Ticket {
+    func makeTicket(_ l: RenderedLabel, copies: Int, tape: TapeKind, lifetime: TimeInterval, now: Date, credentialID: String? = nil) -> Ticket {
         let packed = PackedBitmap(l.bitmap)
         let digest = SHA256.hex(Array(Data(base64Encoded: packed.bits) ?? Data()))
-        return Ticket(id: UUID(), name: l.name, lengthMM: l.lengthMM, copies: copies, tape: tape, created: now,
+        return Ticket(id: UUID(), name: l.sensitive ? SensitiveLabel.redactedDisplayName : l.name, lengthMM: l.lengthMM, copies: copies, tape: tape, created: now,
                       expiresAt: now.addingTimeInterval(lifetime), dots: packed, digest: digest,
-                      proofPNG: PNG.encode(l.printed, scale: 2), warnings: l.warnings)
+                      proofPNG: PNG.encode(l.printed, scale: 2), warnings: l.warnings,
+                      sensitive: l.sensitive, credentialID: credentialID)
     }
 
     private func rejectUnknown(_ a: JSON, allowed: Set<String>) throws {
@@ -87,6 +108,7 @@ extension PreviewService {
             "fields": ["type": "object", "description": "Values for the template's {{fields}}."],
             "records": ["type": "array", "maxItems": .number(Double(limits.maxRecords)), "items": ["type": "object"], "description": "One label per object of field values."],
             "length_mm": ["type": "integer", "minimum": 5, "maximum": 300, "description": "With description only: label length in mm."],
+            "sensitive": ["type": "boolean", "description": "Opt-in private label mode (default false). Omits raster proofs from assistant responses, redacts names and receipts, and forbids unauthenticated proof links."],
         ]
         var stageProps = renderProps
         stageProps["copies"] = ["type": "integer", "minimum": 1, "maximum": 200, "description": "Copies of each label. Default 1."]
@@ -99,6 +121,7 @@ extension PreviewService {
         shareProps["expires_in_minutes"] = ["type": "integer", "minimum": 1, "maximum": .number(limits.maxShareLifetime / 60)]
 
         return [
+            .suggestLabelProject,
             Tool(name: "list_templates",
                  description: "List the built-in starter templates: id, size, tape, the fields each needs and sample values. Does not print.",
                  inputSchema: ["type": "object", "properties": [:]]) { _ in
@@ -134,7 +157,12 @@ extension PreviewService {
                  inputSchema: ["type": "object", "properties": .object(renderProps)]) { [self] a in
                 try rejectUnknown(a, allowed: LabelRendering.inputKeys)
                 let ls = try rendering.labels(from: a, preview: true)
-                let lines = ls.map { "\($0.name): \($0.bitmap.width) x \($0.bitmap.height) dots, \($0.lengthMM) mm" + $0.warnings.map { "\n  warning: \($0)" }.joined() }
+                let isSensitive = ls.contains(where: \.sensitive)
+                var lines = ls.map { "\($0.name): \($0.bitmap.width) x \($0.bitmap.height) dots, \($0.lengthMM) mm" + $0.warnings.map { "\n  warning: \($0)" }.joined() }
+                if isSensitive {
+                    lines.append("Sensitive mode: \(SensitiveLabel.scopeSummary) Preview raster is omitted from assistant output.")
+                    return ToolResult([.text(lines.joined(separator: "\n"))])
+                }
                 return ToolResult([.text(lines.joined(separator: "\n"))] + ls.prefix(3).map { .image(data: PNG.encode($0.printed, scale: 2), mimeType: "image/png") })
             },
             Tool(name: "stage_remote_job",
@@ -156,19 +184,49 @@ extension PreviewService {
                 } else if a["tape"] != nil { throw ToolError("tape is continuous or dieCut") }
                 let ls = try rendering.labels(from: a, preview: false)
                 let now = config.now()
-                var staged: [Ticket] = []
-                for l in ls {
-                    do { staged.append(try store.add(makeTicket(l, copies: copies, tape: explicitTape ?? l.tapeHint ?? .continuous, lifetime: lifetime, now: now), tenant: tenant, now: now)) }
-                    catch {
-                        for t in staged { try? store.revoke(t.id, tenant: tenant, now: now) }   // all or nothing
+                let effectiveLimits = p.limits ?? limits.defaultAgentLimits
+                var reservationID: UUID?
+                if let effectiveLimits {
+                    let batchCopies = ls.count * copies
+                    let batchTapeMM = ls.reduce(0) { $0 + $1.lengthMM } * copies
+                    do {
+                        reservationID = try store.quotaTracker.reserve(
+                            clientID: p.credentialID,
+                            copies: batchCopies,
+                            tapeMM: batchTapeMM,
+                            limits: effectiveLimits,
+                            now: now
+                        )
+                    } catch {
                         throw ToolError("\(error)")
                     }
                 }
+                var staged: [Ticket] = []
+                for l in ls {
+                    do {
+                        staged.append(try store.add(
+                            makeTicket(l, copies: copies, tape: explicitTape ?? l.tapeHint ?? .continuous,
+                                       lifetime: lifetime, now: now, credentialID: p.credentialID),
+                            tenant: tenant, now: now
+                        ))
+                    } catch {
+                        for t in staged { try? store.revoke(t.id, tenant: tenant, now: now) }   // all or nothing
+                        if let reservationID { store.quotaTracker.release(clientID: p.credentialID, eventID: reservationID) }
+                        throw ToolError("\(error)")
+                    }
+                }
+                let isSensitive = staged.contains(where: \.sensitive)
+                let note = isSensitive
+                    ? "Staged in sensitive mode. Raster preview is withheld from assistant output; inspect and approve the exact proof directly on the paired Mac."
+                    : "Staged only. Open each job on the Mac, check the proof and approve it there to print."
                 let body: JSON = .object([
                     "printed": false,
-                    "note": "Staged only. Open each job on the Mac, check the proof and approve it there to print.",
+                    "note": .string(note),
                     "jobs": .array(staged.map { ticketJSON($0, now: now) }),
                 ])
+                if isSensitive {
+                    return ToolResult([.text(Self.text(body))])
+                }
                 return ToolResult([.text(Self.text(body))] + staged.prefix(3).map { .image(data: $0.proofPNG, mimeType: "image/png") })
             },
             Tool(name: "job_status",
