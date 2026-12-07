@@ -87,7 +87,7 @@ struct CaptureTrayView: View {
 /// AppKit `NSServicesMenuRequestor` bridge that allows macOS Continuity Camera
 /// ("Import from iPhone or iPad" → Take Photo / Scan Documents) to deliver an
 /// on-device image straight into the Capture Tray without leaving the Mac.
-private struct ContinuityCameraBridge: NSViewRepresentable {
+struct ContinuityCameraBridge: NSViewRepresentable {
     let onImage: (NSImage) -> Void
 
     func makeNSView(context: Context) -> ContinuityCameraReceiverView {
@@ -101,7 +101,7 @@ private struct ContinuityCameraBridge: NSViewRepresentable {
     }
 }
 
-private final class ContinuityCameraReceiverView: NSView, NSServicesMenuRequestor {
+final class ContinuityCameraReceiverView: NSView, NSServicesMenuRequestor {
     var onImage: ((NSImage) -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
