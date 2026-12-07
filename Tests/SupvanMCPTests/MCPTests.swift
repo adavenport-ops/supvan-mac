@@ -125,7 +125,7 @@ final class MCPTests: XCTestCase {
     func testToolList() async throws {
         let r = try await rpc("tools/list")
         let names = r["result"]?["tools"]?.array?.compactMap { $0["name"]?.string }
-        XCTAssertEqual(names, ["list_templates", "search_icons", "printer_status", "preview_label", "print_labels", "test_pattern", "confirm_print"])
+        XCTAssertEqual(names, ["list_templates", "inspect_template", "patch_template", "search_icons", "printer_status", "preview_label", "print_labels", "test_pattern", "confirm_print"])
     }
 
     func testDescribedHouseholdLabelMatchesStagedProofAndConfirmsOnce() async throws {
@@ -289,8 +289,13 @@ final class MCPTests: XCTestCase {
     func testHouseholdIconDiscoveryAndDescribedLabel() async throws {
         let names = try await call("search_icons", ["set": "home", "preview": false])
         XCTAssertEqual(names["content"]?.array?.count, 1)
-        XCTAssertEqual(text(names).split(separator: "\n").count, 6)
+        XCTAssertEqual(text(names).split(separator: "\n").count, 13)
         XCTAssertTrue(text(names).contains("home:pantry-jar"))
+        XCTAssertTrue(text(names).contains("home:dishwasher-top-rack"))
+        XCTAssertTrue(text(names).contains("home:nut-free"))
+        let care = try await call("search_icons", ["set": "home", "query": "care", "preview": false])
+        XCTAssertTrue(text(care).contains("home:hand-wash"))
+        XCTAssertTrue(text(care).contains("home:microwave-safe"))
         let searched = try await call("search_icons", ["set": "home", "query": "bathroom"])
         XCTAssertTrue(text(searched).hasPrefix("home:linen-stack"))
         XCTAssertEqual(searched["content"]?.array?.last?["type"], "image")
@@ -354,6 +359,30 @@ final class MCPTests: XCTestCase {
         let missing = try await call("preview_label", ["template_json": template, "fields": ["item": "x"]])
         XCTAssertEqual(missing["isError"], true)
         XCTAssertTrue(text(missing).contains("sku"))
+    }
+
+    func testFrameAndStampLayersPreviewAndStageFromTemplateJSON() async throws {
+        let stamp = PackedBitmap(Bitmap(width: 16, height: 16) { x, y in x == y || x + y == 15 })
+        let encoded = try JSONEncoder().encode(stamp)
+        let bitmap = try JSON.parse(encoded)
+        for mm in [35, 55] {
+            let template: JSON = ["version": 1, "name": "Jar", "lengthMM": .number(Double(mm)), "heightDots": 96, "elements": [
+                ["type": "frame", "x": 2, "y": 3, "w": .number(Double(mm * 8 - 4)), "h": 92, "style": "notched", "followsLabel": true],
+                ["type": "text", "x": 40, "y": 24, "w": .number(Double(mm * 8 - 120)), "h": 48, "text": "{{item}}", "size": 32, "fit": true],
+                ["type": "image", "x": 12, "y": 40, "bitmap": bitmap],
+            ]]
+            let preview = try await call("preview_label", ["template_json": template, "fields": ["item": "Jam"]])
+            XCTAssertEqual(preview["isError"], false, text(preview))
+            XCTAssertEqual(preview["content"]?.array?.filter { $0["type"] == "image" }.count, 1)
+            XCTAssertFalse(text(preview).contains("warning"), text(preview))
+            let staged = try await call("print_labels", ["template_json": template, "fields": ["item": "Jam"]])
+            XCTAssertEqual(staged["isError"], false, text(staged))
+        }
+        XCTAssertTrue(backend.printer.writes.isEmpty, "staging never prints")
+        let bad: JSON = ["version": 1, "name": "Bad", "lengthMM": 30, "heightDots": 96, "elements": [
+            ["type": "frame", "x": 0, "y": 0, "w": 100, "h": 50, "style": "zigzag"]]]
+        let refused = try await call("preview_label", ["template_json": bad])
+        XCTAssertEqual(refused["isError"], true)
     }
 
     func testPNGStructure() {

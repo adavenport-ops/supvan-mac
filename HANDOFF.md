@@ -3,6 +3,10 @@
 Current entry point for whoever picks this up next, human or agent. Update the
 status section at the end of each working session.
 
+## Designer workspace
+
+Label settings and the layer stack have separate inspector tabs. The canvas supports keyboard layer traversal, hatched printer margins, and an original-versus-current comparison that counts added and removed ink. Compare uses the latest successful save or the initially opened artwork as its baseline.
+
 ## Household labels and MCP
 
 Describe a Label includes pantry, linen and workshop examples. The signed Mac app includes the stdio MCP helper and shows its configuration on the Printer page. Physical MCP jobs share the Mac app’s History and Reprint Last, including confirmed copies from a partially completed job. Both preview and staging accept a description. [Client setup](docs/MCP.md)

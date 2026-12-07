@@ -440,6 +440,9 @@ struct StatusMenu: View {
         Button(app.lastPrinted.map { "Reprint Last: \($0.name)" } ?? "Reprint Last") { app.reprintLast() }
             .disabled(app.reprintLastProblem != nil)
         Button("Feed") { app.feed() }.disabled(app.printerName == nil || app.busy || app.servicingPrinter)
+        PinnedTemplatesMenuSection(store: app.personalTemplates) { slug in
+            app.openPersonalTemplate(slug)
+        }
         Divider()
         Button("Household Kits…") { app.openHouseholdKits() }
         Button("Describe a Label…") { app.describeLabel() }
