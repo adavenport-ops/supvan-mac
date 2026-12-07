@@ -76,6 +76,15 @@ enum Snapshots {
         await shot("stamp-editor", CGSize(width: 760, height: 580)) {
             StampEditorView(model: stamp, insert: { _ in }, close: {})
         }
+        // Restore preview: a temporary library with one identical, one differing and some new items.
+        if let restore = libraryRestoreSample(in: dir) {
+            await shot("library-restore", CGSize(width: 640, height: 560)) { LibraryRestoreSheet(model: restore) }
+            restore.restoreSelected()
+            await shot("library-restore-done", CGSize(width: 640, height: 560)) { LibraryRestoreSheet(model: restore) }
+            await shot("template-library", CGSize(width: 680, height: 500)) {
+                TemplateLibrarySheet(store: restore.templates, designer: m.designer, stamps: restore.stamps)
+            }
+        }
         await shot("describe", CGSize(width: 600, height: 360)) {
             DescribeLabelView(original: m.designer.template, profile: m.profile) { _ in }
         }
@@ -105,6 +114,45 @@ enum Snapshots {
         }
         print("snapshots: \(written.count) files in \(dir.path)")
         for w in written { print("  \(w)") }
+    }
+
+    /// A restore sheet over throwaway template and stamp stores: the backup holds three templates and three
+    /// stamps, and the stores already hold one identical template and one template that differs.
+    private static func libraryRestoreSample(in dir: URL) -> LibraryBackupModel? {
+        let work = dir.appendingPathComponent("snapshot-library-restore", isDirectory: true)
+        try? FileManager.default.removeItem(at: work)
+        func model(_ name: String) -> LibraryBackupModel {
+            let base = work.appendingPathComponent(name, isDirectory: true)
+            return LibraryBackupModel(
+                templates: PersonalTemplateStore(library: PersonalTemplateLibrary(directory: base.appendingPathComponent("Templates", isDirectory: true))),
+                stamps: StampEditorModel(store: StampStore(url: base.appendingPathComponent("stamps.json"))))
+        }
+        func addStamp(_ m: LibraryBackupModel, _ name: String, _ corner: Int) {
+            m.stamps.newStamp(side: 24)
+            m.stamps.editor.beginStroke(.rectangle, at: 2, 2)
+            m.stamps.editor.continueStroke(to: corner, corner)
+            m.stamps.editor.endStroke()
+            m.stamps.name = name
+            m.stamps.save()
+        }
+        let source = model("source"), target = model("target")
+        let file = work.appendingPathComponent("backup.json")
+        guard let wifi = StarterTemplates.named("wifi-qr"), let cable = StarterTemplates.named("cable-flag"), let food = StarterTemplates.named("food-date") else { return nil }
+        var different = food
+        different.lengthMM = 70
+        do {
+            try source.templates.save(wifi, tags: ["Kitchen"], pinned: true)
+            try source.templates.save(cable, tags: ["Cables"])
+            try source.templates.save(food, tags: ["Kitchen"])
+            addStamp(source, "Greenhouse key", 20)
+            addStamp(source, "Star", 14)
+            addStamp(source, "Spare room", 8)
+            try source.export(to: file, includeSavedValues: true)
+            try target.templates.save(wifi)
+            try target.templates.save(different)
+            addStamp(target, "Star", 14)
+        } catch { return nil }
+        return target.load(from: file) ? target : nil
     }
 
     /// Hosts the view in an offscreen window so AppKit controls draw, then caches its display.

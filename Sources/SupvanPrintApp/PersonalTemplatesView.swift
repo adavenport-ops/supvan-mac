@@ -1,7 +1,9 @@
 #if os(macOS)
+import AppKit
 import SupvanCore
 import SupvanLabels
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Observable wrapper around the local PersonalTemplateLibrary for Designer and StatusMenu.
 @MainActor
@@ -80,8 +82,13 @@ struct TemplateLibrarySheet: View {
         var id: String { rawValue }
     }
 
+    /// What to start on opening, from the Templates menu's backup items.
+    enum BackupAction { case export, restore }
+
     @ObservedObject var store: PersonalTemplateStore
     @ObservedObject var designer: DesignerModel
+    @StateObject private var backup: LibraryBackupModel
+    private let initialAction: BackupAction?
     @Environment(\.dismiss) private var dismiss
 
     @State private var query = ""
@@ -89,6 +96,9 @@ struct TemplateLibrarySheet: View {
     @State private var selectedTag: String?
     @State private var pinnedOnly = false
     @State private var problem: String?
+    @State private var notice: String?
+    @State private var includeSavedValues = true
+    @State private var showRestore = false
 
     @State private var renaming: PersonalTemplate?
     @State private var renameText = ""
@@ -96,6 +106,13 @@ struct TemplateLibrarySheet: View {
     @State private var tagSelection: Set<String> = []
     @State private var customTags = ""
     @State private var deleting: PersonalTemplate?
+
+    init(store: PersonalTemplateStore, designer: DesignerModel, stamps: StampEditorModel, initialAction: BackupAction? = nil) {
+        self.store = store
+        self.designer = designer
+        self.initialAction = initialAction
+        _backup = StateObject(wrappedValue: LibraryBackupModel(templates: store, stamps: stamps))
+    }
 
     private var entries: [TemplateCatalogEntry] {
         let filterSource: TemplateCatalogEntry.Source?
@@ -112,6 +129,18 @@ struct TemplateLibrarySheet: View {
             HStack {
                 Text("Template Library").font(.title2.bold())
                 Spacer()
+                Menu {
+                    Button("Export Library Backup…") { exportBackup() }
+                    Button("Restore from Backup…") { chooseBackupToRestore() }
+                    Divider()
+                    Toggle("Include saved field values", isOn: $includeSavedValues)
+                } label: {
+                    Label("Backup", systemImage: "externaldrive")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Export or restore your templates, pins, tags and stamps as one file")
+                .accessibilityLabel("Library backup")
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
 
@@ -153,6 +182,9 @@ struct TemplateLibrarySheet: View {
             if let problem {
                 Text(problem).font(.callout).foregroundStyle(.red)
             }
+            if let notice {
+                Text(notice).font(.callout).foregroundStyle(.secondary)
+            }
 
             List {
                 if entries.isEmpty {
@@ -175,7 +207,7 @@ struct TemplateLibrarySheet: View {
             .frame(minHeight: 300)
 
             HStack {
-                Text("Local MCP clients discover saved templates as my:<slug> via list_templates.")
+                Text("Local MCP clients discover saved templates as my:<slug> via list_templates. Backup saves templates, pins, tags and stamps to a file you choose.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -184,6 +216,16 @@ struct TemplateLibrarySheet: View {
         .padding(18)
         .frame(width: 680, height: 500)
         .onAppear { store.refresh() }
+        .task {
+            switch initialAction {
+            case .export: exportBackup()
+            case .restore: chooseBackupToRestore()
+            case nil: break
+            }
+        }
+        .sheet(isPresented: $showRestore) {
+            LibraryRestoreSheet(model: backup)
+        }
         .sheet(item: $renaming) { item in
             VStack(alignment: .leading, spacing: 12) {
                 Text("Rename Template").font(.headline)
@@ -263,6 +305,41 @@ struct TemplateLibrarySheet: View {
                 },
                 secondaryButton: .cancel()
             )
+        }
+    }
+
+    private func exportBackup() {
+        let panel = NSSavePanel()
+        panel.title = "Export Library Backup"
+        panel.message = "Saves your personal templates, pins, tags and stamps. It holds no queue, history, printer or file-path data."
+        panel.nameFieldStringValue = LibraryBackupModel.suggestedFileName()
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let counts = try backup.export(to: url, includeSavedValues: includeSavedValues)
+            notice = "Exported \(counts.templates) template\(counts.templates == 1 ? "" : "s") and \(counts.stamps) stamp\(counts.stamps == 1 ? "" : "s") to “\(url.lastPathComponent)”."
+            problem = nil
+        } catch {
+            notice = nil
+            problem = "The backup was not saved: \(LibraryBackupModel.describe(error))"
+        }
+    }
+
+    private func chooseBackupToRestore() {
+        let panel = NSOpenPanel()
+        panel.title = "Restore from Backup"
+        panel.message = "Choose a Supvan Print library backup. You will see what it would add before anything changes."
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        notice = nil
+        if backup.load(from: url) {
+            problem = nil
+            showRestore = true
+        } else {
+            problem = "That file cannot be restored: \(backup.message ?? "unreadable")"
         }
     }
 
