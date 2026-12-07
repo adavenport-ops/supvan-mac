@@ -250,6 +250,13 @@ final class DesignerModel: ObservableObject {
         } catch { problems = ["\(error)"] }
     }
 
+    /// Place shaped text (already embedded dots) as an ordinary image layer, left-aligned and vertically centred.
+    func addTextArtwork(_ bitmap: Bitmap) {
+        let x = max(0, min(8, template.widthDots - bitmap.width))
+        let y = max(0, (template.heightDots - bitmap.height) / 2)
+        editor.add(.image(.init(x: x, y: y, bitmap: PackedBitmap(bitmap))))
+    }
+
     func open() {
         let p = NSOpenPanel()
         p.allowedContentTypes = [.json]
@@ -395,6 +402,8 @@ struct DesignerView: View {
     @State private var showScanProof = false
     @State private var showTemplateLibrary = false
     @State private var showSaveToLibrary = false
+    @State private var showProof = false
+    @State private var showTextArtwork = false
     @State private var spreadsheetReview: SpreadsheetReview?
     @FocusState private var canvasFocused: Bool
 
@@ -441,6 +450,8 @@ struct DesignerView: View {
                     Button { addLayer("text") } label: { Label("Text", systemImage: "textformat") }
                     Button { addLayer("date") } label: { Label("Date", systemImage: "calendar") }
                     Button { m.importImage(threshold: app.threshold); canvasFocused = true } label: { Label("Image…", systemImage: "photo") }
+                    Button { showTextArtwork = true } label: { Label("Text as Artwork…", systemImage: "textformat.abc") }
+                        .help("Draw text in any script the Mac's fonts cover as printer dots")
                     Button { showIcons = true } label: { Label("Icon…", systemImage: "star.square") }
                     Button { showStamps = true } label: { Label("Stamp…", systemImage: "pencil.and.scribble") }
                     Button { showRatingMarks = true } label: { Label("Rating Marks…", systemImage: "flame") }
@@ -480,6 +491,11 @@ struct DesignerView: View {
                     .popover(isPresented: $showScanProof) {
                         ScanProofView(template: m.template, record: m.previewRecord, profile: m.profile)
                     }
+                Divider()
+                Button { showProof = true } label: { Label("Proof", systemImage: "ruler").labelStyle(.titleAndIcon) }
+                    .keyboardShortcut("0")
+                    .accessibilityLabel("Proof")
+                    .help("Check the label at actual size on this display and on simulated tape (Command-0)")
                 Divider()
                 Menu {
                     Button("This label") { m.addToQueue(app) }
@@ -527,6 +543,13 @@ struct DesignerView: View {
         .sheet(isPresented: $showRatingMarks) {
             RatingMarksSheet(template: m.template) { icons, text, size, spacing, invert in
                 m.insertRatingMarks(icons: icons, text: text, size: size, spacing: spacing, invert: invert)
+                canvasFocused = true
+            }
+        }
+        .sheet(isPresented: $showProof) { DesignerProofView(m: m) }
+        .sheet(isPresented: $showTextArtwork) {
+            TextArtworkSheet { bitmap in
+                m.addTextArtwork(bitmap)
                 canvasFocused = true
             }
         }
