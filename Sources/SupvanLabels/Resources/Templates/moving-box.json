@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "name": "Moving box",
+  "summary": "Room and contents beside a packing box symbol.",
+  "lengthMM": 60,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": {
+    "room": "Kitchen",
+    "contents": "Mugs and tea"
+  },
+  "elements": [
+    {
+      "type": "icon",
+      "x": 12,
+      "y": 22,
+      "size": 48,
+      "name": "home:moving-box"
+    },
+    {
+      "type": "text",
+      "x": 76,
+      "y": 6,
+      "w": 392,
+      "h": 42,
+      "text": "{{room}}",
+      "size": 36,
+      "font": "hyperlegible",
+      "align": "center",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 76,
+      "y": 52,
+      "w": 392,
+      "h": 36,
+      "text": "{{contents}}",
+      "size": 26,
+      "font": "hyperlegible",
+      "align": "center",
+      "fit": true
+    }
+  ]
+}

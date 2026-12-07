@@ -184,6 +184,16 @@ struct QuickLabelView: View {
                         .controlSize(.small)
                     }
                 }
+            } else if app.quickIcon == nil, app.quickQR == nil, pasteSuggestion == nil,
+                      let choice = ProjectSuggestion.matching(text).first {
+                Button { app.quickIcon = choice.iconID } label: {
+                    HStack(spacing: 6) {
+                        if let bitmap = iconBitmap(choice.iconID, size: 16) {
+                            DotsImage(bitmap: bitmap, pointsPerDot: 1).accessibilityHidden(true)
+                        }
+                        Text("Add " + choice.iconTitle + " icon")
+                    }
+                }.controlSize(.small)
             }
 
             if let suggestion = pasteSuggestion {
