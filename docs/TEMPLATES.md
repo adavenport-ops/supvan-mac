@@ -105,7 +105,7 @@ Accessible 64 px bold print in a clear frame for low-vision household labels. Fi
 
 ### `large-print-qr`, 80 mm
 
-High-contrast large print paired with a scannable inventory link or spoken-note QR and a tactile left edge bar. Fields: `qr`, `item`, `detail`.
+High-contrast large print paired with a scannable inventory link or spoken-note QR and a printed orientation bar. Fields: `qr`, `item`, `detail`.
 
 ![Large print, QR inventory](templates/large-print-qr.png)
 
@@ -196,3 +196,5 @@ e11print --template food-date --data freezer.xlsx --sheet Food
 ```
 
 `--field` values override the same column in every CSV row. Over MCP, pass `template` (a starter id or a path) or `template_json` (the object), plus `data` (a CSV path), `records` (an array of objects) or `fields` (one object) to `preview_label` or `print_labels`.
+
+For a QR layer, set `includesQuietZone: true` to reserve a four-module clear border within the specified size. Scan Proof also checks for nearby ink from other layers.

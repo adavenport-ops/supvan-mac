@@ -10,6 +10,7 @@
 
 import Foundation
 import SupvanCore
+import SupvanLabels
 import SupvanMCP
 #if os(macOS)
 import SupvanMac
@@ -128,6 +129,22 @@ final class Backend: PrinterBackend, @unchecked Sendable {
         return try ImageLoader.files(in: URL(fileURLWithPath: (path as NSString).expandingTildeInPath)).map(\.path)
         #else
         throw ToolError("folders need macOS (ImageIO)")
+        #endif
+    }
+
+    func barcodeDecoder() -> BarcodeDecoder? {
+        #if os(macOS)
+        return ClosureBarcodeDecoder(engineName: "Apple Vision") { bitmap in
+            try VisionBarcodeScanner.decode(bitmap).map {
+                ScanPreflight.DecodedCode(
+                    kind: $0.symbology == .qr ? .qr : .code128,
+                    payload: $0.payload,
+                    boundingBox: DotRect(x: $0.x, y: $0.y, w: $0.width, h: $0.height)
+                )
+            }
+        }
+        #else
+        return nil
         #endif
     }
 }

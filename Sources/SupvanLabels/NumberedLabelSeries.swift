@@ -28,13 +28,19 @@ public struct NumberedLabelSeries: Sendable {
         self.dateContext = dateContext
     }
 
+    public func filledTemplate(at index: Int) throws -> Template {
+        guard identifiers.indices.contains(index) else { throw LabelError.template("Choose a label in this series.") }
+        var record = values
+        record[field] = identifiers[index]
+        return try template.filled(with: record, dateContext: dateContext)
+    }
+
     public func render(at index: Int) throws -> LabelBatch.Label {
         guard identifiers.indices.contains(index) else { throw LabelError.template("Choose a label in this series.") }
         let identifier = identifiers[index]
-        var record = values
-        record[field] = identifier
         do {
-            let result = try Renderer.render(template, record: record, dateContext: dateContext)
+            let filled = try filledTemplate(at: index)
+            let result = try Renderer.render(filled)
             return .init(name: identifier, bitmap: result.bitmap, warnings: result.warnings)
         } catch {
             throw LabelError.template("\(identifier): \(error)")
