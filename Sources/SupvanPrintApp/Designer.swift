@@ -436,12 +436,19 @@ struct DesignCanvas: View {
                     let scale = m.zoom.pointsPerDot(width: m.bitmap.width, height: m.bitmap.height, viewport: viewport.size)
                     ScrollView([.horizontal, .vertical]) {
                         label(at: scale)
+                            .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                            .overlay(alignment: .topLeading) {
+                                LabelMillimetreRuler(widthDots: m.bitmap.width, zoom: scale)
+                                    .frame(width: CGFloat(m.bitmap.width) * scale, height: 19)
+                                    .offset(y: -21)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
                             .padding(DesignerZoom.canvasPadding)
                             .frame(minWidth: viewport.size.width, minHeight: viewport.size.height)
                     }
                 }
                 .background {
-                    Color(nsColor: .underPageBackgroundColor).onTapGesture {
+                    Color(nsColor: .controlBackgroundColor).onTapGesture {
                         m.editor.select(nil)
                         focused = true
                     }
