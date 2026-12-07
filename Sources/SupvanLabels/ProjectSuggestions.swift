@@ -6,6 +6,7 @@ public struct ProjectSuggestion: Sendable, Identifiable {
     public let title: String
     public let use: String
     public let iconID: String
+    public var iconTitle: String { String(iconID.split(separator: ":").last ?? "").replacingOccurrences(of: "-", with: " ") }
     let terms: Set<String>
 
     public static let catalogue: [Self] = [
