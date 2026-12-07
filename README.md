@@ -22,7 +22,7 @@ First target: the **Katasymbol E11**.
 |---|---|
 | E11 print flows | Two wire profiles (ADR 0001), both encoded byte for byte against their references |
 | Vendor parity | 30/30 golden E11 scenarios match the vendor app's own print code, LZMA streams included |
-| App | Queue, drag and drop, true-dot preview (unprintable ink in red), tape, length, density, copies, threshold, battery and errors, remembered settings, per-roll stock presets, opt-in sound cues and expiry reminders, debug panel with live frame log |
+| App | Queue, drag and drop, true-dot preview (unprintable ink in red), tape, length, density, copies, threshold, battery and errors, remembered settings, per-roll stock presets, opt-in sound cues and expiry reminders, a tape drawer of named rolls with balances, cost and notes, debug panel with live frame log |
 | CLI | `e11print scan`, `status`, `test-pattern`, print a file or folder, `--simulate` |
 | Hardware | macOS CLI verified over BLE on one E11 with 15 mm continuous tape. Mac app and die-cut hardware validation are pending. [ADR 0004](docs/adr/0004-e11-bring-up-results.md) |
 
@@ -100,6 +100,8 @@ Walk around with your phone, list what needs a label, and bring the list to the 
 
 For high-resolution photos or illustrations, choose **File → Prepare Artwork…** to fit the source to the tape and compare the printer dots before queueing. [Artwork guide](docs/ARTWORK.md).
 
+For photos, scans, multi-page PDFs or copied tables (TSV), choose **File → Capture & Import…** (`Shift-Command-I`) to crop, run on-device Vision OCR and barcode decoding into editable native fields, or map tab-separated rows through the shared row review before staging. [Capture and import guide](docs/CAPTURE-IMPORT.md).
+
 Switch between **Queue**, **Designer** and **History** at the top of the main window. Your in-progress design stays open as you move between them. Choose **Describe a Label…** on any page, try one of the examples or enter your own description, then review the printed-dot preview before applying the layers.
 
 In **Queue**, the **Pending** list includes waiting, skipped and failed labels. **Printed** shows completed rows. To repeat one label, choose **History**, search for its name, select it, set the copies and choose **Add to Queue**. You can repeat a second label before starting the batch. New history entries keep the printed page and tape size even if the source image moves. Older entries saved only as file paths still need their source images.
@@ -157,6 +159,7 @@ Every frame sent and received is logged in full to `~/Library/Logs/SupvanMac/fra
 | [docs/HOUSEHOLD.md](docs/HOUSEHOLD.md) | Household catalogue, item QR links, maintenance dates, export and import |
 | [docs/MOBILE-CAPTURE.md](docs/MOBILE-CAPTURE.md) | Phone capture: an offline page for listing items on a phone, and the capture manifest the Mac reviews and stages |
 | [docs/LIBRARY-BACKUP.md](docs/LIBRARY-BACKUP.md) | Export and restore My Templates, pins, tags and stamps as one file |
+| [docs/FORM-STATION.md](docs/FORM-STATION.md) | Fill and Print Form: locked fill-and-print from a saved template, patch panel strips |
 | [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) | First-print procedure and how to read the test pattern |
 | [docs/ADDING-A-PRINTER.md](docs/ADDING-A-PRINTER.md) | Bringing up another family |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow, style, how to report hardware results |

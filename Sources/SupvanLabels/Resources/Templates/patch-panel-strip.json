@@ -1,0 +1,380 @@
+{
+  "elements" : [
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 8,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 124,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 240,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 356,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 472,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 588,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 704,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 820,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 936,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 1052,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 1168,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 1284,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 94,
+      "type" : "box",
+      "w" : 2,
+      "x" : 1400,
+      "y" : 2
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 65,
+      "y" : 90
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 181,
+      "y" : 90
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 297,
+      "y" : 90
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 413,
+      "y" : 90
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 529,
+      "y" : 90
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 645,
+      "y" : 90
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 761,
+      "y" : 90
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 877,
+      "y" : 90
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 993,
+      "y" : 90
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 1109,
+      "y" : 90
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 1225,
+      "y" : 90
+    },
+    {
+      "fill" : true,
+      "h" : 6,
+      "type" : "box",
+      "w" : 2,
+      "x" : 1341,
+      "y" : 90
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_01}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 13,
+      "y" : 25
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_02}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 129,
+      "y" : 25
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_03}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 245,
+      "y" : 25
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_04}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 361,
+      "y" : 25
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_05}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 477,
+      "y" : 25
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_06}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 593,
+      "y" : 25
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_07}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 709,
+      "y" : 25
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_08}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 825,
+      "y" : 25
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_09}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 941,
+      "y" : 25
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_10}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 1057,
+      "y" : 25
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_11}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 1173,
+      "y" : 25
+    },
+    {
+      "align" : "center",
+      "fit" : true,
+      "h" : 40,
+      "size" : 32,
+      "text" : "{{port_12}}",
+      "type" : "text",
+      "valign" : "middle",
+      "w" : 108,
+      "weight" : "bold",
+      "x" : 1289,
+      "y" : 25
+    }
+  ],
+  "heightDots" : 96,
+  "lengthMM" : 177,
+  "name" : "Patch panel 12 × 14.5 mm",
+  "sample" : {
+    "port_01" : "1",
+    "port_02" : "2",
+    "port_03" : "3",
+    "port_04" : "4",
+    "port_05" : "5",
+    "port_06" : "6",
+    "port_07" : "7",
+    "port_08" : "8",
+    "port_09" : "9",
+    "port_10" : "10",
+    "port_11" : "11",
+    "port_12" : "12"
+  },
+  "summary" : "12 ports, 14.5 mm apart on 12 mm printable width; a divider at every pitch, a tick at every port centre",
+  "tape" : "continuous",
+  "version" : 1
+}

@@ -29,7 +29,7 @@ A template is a JSON layout in printer dots, with `{{field}}` placeholders. `Sup
 
 ## Starter templates
 
-Nineteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
+Twenty-two layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
 
 Personal templates saved from the Mac app's **My Templates** library live locally in `~/Library/Application Support/SupvanMac/Templates/` as standard version-1 template JSON files alongside a local metadata index (`library-index.json`) for tags and menu-bar pins. Reference them locally as `my:<slug>` in Designer, `supvanprint://designer?template=my:<slug>`, the CLI (`--template my:<slug>`) and local `supvan-mcp` (`list_templates`, `preview_label`, `print_labels`, `inspect_template`, `patch_template`). Slugs are strictly validated to stay inside the managed library directory. To back up the whole library, or move it to another Mac, see [LIBRARY-BACKUP.md](LIBRARY-BACKUP.md).
 
@@ -120,6 +120,24 @@ Large name with a role or pronouns line under it. Fields: `name`, `role`.
 Three lines: name, street, city. Fields: `name`, `street`, `city`.
 
 ![Return address](templates/return-address.png)
+
+### `pantry-jar`, 45 mm
+
+Household jar or tin: a large Hyperlegible item name, the date it was opened and its best-before date. Fields: `item`, `opened`, `best_before`.
+
+![Pantry jar](templates/pantry-jar.png)
+
+### `radio-unit-tag`, 60 mm
+
+Two-way radio or studio kit tag: the unit number large in Hyperlegible with a QR of it, then channel and holder. The unit is one field used by both the text and the QR. Fields: `unit`, `channel`, `holder`.
+
+![Radio unit tag](templates/radio-unit-tag.png)
+
+### `patch-panel-strip`, 177 mm
+
+A 12-port strip at 14.5 mm centre to centre, 12 mm printable width, with a divider at every port pitch, a tick at every port centre and one field per port. It is the output of the patch panel strip generator for that spacing; make your own in the app or over MCP. Fields: `port_01` to `port_12`. See [docs/FORM-STATION.md](FORM-STATION.md#patch-panel-strips).
+
+![Patch panel strip](templates/patch-panel-strip.png)
 
 ### `small-vial`, 44 mm
 

@@ -166,6 +166,12 @@ final class AppModel: ObservableObject {
         didSet { if persist { printDefaults.set(proofSubstrate.rawValue, forKey: "proofSubstrate") } }
     }
     @Published var stockPresets = StockPresetBook()
+    // Tape drawer: named rolls, their balances, cost and notes. Logic lives in AppModel+StockDrawer.swift.
+    @Published var stockDrawer = StockDrawer()
+    @Published var drawerError: String?
+    @Published var drawerNotice: String?
+    @Published var drawerWarnings: [String] = []
+    @Published var drawerUnknownChip: String?
     @Published var activeStockPresetID: UUID?
     @Published var stockPresetNotice: String?
     @Published var stockPresetError: String?
@@ -225,9 +231,13 @@ final class AppModel: ObservableObject {
 
     /// Bind to the live transport. The remembered printer and Simulator setting may change.
     var usagePrinter: UUID? {
-        guard connected, !simulatedConnection else { return nil }
+        guard connected else { return nil }
+        // Tests stand a physical printer's Bluetooth identity in front of a simulated transport. Never set in the app.
+        if let usagePrinterForTesting { return usagePrinterForTesting }
+        guard !simulatedConnection else { return nil }
         return bluetoothDetails?.identifier
     }
+    var usagePrinterForTesting: UUID?
 
     private var alignments: PrinterAlignmentStore
 
@@ -260,7 +270,18 @@ final class AppModel: ObservableObject {
 
     func setRollRemaining(_ amount: Int) {
         guard persist, !busy, !servicingPrinter, let printer = usagePrinter, let roll = usageRoll else { return }
+        // A named drawer roll records the correction in its own history, in the same locked step.
+        if let named = stockDrawer.loadedRoll(on: printer), named.usageRoll == roll {
+            if !correctDrawerRoll(named.id, to: amount, basis: .unstated) { usageError = drawerError }
+            return
+        }
         saveUsage { $0.setRemaining(amount, for: roll, printer: printer) }
+    }
+
+    /// Take a ledger value written by a drawer transaction, which has just read the file under its lock.
+    func adoptUsage(_ usage: PrintUsage) {
+        if usage != printUsage { printUsage = usage }
+        if usageError != nil { usageError = nil }
     }
 
     private enum UsageRefreshError: LocalizedError {
@@ -316,6 +337,7 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var artworkRequest: ArtworkRequest?
+    @Published var captureTrayRequest: CaptureTrayRequest?
     @Published var found: [DiscoveredPrinter] = []
     @Published var connected = false
     @Published var connecting = false
@@ -466,6 +488,7 @@ final class AppModel: ObservableObject {
         refreshBluetoothState()
         if persist {
             refreshPrintUsage()
+            refreshStockDrawer()
             history = store.loadHistory()
             restore(store.loadQueue(), asDone: true)
             cachedTelemetry = self.handover.telemetryStore.load()
@@ -626,18 +649,28 @@ final class AppModel: ObservableObject {
     /// Labels rendered by the designer go straight into the print queue.
     /// `reminders` lines up with `bitmaps` by position; a shorter or empty list means no reminders.
     func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String], copies: Int?)], requiredTape: TapeKind? = nil,
-             reminders: [ExpiryReminderRequest?] = []) {
-        queue.append(contentsOf: bitmaps.enumerated().map { index, b in
+             reminders: [ExpiryReminderRequest?] = [], skipping sourceIDs: Set<UUID> = []) {
+        let additions = bitmaps.enumerated().map { index, b in
             QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings,
                       designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width), requiredTape: requiredTape, copies: b.copies,
                       batchName: b.name, reminder: reminders.indices.contains(index) ? reminders[index] : nil)
-        })
+        }
+        if sourceIDs.isEmpty {
+            queue.append(contentsOf: additions)
+        } else {
+            var updated = queue
+            for index in updated.indices where sourceIDs.contains(updated[index].id) {
+                updated[index].skip = true
+            }
+            updated.append(contentsOf: additions)
+            queue = updated
+        }
         selection = queue.last?.id
     }
 
-    func add(rendered labels: [LabelBatch.Label], requiredTape: TapeKind?) {
+    func add(rendered labels: [LabelBatch.Label], requiredTape: TapeKind?, skipping sourceIDs: Set<UUID> = []) {
         add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings, $0.copies) }, requiredTape: requiredTape,
-            reminders: labels.map(\.reminder))
+            reminders: labels.map(\.reminder), skipping: sourceIDs)
     }
 
     func addTestPattern() {
@@ -803,6 +836,7 @@ final class AppModel: ObservableObject {
             if let tape { tapeKind = tape.kind }
             connected = true
             autoApplyStockPreset()
+            observeDrawerStock()
             clearDiagnosticErrorIfHealthy()
             message = nil
             refreshPrintUsage()
@@ -846,6 +880,8 @@ final class AppModel: ObservableObject {
         model = nil
         firmware = nil
         bluetoothDetails = nil
+        drawerWarnings = []
+        drawerUnknownChip = nil
         protocolReplies = [:]
         statusReadAt = nil
         sessionReplies = nil
@@ -981,6 +1017,7 @@ final class AppModel: ObservableObject {
         tapeNeedsRecheck = false
         updateStatus(status)
         autoApplyStockPreset()
+        observeDrawerStock()
     }
 
     func recheckTape(bluetooth scope: BluetoothReadScope? = nil) async {
@@ -1069,6 +1106,8 @@ final class AppModel: ObservableObject {
     @Published var pendingTemplate: String?
     /// The phone-capture sheet (docs/MOBILE-CAPTURE.md): open at its start page, or at a request file.
     @Published var phoneCapture: PhoneCaptureSheet?
+    /// The Fill and Print Form or patch-strip sheet the workspace window is showing.
+    @Published var formStationRoute: FormStationRoute?
     @Published private(set) var windowRequest: WindowRequest?
 
     func showWorkspace(_ page: WorkspacePage) {
@@ -1101,6 +1140,16 @@ final class AppModel: ObservableObject {
     }
 
     var captureManifestLedger: CaptureManifestLedger { CaptureManifestLedger(directory: store.directory) }
+
+    func openCaptureTray(tab: CaptureTrayTab = .photoScan, fileURL: URL? = nil, initialTSV: String? = nil) {
+        windowRequest = WindowRequest(scene: .workspace)
+        captureTrayRequest = CaptureTrayRequest(tab: tab, initialFileURL: fileURL, initialTSV: initialTSV)
+    }
+
+    func openTablePasteFromClipboard(_ rawOverride: String? = nil) {
+        let clip = rawOverride ?? NSPasteboard.general.string(forType: .string)
+        openCaptureTray(tab: .tablePaste, initialTSV: clip)
+    }
 
     func openPersonalTemplate(_ slug: String) {
         pendingTemplate = PersonalTemplate.namespacePrefix + slug
