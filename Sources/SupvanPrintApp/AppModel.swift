@@ -27,11 +27,13 @@ struct QueueItem: Identifiable {
     var skip = false
     var batchName: String?
     var printedPage: PrintedPage?
+    /// Opt-in expiry reminder from a Date layer; scheduled once the print is confirmed.
+    var reminder: ExpiryReminderRequest?
     var displayName: String { batchName ?? url.lastPathComponent }
 
     /// Queue jobs send one laid-out page per row. Keep that page for later repeats.
     func historyLabel(page: Bitmap, lengthMM: Int, tape: TapeKind) -> SavedLabel {
-        SavedLabel(path: url.path, name: displayName, dots: page, lengthMM: lengthMM, requiredTape: tape)
+        SavedLabel(path: url.path, name: displayName, dots: page, lengthMM: lengthMM, requiredTape: tape, reminder: reminder)
     }
 }
 
@@ -130,6 +132,50 @@ final class AppModel: ObservableObject {
         var secondsRemaining: Int?
         var isCountdownPaused: Bool { timedInterval != nil && secondsRemaining == nil }
     }
+    @AppStorage("printCueMode") private var cueModeRaw = PrintCueMode.off.rawValue
+
+    /// Opt-in sounds for hands-free printing. Off unless the operator chooses otherwise.
+    var cueMode: PrintCueMode {
+        get { PrintCueMode(rawValue: cueModeRaw) ?? .off }
+        set {
+            objectWillChange.send()
+            cueModeRaw = newValue.rawValue
+            if newValue == .off { stopCues() }
+        }
+    }
+
+    /// Plays chimes and speech. Silent unless the app supplies a real output.
+    let cueOutput: any PrintCueOutput
+    /// Cues are valid only for the batch that owns this token. Pause, cancel and
+    /// disconnect clear it, so nothing sounds after the operator stops the batch.
+    private var cueBatch: UUID?
+
+    private func emitCue(_ event: PrintCueEvent, batch: UUID) {
+        guard cueBatch == batch, !Task.isCancelled, let cue = PrintCueMapper.cue(for: event, mode: cueMode) else { return }
+        cueOutput.play(cue)
+    }
+
+    func stopCues() {
+        cueBatch = nil
+        cueOutput.stop()
+    }
+
+    // Stock presets (#24), expiry reminders (#21). Logic lives in AppModel+StockAndReminders.swift.
+    @Published var stockPresets = StockPresetBook()
+    @Published var activeStockPresetID: UUID?
+    @Published var stockPresetNotice: String?
+    @Published var stockPresetError: String?
+    var lastPresetRoll: String?
+    let reminderClient: any ReminderNotificationClient
+    @Published var reminderLedger = ReminderLedger()
+    @Published var reminderNotice: String?
+    /// Set by a notification click; History consumes it and selects the row.
+    @Published var historyFocus: HistoryLabel.ID?
+    var reminderWork: Task<Void, Never>?
+    /// Simulator prints are never real labels, so they schedule no reminders.
+    /// Tests that drive the simulator with a mock client switch this on.
+    var remindersIncludeSimulator = false
+
     @Published private(set) var cutPrompt: CutPrompt?
     @Published private(set) var cutBatchActive = false
     private var cutConfirmation: CheckedContinuation<Bool, Never>?
@@ -328,6 +374,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var bridgeUnsettledReceipts: [BridgeJournalEntry] = []
     @Published private(set) var bridgeUncertainClaims: [BridgeJournalEntry] = []
     @Published private(set) var bridgeLastPolledAt: Date?
+    @Published private(set) var linkedProofID: UUID?
     @Published private(set) var bridgeStatusMessage: String?
     @Published private(set) var bridgeError: String?
 
@@ -376,12 +423,18 @@ final class AppModel: ObservableObject {
          store: QueueStore = QueueStore(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("SupvanMac", isDirectory: true)),
          printDefaults: UserDefaults = .standard,
+         cueOutput: (any PrintCueOutput)? = nil,
+         reminderClient: (any ReminderNotificationClient)? = nil,
          handover: PrinterHandoverCoordinator? = nil,
          bridgeCredentialStore: BridgeCredentialStore? = nil,
          bridgeJournalStore: BridgeJournalStore? = nil,
          bridgeNow: @escaping @Sendable () -> Date = { Date() }) {
         _profileRaw = AppStorage(wrappedValue: ProtocolProfile.eSeries.rawValue, "profile", store: printDefaults)
         _density = AppStorage(wrappedValue: 5, "density", store: printDefaults)
+        _cueModeRaw = AppStorage(wrappedValue: PrintCueMode.off.rawValue, "printCueMode", store: printDefaults)
+        let realServices = persist && !RuntimeEnvironment.isTesting
+        self.cueOutput = cueOutput ?? (realServices ? SystemCueOutput() : SilentCueOutput())
+        self.reminderClient = reminderClient ?? (realServices ? SystemReminderClient() : DisabledReminderClient())
         self.alignments = PrinterAlignmentStore(defaults: persist ? printDefaults : nil)
         self.store = store
         self.log = log
@@ -400,6 +453,9 @@ final class AppModel: ObservableObject {
             restore(store.loadQueue(), asDone: true)
             cachedTelemetry = self.handover.telemetryStore.load()
             restoreSavedBridgePairingIfPresent()
+            loadStockPresets()
+            refreshReminders()
+            reminderScheduler.prune()
         }
         self.handover.registerHolder(
             onYieldRequest: { [weak self] _ in
@@ -510,11 +566,13 @@ final class AppModel: ObservableObject {
             return
         }
         if let text = pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
-            let t = QuickLabel.template(String(text.prefix(200)))
+            let normalized = QuickLabel.normalizedText(String(text.prefix(QuickLabel.maxCharacters)))
+            let t = QuickLabel.template(normalized)
             do {
                 let r = try Renderer.render(t)
-                queue.append(QueueItem(url: URL(fileURLWithPath: "/pasted/\(text.prefix(40))"), image: r.bitmap, warnings: r.warnings,
-                                       designed: true, lengthMM: t.lengthMM))
+                let labelName = normalized.replacingOccurrences(of: "\n", with: " / ")
+                queue.append(QueueItem(url: URL(fileURLWithPath: "/pasted/\(labelName.prefix(40))"), image: r.bitmap, warnings: r.warnings,
+                                       designed: true, lengthMM: t.lengthMM, batchName: String(labelName.prefix(60))))
                 selection = queue.last?.id
             } catch { message = "\(error)" }
             return
@@ -522,17 +580,46 @@ final class AppModel: ObservableObject {
         message = "Nothing to paste: copy an image or some text."
     }
 
+    /// Explicit URL-to-QR paste: stages a QR + title label in the queue without printing,
+    /// leaving existing queue rows and regular text paste untouched when input is not a URL.
+    @discardableResult
+    func pasteURLAsQR(_ rawText: String? = nil) -> Bool {
+        let raw = rawText ?? NSPasteboard.general.string(forType: .string)
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let template = QuickLabel.urlQRTemplate(for: trimmed) else {
+            message = "Clipboard does not contain an http or https URL."
+            return false
+        }
+        do {
+            let r = try Renderer.render(template)
+            queue.append(QueueItem(url: URL(fileURLWithPath: "/pasted-qr/\(template.name.prefix(40))"),
+                                   image: r.bitmap, warnings: r.warnings, designed: true,
+                                   lengthMM: template.lengthMM, requiredTape: template.tapeHint,
+                                   batchName: template.name))
+            selection = queue.last?.id
+            message = nil
+            return true
+        } catch {
+            message = "\(error)"
+            return false
+        }
+    }
+
     /// Labels rendered by the designer go straight into the print queue.
-    func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String], copies: Int?)], requiredTape: TapeKind? = nil) {
-        queue.append(contentsOf: bitmaps.map { b in
+    /// `reminders` lines up with `bitmaps` by position; a shorter or empty list means no reminders.
+    func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String], copies: Int?)], requiredTape: TapeKind? = nil,
+             reminders: [ExpiryReminderRequest?] = []) {
+        queue.append(contentsOf: bitmaps.enumerated().map { index, b in
             QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings,
-                      designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width), requiredTape: requiredTape, copies: b.copies, batchName: b.name)
+                      designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width), requiredTape: requiredTape, copies: b.copies,
+                      batchName: b.name, reminder: reminders.indices.contains(index) ? reminders[index] : nil)
         })
         selection = queue.last?.id
     }
 
     func add(rendered labels: [LabelBatch.Label], requiredTape: TapeKind?) {
-        add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings, $0.copies) }, requiredTape: requiredTape)
+        add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings, $0.copies) }, requiredTape: requiredTape,
+            reminders: labels.map(\.reminder))
     }
 
     func addTestPattern() {
@@ -673,6 +760,7 @@ final class AppModel: ObservableObject {
             updateStock(tape: info.tape, status: info.status)
             if let tape { tapeKind = tape.kind }
             connected = true
+            autoApplyStockPreset()
             message = nil
             refreshPrintUsage()
             publishTelemetry(connected: true, owner: "Supvan Print")
@@ -693,7 +781,9 @@ final class AppModel: ObservableObject {
     }
 
     private func didDisconnect(preservingYieldState: Bool = false) {
-        if cutBatchActive { pause() }
+        // Not `pause()`: a dropped printer is a fault, and the batch still announces it.
+        if cutBatchActive { pauseRequested = true; finishCutConfirmation(false) }
+        lastPresetRoll = nil
         let lastPrinterName = printerName
         let lastModel = model
         let lastFirmware = firmware
@@ -828,6 +918,7 @@ final class AppModel: ObservableObject {
         if let status, status.coverOpen || status.noTape || status.tapeReadError {
             tape = nil
             tapeNeedsRecheck = true
+            lastPresetRoll = nil
         }
         if connected {
             publishTelemetry(connected: true, owner: "Supvan Print")
@@ -838,6 +929,7 @@ final class AppModel: ObservableObject {
         self.tape = tape
         tapeNeedsRecheck = false
         updateStatus(status)
+        autoApplyStockPreset()
     }
 
     func recheckTape(bluetooth scope: BluetoothReadScope? = nil) async {
@@ -901,9 +993,18 @@ final class AppModel: ObservableObject {
     /// What the Quick Label panel shows; set by the panel, a link or the Services menu.
     @Published var quickText = ""
     @Published var quickIcon: String?
+    @Published var quickQR: String?
+    var templateLibrary: PersonalTemplateLibrary {
+        PersonalTemplateLibrary(directory: store.directory.appendingPathComponent("Templates", isDirectory: true))
+    }
+    lazy var personalTemplates = PersonalTemplateStore(library: templateLibrary)
+
     // The document belongs to the application so switching pages or reopening
     // the main window retains typed fields, selection and undo history.
-    lazy var designer = DesignerModel()
+    lazy var designer = DesignerModel(
+        templateLibrary: templateLibrary,
+        onLibraryChanged: { [weak self] in self?.personalTemplates.refresh() }
+    )
     @Published var workspacePage: WorkspacePage = .queue
     @Published var pendingTemplate: String?
     @Published private(set) var windowRequest: WindowRequest?
@@ -918,6 +1019,20 @@ final class AppModel: ObservableObject {
         designer.beginDescription()
     }
 
+    func openHouseholdKits() {
+        showWorkspace(.designer)
+        designer.showHouseholdKits = true
+    }
+
+    func openPersonalTemplate(_ slug: String) {
+        pendingTemplate = PersonalTemplate.namespacePrefix + slug
+        showWorkspace(.designer)
+    }
+
+    func refreshPersonalTemplates() {
+        personalTemplates.refresh()
+    }
+
     func openPendingTemplate() {
         guard let reference = pendingTemplate else { return }
         pendingTemplate = nil
@@ -929,10 +1044,14 @@ final class AppModel: ObservableObject {
         case .quick(let text, let icon):
             quickText = text
             quickIcon = icon.flatMap { Icons.find($0) == nil ? nil : $0 }
+            quickQR = nil
             QuickLabelController.shared.show()
         case .designer(let t):
             pendingTemplate = t
             showWorkspace(.designer)
+        case .importProof(let reference, let digest):
+            showWorkspace(.printer)
+            Task { await openBridgeProof(reference, digest: digest) }
         case .setup:
             windowRequest = WindowRequest(scene: .setup)
         }
@@ -1002,16 +1121,41 @@ final class AppModel: ObservableObject {
     }
 
     func quickPrint(_ text: String) async -> String? {
-        let t = QuickLabel.template(text, icon: quickIcon)
+        let t = QuickLabel.template(text, icon: quickIcon, qr: quickQR)
         let r: RenderResult
         do { r = try Renderer.render(t) } catch { return "\(error)" }
-        let err = await printNow(r.bitmap, lengthMM: t.lengthMM, name: text)
-        if err == nil {
+        let name = text.isEmpty ? (quickQR ?? "Quick QR") : text.replacingOccurrences(of: "\n", with: " / ")
+        let err = await printNow(r.bitmap, lengthMM: t.lengthMM, name: name)
+        if err == nil, !text.isEmpty {
             recentQuick.removeAll { $0 == text }
             recentQuick.insert(text, at: 0)
             if recentQuick.count > 10 { recentQuick.removeLast(recentQuick.count - 10) }
         }
         return err
+    }
+
+    /// Stage a Quick Label into the normal print queue without printing.
+    func stageQuickLabel(_ text: String, icon: String? = nil, qr: String? = nil) -> String? {
+        let normalized = QuickLabel.normalizedText(text, maxLines: QuickLabel.maxLines)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeQR = qr?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty || !(activeQR ?? "").isEmpty else { return "Enter text or a QR payload." }
+        let t = QuickLabel.template(normalized, icon: icon, qr: activeQR)
+        do {
+            let r = try Renderer.render(t)
+            let display = normalized.isEmpty ? (activeQR ?? "Quick QR") : normalized.replacingOccurrences(of: "\n", with: " / ")
+            add(designed: [(name: String(display.prefix(60)), bitmap: r.bitmap, warnings: r.warnings, copies: nil)],
+                requiredTape: t.tapeHint)
+            showWorkspace(.queue)
+            if !normalized.isEmpty {
+                recentQuick.removeAll { $0 == normalized }
+                recentQuick.insert(normalized, at: 0)
+                if recentQuick.count > 10 { recentQuick.removeLast(recentQuick.count - 10) }
+            }
+            return nil
+        } catch {
+            return "\(error)"
+        }
     }
 
     /// The menu bar action can connect first. History and printed-row actions use the connected printer.
@@ -1059,6 +1203,7 @@ final class AppModel: ObservableObject {
         if let page = item.printedPage {
             var label = SavedLabel(path: item.url.path, name: item.displayName, lengthMM: page.lengthMM, requiredTape: page.tape)
             label.dots = page.dots
+            label.reminder = item.reminder
             reprintLabel(label)
         } else {
             reprintLabel(saved(item))
@@ -1095,7 +1240,8 @@ final class AppModel: ObservableObject {
 
     func saved(_ i: QueueItem) -> SavedLabel {
         var label = SavedLabel(path: i.url.path, name: i.displayName, dots: i.designed ? i.image : nil, lengthMM: i.lengthMM,
-                               requiredTape: i.requiredTape, edits: i.edits, copies: i.copies, skip: i.skip, done: i.state == .done)
+                               requiredTape: i.requiredTape, edits: i.edits, copies: i.copies, skip: i.skip, done: i.state == .done,
+                               reminder: i.reminder)
         if label.done { label.printedPage = i.printedPage }
         return label
     }
@@ -1114,17 +1260,17 @@ final class AppModel: ObservableObject {
             if let bitmap = label.dots?.bitmap {
                 return QueueItem(url: url, image: bitmap, warnings: [], state: state, designed: true,
                                  lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage)
+                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder)
             }
             guard let loaded = try? ImageLoader.load(url, threshold: UInt8(clamping: threshold)) else {
                 guard state == .done, let page = label.printedPage, let bitmap = page.dots.bitmap else { return nil }
                 return QueueItem(url: url, image: bitmap, warnings: [], state: state, designed: true,
                                  lengthMM: page.lengthMM, requiredTape: page.tape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: page)
+                                 skip: label.skip, batchName: label.name, printedPage: page, reminder: label.reminder)
             }
             var item = QueueItem(url: url, image: loaded.bitmap, warnings: loaded.warnings, state: state,
                                  lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage)
+                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder)
             if !label.edits.isIdentity {
                 item.original = loaded.bitmap
                 item.edits = label.edits
@@ -1265,6 +1411,8 @@ final class AppModel: ObservableObject {
     private func startBatch(_ items: [QueueItem], cutMode: CutMode, cutIntervalSeconds: Int, singleSample: Bool = false) {
         guard let d = driver, connected, !busy, !servicingPrinter, !items.isEmpty else { return }
         resetBatchFeedback()
+        let cueToken = UUID()
+        cueBatch = cueToken
         let rows = items.map { (id: $0.id, estimatedCopies: singleSample ? 1 : copies(for: $0)) }
         progress = (0, rows.reduce(0) { $0 + $1.estimatedCopies })
         let waitsForCut = cutMode != .continuous
@@ -1276,6 +1424,11 @@ final class AppModel: ObservableObject {
                                        sampleName: singleSample ? items.first?.displayName : nil)
             batchOutcome = outcome
             if let reason = outcome.reason { message = reason }
+            switch result {
+            case .completed: emitCue(.batchComplete(finished: progress.done, cutLast: waitsForCut), batch: cueToken)
+            case .blocked(_, let reason), .unconfirmed(_, let reason): emitCue(.fault(reason), batch: cueToken)
+            case .stopped: break
+            }
         }
         if let blocked = items.first(where: { stock.problem(for: $0.requiredTape) != nil }),
            let problem = stock.problem(for: blocked.requiredTape) {
@@ -1321,6 +1474,8 @@ final class AppModel: ObservableObject {
                 while printed < totalCopies {
                     guard !Task.isCancelled, !pauseRequested, driver === d else { break batchLoop }
                     if waitsForCut, progress.done > 0 {
+                        emitCue(.cutDue(done: progress.done, total: progress.total,
+                                        seconds: cutMode == .timed ? cutInterval : nil), batch: cueToken)
                         let confirmed = await awaitCut(nextName: item.displayName,
                                                        seconds: cutMode == .timed ? cutInterval : nil)
                         guard confirmed, !Task.isCancelled, !pauseRequested, driver === d else { break batchLoop }
@@ -1349,6 +1504,11 @@ final class AppModel: ObservableObject {
                         progress = (progress.done + perJob, progress.total)
                         if printed == perJob {
                             batch.labels.append(item.historyLabel(page: job.pages[0], lengthMM: length, tape: job.tape))
+                        }
+                        if printed == perJob, let request = item.reminder, printer != nil || remindersIncludeSimulator {
+                            // The same label printed again finds the same reminder; see ReminderScheduler.
+                            scheduleReminder(request, history: printer == nil ? nil
+                                : ReminderHistoryTarget(batch: batch.id, position: batch.labels.count - 1))
                         }
                         let printedLabel = batch.labels[batch.labels.count - 1]
                         sessionLastPrint = printedLabel
@@ -1393,6 +1553,7 @@ final class AppModel: ObservableObject {
     func dismissBatchOutcome() {
         if let reason = batchOutcome?.reason, reason == message { message = nil }
         batchOutcome = nil
+        reminderNotice = nil
     }
 
     private func resetBatchFeedback() {
@@ -1487,6 +1648,7 @@ final class AppModel: ObservableObject {
 
     func pause() {
         pauseRequested = true
+        stopCues()
         finishCutConfirmation(false)
     }
 
@@ -1504,6 +1666,7 @@ final class AppModel: ObservableObject {
     }
 
     func cancel() {
+        stopCues()
         if cutBatchActive { pause(); return }
         printTask?.cancel()
         Task { try? await driver?.stop() }
@@ -1617,6 +1780,31 @@ final class AppModel: ObservableObject {
     }
 
     /// Pull pending proof tickets from the local loopback relay. Never auto-prints.
+    func openBridgeProof(_ reference: AppLink.ProofReference, digest: String) async {
+        linkedProofID = nil
+        guard let service = bridgeService else {
+            bridgeError = "Pair a preview service in Printer, then open the proof link again."
+            return
+        }
+        do {
+            let id: UUID
+            switch reference {
+            case .id(let value): id = value
+            case .share(let token): id = try await service.redeemHandoff(token: token, digest: digest)
+            }
+            await pollBridgeNow()
+            guard bridgeError == nil else { return }
+            guard let ticket = bridgeTickets.first(where: { $0.id == id }), ticket.digest == digest else {
+                bridgeError = "This proof is unavailable or differs from the link. Open a current proof."
+                return
+            }
+            linkedProofID = ticket.id
+            bridgeStatusMessage = "Review the linked proof below."
+        } catch {
+            bridgeError = "Could not open this proof. Check the pairing and use a current link."
+        }
+    }
+
     func pollBridgeNow() async {
         guard let service = bridgeService else {
             bridgeError = "Configure a local loopback bridge first."
@@ -1712,6 +1900,7 @@ final class AppModel: ObservableObject {
             let outcome = try await service.approveAndPrint(
                 ticketID: ticket.id,
                 expectedDigest: ticket.digest,
+                simulated: simulatedConnection,
                 preflight: { [self] in
                     guard self.connected, self.driver === d else {
                         throw E11Error.cancelled
@@ -1727,9 +1916,10 @@ final class AppModel: ObservableObject {
             bridgeError = nil
             switch outcome {
             case .printed(let approved, let count, let delivered):
+                let verb = simulatedConnection ? "Simulated" : "Printed"
                 bridgeStatusMessage = delivered
-                    ? "Printed \(count)/\(approved.copies) of “\(approved.name)”."
-                    : "Printed \(count)/\(approved.copies) of “\(approved.name)”. Receipt queued for retry."
+                    ? "\(verb) \(count)/\(approved.copies) of “\(approved.name)”."
+                    : "\(verb) \(count)/\(approved.copies) of “\(approved.name)”. Receipt queued for retry."
             case .uncertain(let approved, let count, let reason, let delivered):
                 bridgeError = "Uncertain outcome for “\(approved.name)” (\(count)/\(approved.copies) confirmed): \(reason). Inspect tape; ticket will not be replayed."
                 bridgeStatusMessage = delivered ? "Reported uncertain outcome to bridge." : "Uncertain receipt queued for retry."
@@ -1748,15 +1938,12 @@ final class AppModel: ObservableObject {
     }
 
     private func executeApprovedBridgeTicket(_ ticket: BridgeTicket, using d: E11Driver) async -> BridgePrintExecutionResult {
-        let adjustment = alignment
         let job = PrintJob(
             pages: [ticket.bitmap],
             copies: ticket.copies,
             density: density,
             tape: ticket.tape,
-            labelLengthMM: ticket.lengthMM,
-            offsetX: adjustment.enabled ? adjustment.horizontal : 0,
-            offsetY: adjustment.enabled ? adjustment.vertical : 0
+            labelLengthMM: ticket.lengthMM
         )
         let printer = usagePrinter
         let roll = UsageRoll(kind: ticket.tape, tag: tape?.uuid)

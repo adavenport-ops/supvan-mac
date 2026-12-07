@@ -35,7 +35,7 @@ struct BridgeApprovalsSection: View {
     @EnvironmentObject var m: AppModel
 
     var body: some View {
-        if m.bridgeConfigured || !m.bridgeTickets.isEmpty || !m.bridgeRejected.isEmpty || !m.bridgeUnsettledReceipts.isEmpty || !m.bridgeUncertainClaims.isEmpty {
+        if m.bridgeError != nil || m.bridgeConfigured || !m.bridgeTickets.isEmpty || !m.bridgeRejected.isEmpty || !m.bridgeUnsettledReceipts.isEmpty || !m.bridgeUncertainClaims.isEmpty {
             GroupBox {
                 VStack(alignment: .leading, spacing: 12) {
                     if let error = m.bridgeError {
@@ -53,9 +53,13 @@ struct BridgeApprovalsSection: View {
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(m.bridgeTickets) { ticket in
+                        let ordered = m.bridgeTickets.filter { $0.id == m.linkedProofID } + m.bridgeTickets.filter { $0.id != m.linkedProofID }
+                        ForEach(ordered) { ticket in
+                            if ticket.id == m.linkedProofID {
+                                Label("Opened from your proof link", systemImage: "link").font(.caption.weight(.semibold))
+                            }
                             BridgeTicketRow(ticket: ticket)
-                            if ticket.id != m.bridgeTickets.last?.id {
+                            if ticket.id != ordered.last?.id {
                                 Divider()
                             }
                         }
@@ -129,7 +133,7 @@ private struct BridgeTicketRow: View {
     @EnvironmentObject var m: AppModel
     let ticket: BridgeTicket
 
-    private static let expiryFormatter: DateFormatter = {
+    fileprivate static let expiryFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = .autoupdatingCurrent
@@ -173,7 +177,7 @@ private struct BridgeTicketRow: View {
                     Task { await m.declineBridgeTicket(ticket.id) }
                 }
                 .disabled(m.bridgeBusy)
-                Button("Approve & Print") {
+                Button(m.simulatedConnection ? "Approve Simulation" : "Approve & Print") {
                     Task { _ = await m.approveAndPrintBridgeTicket(ticket) }
                 }
                 .buttonStyle(.borderedProminent)
@@ -181,6 +185,9 @@ private struct BridgeTicketRow: View {
                 .help(approvalProblem ?? "Claim this exact proof and print \(ticket.copies) \(ticket.copies == 1 ? "copy" : "copies")")
             }
 
+            if m.simulatedConnection {
+                Text("Simulation completes this ticket without using tape.").font(.caption).foregroundStyle(.secondary)
+            }
             if let approvalProblem {
                 Label(approvalProblem, systemImage: "exclamationmark.triangle")
                     .font(.caption)
@@ -258,7 +265,7 @@ struct LocalBridgeSettingsSection: View {
                 .disabled(m.bridgeBusy)
 
                 if let polledAt = m.bridgeLastPolledAt {
-                    Text("Last checked: \(BridgeISO8601.format(polledAt))")
+                    Text("Last checked: \(BridgeTicketRow.expiryFormatter.string(from: polledAt))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

@@ -125,7 +125,7 @@ final class MCPTests: XCTestCase {
     func testToolList() async throws {
         let r = try await rpc("tools/list")
         let names = r["result"]?["tools"]?.array?.compactMap { $0["name"]?.string }
-        XCTAssertEqual(names, ["list_templates", "search_icons", "printer_status", "preview_label", "print_labels", "test_pattern", "confirm_print"])
+        XCTAssertEqual(names, ["list_templates", "inspect_template", "patch_template", "build_household_kit", "search_icons", "printer_status", "preview_label", "batch_contact_sheet", "print_labels", "test_pattern", "confirm_print"])
     }
 
     func testDescribedHouseholdLabelMatchesStagedProofAndConfirmsOnce() async throws {
@@ -144,6 +144,32 @@ final class MCPTests: XCTestCase {
         let mixed = try await call("print_labels", ["description": "label for Towels", "template": "food-date"])
         XCTAssertEqual(mixed["isError"], true)
         XCTAssertEqual(tools.pendingCount, 0)
+    }
+
+    func testFieldsWithLiteralBracesSurvivePreviewAndStaging() async throws {
+        let args: JSON = ["template": "numbered-storage", "fields": ["number": "BIN-{{A}}"]]
+        let preview = try await call("preview_label", args)
+        let staged = try await call("print_labels", args)
+        XCTAssertEqual(preview["isError"], false, text(preview))
+        XCTAssertEqual(staged["isError"], false, text(staged))
+        XCTAssertEqual(preview["content"]?.array?.last, staged["content"]?.array?.last)
+        XCTAssertTrue(backend.printer.writes.isEmpty)
+    }
+
+    func testHouseholdKitProofAndStageShareOrderedPages() async throws {
+        let items: JSON = [["end_a": "Desk", "end_b": "Switch", "id": "ETH"]]
+        let proof = try await call("build_household_kit", ["kit": "cable_pairs", "items": items, "copies": 3])
+        XCTAssertEqual(proof["isError"], false, text(proof))
+        XCTAssertTrue(text(proof).contains("6 label(s)"))
+        XCTAssertTrue(text(proof).contains("Estimated tape: 420 mm"))
+        XCTAssertEqual(tools.pendingCount, 0)
+        let staged = try await call("build_household_kit", ["kit": "cable_pairs", "items": items, "copies": 3, "stage": true])
+        XCTAssertEqual(proof["content"]?.array?.dropFirst(), staged["content"]?.array?.dropFirst())
+        XCTAssertEqual(tools.pendingCount, 1)
+        XCTAssertTrue(backend.printer.writes.isEmpty)
+        let invalid = try await call("build_household_kit", ["kit": "spice_rack", "items": ["Cumin", " "], "stage": true])
+        XCTAssertEqual(invalid["isError"], true)
+        XCTAssertEqual(tools.pendingCount, 1)
     }
 
     func testPreviewNeverPrints() async throws {
@@ -361,6 +387,30 @@ final class MCPTests: XCTestCase {
         XCTAssertTrue(text(missing).contains("sku"))
     }
 
+    func testFrameAndStampLayersPreviewAndStageFromTemplateJSON() async throws {
+        let stamp = PackedBitmap(Bitmap(width: 16, height: 16) { x, y in x == y || x + y == 15 })
+        let encoded = try JSONEncoder().encode(stamp)
+        let bitmap = try JSON.parse(encoded)
+        for mm in [35, 55] {
+            let template: JSON = ["version": 1, "name": "Jar", "lengthMM": .number(Double(mm)), "heightDots": 96, "elements": [
+                ["type": "frame", "x": 2, "y": 3, "w": .number(Double(mm * 8 - 4)), "h": 92, "style": "notched", "followsLabel": true],
+                ["type": "text", "x": 40, "y": 24, "w": .number(Double(mm * 8 - 120)), "h": 48, "text": "{{item}}", "size": 32, "fit": true],
+                ["type": "image", "x": 12, "y": 40, "bitmap": bitmap],
+            ]]
+            let preview = try await call("preview_label", ["template_json": template, "fields": ["item": "Jam"]])
+            XCTAssertEqual(preview["isError"], false, text(preview))
+            XCTAssertEqual(preview["content"]?.array?.filter { $0["type"] == "image" }.count, 1)
+            XCTAssertFalse(text(preview).contains("warning"), text(preview))
+            let staged = try await call("print_labels", ["template_json": template, "fields": ["item": "Jam"]])
+            XCTAssertEqual(staged["isError"], false, text(staged))
+        }
+        XCTAssertTrue(backend.printer.writes.isEmpty, "staging never prints")
+        let bad: JSON = ["version": 1, "name": "Bad", "lengthMM": 30, "heightDots": 96, "elements": [
+            ["type": "frame", "x": 0, "y": 0, "w": 100, "h": 50, "style": "zigzag"]]]
+        let refused = try await call("preview_label", ["template_json": bad])
+        XCTAssertEqual(refused["isError"], true)
+    }
+
     func testPNGStructure() {
         let b = Bitmap(width: 3, height: 2) { x, y in x == y }
         let png = [UInt8](PNG.encode(b, scale: 2))
@@ -368,5 +418,94 @@ final class MCPTests: XCTestCase {
         XCTAssertEqual(Array(png[16..<24]), [0, 0, 0, 6, 0, 0, 0, 4])
         XCTAssertEqual(Array(png.suffix(12)), [0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82], "IEND with its standard CRC")
         XCTAssertEqual(PNG.crc32(Array("IEND".utf8)), 0xAE42_6082)
+    }
+
+    func testBatchContactSheetFor1And6And24And50LabelsAndRollUsage() async throws {
+        // 1, 6, and 24 labels fit on 1 page and stay within InkPreview.pixelBudget.
+        for count in [1, 6, 24] {
+            let res = try await call("batch_contact_sheet", [
+                "template": "numbered-storage",
+                "series": ["field": "number", "first": "GARAGE-01", "count": .number(Double(count))],
+            ])
+            XCTAssertEqual(res["isError"], false, text(res))
+            let img = try XCTUnwrap(res["content"]?.array?.first { $0["type"] == "image" })
+            let png = try XCTUnwrap(Data(base64Encoded: img["data"]?.string ?? ""))
+            XCTAssertEqual(Array(png.prefix(8)), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+            let width = Int(UInt32(png[16]) << 24 | UInt32(png[17]) << 16 | UInt32(png[18]) << 8 | UInt32(png[19]))
+            let height = Int(UInt32(png[20]) << 24 | UInt32(png[21]) << 16 | UInt32(png[22]) << 8 | UInt32(png[23]))
+            XCTAssertLessThanOrEqual(width * height, InkPreview.pixelBudget)
+            XCTAssertTrue(text(res).contains("estimated tape \(count * 45) mm"))
+            XCTAssertTrue(text(res).contains(String(format: "#%d GARAGE-%02d", count, count)))
+        }
+
+        // Roll percentage lookup directly from PrintUsageStore (18 x 45 mm = 810 mm = 20.0% of 4050 mm).
+        let printer = UUID()
+        let tag = "01020304050607"
+        try store.update { $0.setRemaining(4050, for: UsageRoll(kind: .continuous, tag: tag), printer: printer) }
+        let withRoll = try await call("batch_contact_sheet", [
+            "template": "numbered-storage",
+            "series": ["field": "number", "first": "GARAGE-01", "count": 18],
+            "printer_id": .string(printer.uuidString),
+            "roll_tag": .string(tag),
+        ])
+        XCTAssertEqual(withRoll["isError"], false, text(withRoll))
+        XCTAssertTrue(text(withRoll).contains("810 mm"))
+        XCTAssertTrue(text(withRoll).contains("20.0%"))
+
+        // Large batch (50 labels) paginates into 3 pages and lists all 50 identifiers without omitting any.
+        let page1 = try await call("batch_contact_sheet", [
+            "template": "numbered-storage",
+            "series": ["field": "number", "first": "BIN-001", "count": 50],
+            "copies": 2,
+            "page": 1,
+        ])
+        XCTAssertEqual(page1["isError"], false, text(page1))
+        let body1 = text(page1)
+        XCTAssertTrue(body1.contains("page 1 of 3"))
+        XCTAssertTrue(body1.contains("100 total copies"))
+        XCTAssertTrue(body1.contains("estimated tape 4500 mm"))
+        XCTAssertTrue(body1.contains("#1 BIN-001  x2"))
+        XCTAssertTrue(body1.contains("#50 BIN-050  x2"))
+
+        let page3 = try await call("batch_contact_sheet", [
+            "template": "numbered-storage",
+            "series": ["field": "number", "first": "BIN-001", "count": 50],
+            "copies": 2,
+            "page": 3,
+        ])
+        XCTAssertEqual(page3["isError"], false, text(page3))
+        XCTAssertTrue(text(page3).contains("page 3 of 3 (showing labels #49-#50 of 50)"))
+
+        let outOfRange = try await call("batch_contact_sheet", [
+            "template": "numbered-storage",
+            "series": ["field": "number", "first": "BIN-001", "count": 50],
+            "page": 4,
+        ])
+        XCTAssertEqual(outOfRange["isError"], true)
+        XCTAssertEqual(tools.pendingCount, 0)
+        XCTAssertTrue(backend.printer.writes.isEmpty, "batch_contact_sheet must never print")
+    }
+
+    func testMCPScanPreflightFlagsBadPayloadsAndAllowsSimulatorStaging() async throws {
+        let longURL = "https://example.com/household/inventory/item/2026/bin/kitchen-pantry/extra-long-url-parameter-to-force-dense-version-qr-code-over-180-characters-0123456789abcdefghijklmnopqrstuvwxyz"
+        let preview = try await call("preview_label", [
+            "template": "url-qr",
+            "fields": ["title": "Too long", "url": .string(longURL)],
+        ])
+        XCTAssertEqual(preview["isError"], false, text(preview))
+        XCTAssertTrue(text(preview).contains("scan preflight:"), text(preview))
+        XCTAssertTrue(text(preview).contains("1-dot"), text(preview))
+
+        // Clean asset-tag-qr stages and prints in simulator cleanly.
+        let staged = try await call("print_labels", [
+            "template": "asset-tag-qr",
+            "fields": ["name": "MacBook", "asset": "A-0042", "owner": "Ops"],
+        ])
+        XCTAssertEqual(staged["isError"], false, text(staged))
+        XCTAssertTrue(text(staged).contains("scan preflight: Pass"), text(staged))
+        let id = try XCTUnwrap(text(staged).range(of: #"job_id "([0-9a-f]{8})""#, options: .regularExpression).map { String(text(staged)[$0].dropFirst(8).dropLast()) })
+        let printed = try await call("confirm_print", ["job_id": .string(id), "confirm": true])
+        XCTAssertEqual(printed["isError"], false, text(printed))
+        XCTAssertEqual(backend.printer.events.filter { $0.hasPrefix("cmd 13 ") }.count, 1)
     }
 }

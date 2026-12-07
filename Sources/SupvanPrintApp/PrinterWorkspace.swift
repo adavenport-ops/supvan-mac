@@ -18,6 +18,7 @@ struct PrinterWorkspace: View {
                     .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
                 BridgeApprovalsSection()
                 RollUsageView()
+                StockPresetsSection()
                 if m.connected { PrinterDetailsView(m: m) }
                 Divider()
                 DisclosureGroup("Print defaults on this Mac", isExpanded: $showDefaults) {
@@ -43,6 +44,7 @@ struct PrinterWorkspace: View {
                 DisclosureGroup("Bluetooth Handover & Cached Telemetry", isExpanded: $showHandover) {
                     LocalHandoverSection()
                 }
+                DisclosureGroup("Expiry reminders") { ExpiryRemindersSection() }
                 Divider()
                 DisclosureGroup("Connect an MCP client") {
                     VStack(alignment: .leading, spacing: 8) {

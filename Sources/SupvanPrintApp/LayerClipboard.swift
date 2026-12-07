@@ -71,6 +71,9 @@ private struct CopiedLayers: Codable {
                 try chargeText(i.name)
             case .image(let i):
                 remainingWork -= i.bitmap.width * i.bitmap.height
+            case .frame:
+                // Drawing visits only the dots on the label.
+                remainingWork -= destination.widthDots * destination.heightDots
             case .box:
                 break
             }
@@ -99,6 +102,10 @@ private struct CopiedLayers: Codable {
             return positioned(q.x, q.y) && side.contains(q.size) && q.data.utf8.count <= maximumLayerTextBytes
         case .icon(let i):
             return positioned(i.x, i.y) && side.contains(i.size) && i.name.utf8.count <= maximumLayerTextBytes
+        case .frame(let f):
+            return positioned(f.x, f.y) && (1...Template.Element.Frame.maximumSide).contains(f.w)
+                && (1...Template.Element.Frame.maximumSide).contains(f.h)
+                && Template.Element.Frame.thicknessRange.contains(f.thickness ?? 2)
         case .image:
             return true // Template.Element's decoder verifies packed data and native dimensions.
         }

@@ -36,9 +36,16 @@ public enum BridgeClientError: Error, Equatable, CustomStringConvertible {
 }
 
 public protocol BridgeTransport: Sendable {
+    func redeemHandoff(token: String, digest: String, now: Date) async throws -> BridgeTicket
     func fetchJobs(now: Date) async throws -> BridgePollBatch
     func claimJob(id: UUID, digest: String) async throws -> BridgeClaimOutcome
     func postReceipt(id: UUID, receipt: BridgeReceiptRequest) async throws
+}
+
+public extension BridgeTransport {
+    func redeemHandoff(token: String, digest: String, now: Date) async throws -> BridgeTicket {
+        throw BridgeClientError.transport("This bridge does not support proof handoffs.")
+    }
 }
 
 /// Outbound authenticated HTTP client bound strictly to loopback (`127.0.0.1` or `::1`).
@@ -71,6 +78,16 @@ public final class LoopbackBridgeHTTPClient: BridgeTransport, @unchecked Sendabl
         default:
             throw BridgeClientError.httpStatus(status)
         }
+    }
+
+    public func redeemHandoff(token: String, digest: String, now: Date) async throws -> BridgeTicket {
+        let body = try JSONEncoder().encode(["token": token, "digest": digest])
+        let (status, data) = try await perform(method: "POST", url: endpoint.handoffURL, body: body)
+        guard status == 200 else { throw BridgeClientError.httpStatus(status) }
+        let wire = try JSONDecoder().decode(BridgeJobWire.self, from: data)
+        let ticket = try BridgeTicketValidator.validate(wire, now: now)
+        guard ticket.digest == digest else { throw BridgeClientError.validation(.digestMismatch) }
+        return ticket
     }
 
     public func claimJob(id: UUID, digest: String) async throws -> BridgeClaimOutcome {

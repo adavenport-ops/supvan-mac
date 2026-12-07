@@ -12,10 +12,14 @@ public struct RenderResult: Sendable {
 public enum Renderer {
     public static func render(_ t: Template, record: [String: String] = [:],
                               dateContext: LabelDateContext = .init()) throws -> RenderResult {
+        try renderResolved(t.filled(with: record, dateContext: dateContext))
+    }
+
+    /// Draw a template returned by Template.filled. Field values are literal, even when they contain braces.
+    public static func renderResolved(_ t: Template) throws -> RenderResult {
         guard (5...Template.maximumLengthMM).contains(t.lengthMM), (8...headDots).contains(t.heightDots) else {
             throw LabelError.template("Invalid label dimensions")
         }
-        let t = try t.filled(with: record, dateContext: dateContext)
         var c = Canvas(width: t.widthDots, height: t.heightDots)
         var warnings: [String] = []
         for (n, e) in t.elements.enumerated() {
@@ -35,6 +39,8 @@ public enum Renderer {
                 warnings += try drawQR(q, on: &c, index: n)
             case .icon(let i):
                 warnings += try drawIcon(i, on: &c, index: n)
+            case .frame(let f):
+                warnings += drawFrame(f, on: &c, index: n)
             case .image(let i):
                 guard i.hasValidDimensions, let bitmap = i.bitmap.bitmap else {
                     throw LabelError.template("Image \(n + 1) has an invalid bitmap")
@@ -117,8 +123,8 @@ public enum Renderer {
     static func drawQR(_ q: Template.Element.QR, on c: inout Canvas, index: Int) throws -> [String] {
         guard let ecc = QRCode.Ecc(letter: q.ecc ?? "M") else { throw LabelError.barcode("QR \(index + 1): ecc is L, M, Q or H") }
         let code = try QRCode.encode(text: q.data, ecc: ecc)
-        let m = q.size / code.size
-        guard m >= 1 else { throw LabelError.barcode("QR \(index + 1) needs at least \(code.size) dots; it has \(q.size)") }
+        let m = q.moduleDots(for: code.size)
+        guard m >= 1 else { throw LabelError.barcode("QR \(index + 1) needs at least \(code.size + (q.includesQuietZone == true ? 8 : 0)) dots; it has \(q.size)") }
         let off = (q.size - m * code.size) / 2
         for y in 0..<code.size { for x in 0..<code.size where code.module(x, y) { c.fill(x: q.x + off + x * m, y: q.y + off + y * m, w: m, h: m) } }
         var warnings: [String] = []

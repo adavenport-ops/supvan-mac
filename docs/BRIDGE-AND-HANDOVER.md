@@ -70,7 +70,7 @@ Sent only after the Mac user reviews the 1-bit proof in **Pending Remote Approva
 { "status": "printed", "completedCopies": 2 }
 ```
 
-- `status`: `"printed"`, `"uncertain"`, or `"declined"`.
+- `status`: `"printed"`, `"simulated"`, `"uncertain"`, or `"declined"`.
 - Retries are idempotent; unsettled receipts remain in `bridge-journal.json` and flush automatically on subsequent polls or **Retry Receipts** without reprinting.
 - Users may click **Decline** before claiming to post `{"status":"declined","completedCopies":0}` with zero printer interaction.
 

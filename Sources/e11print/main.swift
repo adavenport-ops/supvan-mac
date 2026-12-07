@@ -156,6 +156,22 @@ func render(_ b: Bitmap, maxWidth: Int = 110) -> String {
 
 struct Label { let name: String; let page: Bitmap; let lengthMM: Int; let warnings: [String] }
 
+func cliBarcodeDecoder() -> BarcodeDecoder? {
+    #if os(macOS)
+    return ClosureBarcodeDecoder(engineName: "Apple Vision") { bitmap in
+        try VisionBarcodeScanner.decode(bitmap).map {
+            ScanPreflight.DecodedCode(
+                kind: $0.symbology == .qr ? .qr : .code128,
+                payload: $0.payload,
+                boundingBox: DotRect(x: $0.x, y: $0.y, w: $0.width, h: $0.height)
+            )
+        }
+    }
+    #else
+    return nil
+    #endif
+}
+
 func labels(_ o: Options) throws -> [Label] {
     if o.command == "test-pattern" {
         let len = o.lengthMM ?? 50
@@ -184,10 +200,15 @@ func labels(_ o: Options) throws -> [Label] {
         }
         let layout = LabelLayout(labelLengthMM: t.lengthMM, profile: o.profile)
         let dateContext = LabelDateContext()
+        let decoder = cliBarcodeDecoder()
         return try records.enumerated().map { n, rec in
-            let r = try Renderer.render(t, record: rec, dateContext: dateContext)
+            let filled = try t.filled(with: rec, dateContext: dateContext)
+            let r = try Renderer.renderResolved(filled)
+            let printed = try layout.printedDots(for: r.bitmap)
+            let scan = try ScanPreflight.evaluate(filledTemplate: filled, printedDots: printed, layout: layout, decoder: decoder)
             let name = records.count == 1 ? t.name : "\(t.name) row \(n + 1)"
-            return Label(name: name, page: layout.page(for: r.bitmap), lengthMM: t.lengthMM, warnings: r.warnings + layout.warnings(for: r.bitmap))
+            return Label(name: name, page: layout.page(for: r.bitmap), lengthMM: t.lengthMM,
+                         warnings: r.warnings + layout.warnings(for: r.bitmap) + scan.warnings)
         }
     }
     #if os(macOS)

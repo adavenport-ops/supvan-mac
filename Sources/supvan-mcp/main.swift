@@ -133,6 +133,22 @@ final class Backend: PrinterBackend, @unchecked Sendable {
         throw ToolError("folders need macOS (ImageIO)")
         #endif
     }
+
+    func barcodeDecoder() -> BarcodeDecoder? {
+        #if os(macOS)
+        return ClosureBarcodeDecoder(engineName: "Apple Vision") { bitmap in
+            try VisionBarcodeScanner.decode(bitmap).map {
+                ScanPreflight.DecodedCode(
+                    kind: $0.symbology == .qr ? .qr : .code128,
+                    payload: $0.payload,
+                    boundingBox: DotRect(x: $0.x, y: $0.y, w: $0.width, h: $0.height)
+                )
+            }
+        }
+        #else
+        return nil
+        #endif
+    }
 }
 
 let handoverCoordinator = handoverDir.map { PrinterHandoverCoordinator(directory: URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true)) }

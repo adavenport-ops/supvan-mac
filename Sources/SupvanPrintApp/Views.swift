@@ -120,6 +120,11 @@ struct ContentView: View {
         }
         .background { WorkspaceEditedIndicator(designer: m.designer) }
         .onAppear { if !setupDone { openWindow(id: "setup") } }
+        .onChange(of: m.historyFocus, initial: true) { _, focus in
+            guard let focus else { return }
+            historyBrowser.focus(focus)
+            m.historyFocus = nil
+        }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
         .alert(item: $m.croppedReprint) { item in
             let copies = m.copies(for: item)
@@ -180,6 +185,7 @@ private struct QueueWorkspace: View {
                 Menu {
                     Button("Prepare Artwork…") { m.openArtworkPanel() }
                     Button("Paste") { m.paste() }
+                    Button("Paste URL as QR") { m.pasteURLAsQR() }
                     Divider()
                     Button("Add Test Pattern") { m.addTestPattern() }
                     Toggle("Show Debug Panel", isOn: $showDebug)
@@ -196,6 +202,7 @@ struct QueueList: View {
     @EnvironmentObject var m: AppModel
     @State private var confirmClear = false
     @State private var croppedSample: QueueItem?
+    @State private var showContactSheet = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -279,6 +286,12 @@ struct QueueList: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(e.labels) label\(e.labels == 1 ? "" : "s") · \(e.tapeMM) mm\(e.seconds.map { " · about \(QueuePlan.duration($0))" } ?? "")")
                         .foregroundStyle(.secondary)
+                    Button("Contact Sheet…") { showContactSheet = true }
+                        .font(.body)
+                        .help("Preview a numbered contact sheet for all pending labels in the batch.")
+                        .sheet(isPresented: $showContactSheet) {
+                            BatchContactSheetView()
+                        }
                     if e.labels > 1, let first = m.pending.first {
                         Button("Print One Sample") {
                             if m.cropsImportedImage(first) { croppedSample = first }
@@ -659,6 +672,9 @@ struct BatchResultBanner: View {
                     if let detail = outcome.detail {
                         Text(detail).font(.callout).foregroundStyle(.secondary)
                     }
+                    if let reminder = m.reminderNotice {
+                        Text(reminder).font(.callout).foregroundStyle(.secondary)
+                    }
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 4)
@@ -776,9 +792,11 @@ struct PrintSettingsForm: View {
             Toggle("Length from image", isOn: $m.autoLength)
             Stepper("Length \(m.labelLengthMM) mm", value: $m.labelLengthMM, in: 10...200)
                 .disabled(m.autoLength)
+            StockPresetPicker()
             Stepper("Density \(m.density)", value: $m.density, in: m.profile.densityRange)
             Stepper("Default copies \(m.copies)", value: $m.copies, in: 1...99)
             Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }
+            PrintCuePicker()
         }
         .monospacedDigit()
         .disabled(m.busy || m.servicingPrinter)

@@ -11,6 +11,8 @@ let package = Package(
         .executable(name: "e11print", targets: ["e11print"]),
         .executable(name: "SupvanPrintApp", targets: ["SupvanPrintApp"]),
         .executable(name: "supvan-mcp", targets: ["supvan-mcp"]),
+        .library(name: "SupvanPreview", targets: ["SupvanPreview"]),
+        .executable(name: "supvan-preview", targets: ["supvan-preview"]),
     ],
     targets: [
         // Pure Swift: protocol, LZMA, encoders, print flows. Builds and tests on Linux.
@@ -39,13 +41,18 @@ let package = Package(
                               "-Xlinker", "Resources/MCP-Info.plist"], .when(platforms: [.macOS])),
             ]
         ),
+        // Loopback-only, preview-only Streamable HTTP MCP service and bridge API. No Bluetooth, no filesystem input (ADR 0007).
+        .target(name: "SupvanPreview", dependencies: ["SupvanCore", "SupvanLabels", "SupvanMCP"]),
+        .executableTarget(name: "supvan-preview", dependencies: ["SupvanPreview"]),
         .testTarget(name: "SupvanCoreTests", dependencies: ["SupvanCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SupvanMacTests", dependencies: ["SupvanMac", "SupvanCore"]),
         .testTarget(name: "SupvanPrintAppTests", dependencies: [
+            .target(name: "SupvanPreview", condition: .when(platforms: [.macOS])),
             .target(name: "SupvanPrintApp", condition: .when(platforms: [.macOS])),
             "SupvanCore", "SupvanLabels", "SupvanMac", "SupvanMCP",
         ]),
         .testTarget(name: "SupvanLabelsTests", dependencies: ["SupvanLabels", "SupvanCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SupvanMCPTests", dependencies: ["SupvanMCP", "SupvanCore", "SupvanLabels"]),
+        .testTarget(name: "SupvanPreviewTests", dependencies: ["SupvanPreview", "SupvanMCP", "SupvanCore", "SupvanLabels"]),
     ]
 )

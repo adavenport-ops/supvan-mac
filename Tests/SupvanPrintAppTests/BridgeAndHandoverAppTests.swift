@@ -89,7 +89,7 @@ final class BridgeAndHandoverAppTests: XCTestCase {
         try await referenceDriver.print(PrintJob(pages: [bitmap], copies: 2, density: model.density, tape: .continuous, labelLengthMM: 45))
         XCTAssertEqual(printer.buffers, referenceSim.buffers)
         XCTAssertTrue(model.bridgeTickets.isEmpty)
-        XCTAssertEqual(relay.receipts(for: ticket.id), [BridgeReceiptRequest(status: .printed, completedCopies: 2)])
+        XCTAssertEqual(relay.receipts(for: ticket.id), [BridgeReceiptRequest(status: .simulated, completedCopies: 2)])
         XCTAssertTrue(relay.isClaimed(ticket.id))
 
         // Polling again never re-surfaces or replays the completed job.

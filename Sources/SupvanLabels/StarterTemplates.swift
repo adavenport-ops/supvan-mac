@@ -28,8 +28,11 @@ public enum StarterTemplates {
 }
 
 extension Template {
-    /// A template from a file path, or a starter template by id when no such file exists.
-    public static func load(_ pathOrID: String) throws -> Template {
+    /// A template from a personal library id (`my:<slug>`), a file path, or a starter template by id when no such file exists.
+    public static func load(_ pathOrID: String, library: PersonalTemplateLibrary = .applicationDefault) throws -> Template {
+        if let personal = try library.resolve(pathOrID) {
+            return personal.template
+        }
         let path = (pathOrID as NSString).expandingTildeInPath
         if FileManager.default.fileExists(atPath: path) {
             return try decode(try Data(contentsOf: URL(fileURLWithPath: path)))

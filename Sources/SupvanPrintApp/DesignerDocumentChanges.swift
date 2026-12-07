@@ -9,7 +9,7 @@ enum DesignerSwitchChoice {
     static func ask(for name: String) -> Self {
         let alert = NSAlert()
         alert.messageText = "Save changes to “\(name)”?"
-        alert.informativeText = "Save your edits before opening another label."
+        alert.informativeText = "Your edits will be lost if you discard them."
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1B}"
         alert.addButton(withTitle: "Discard Changes").hasDestructiveAction = true

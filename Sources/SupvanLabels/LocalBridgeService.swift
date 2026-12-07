@@ -111,6 +111,11 @@ public actor LocalBridgeService {
         return recoveredNow
     }
 
+    /// Accept a single-use transfer into the paired queue. Approval is a separate action.
+    public func redeemHandoff(token: String, digest: String) async throws -> UUID {
+        try await transport.redeemHandoff(token: token, digest: digest, now: now()).id
+    }
+
     /// Fetch pending tickets from the authenticated local relay. Never prints.
     public func poll() async throws -> BridgePollSnapshot {
         let recovered = try await recoverAndFlushReceipts()
@@ -187,6 +192,7 @@ public actor LocalBridgeService {
     public func approveAndPrint(
         ticketID: UUID,
         expectedDigest: String,
+        simulated: Bool = false,
         preflight: () async throws -> Void,
         execute: (BridgeTicket) async throws -> BridgePrintExecutionResult
     ) async throws -> BridgeApprovalOutcome {
@@ -289,14 +295,15 @@ public actor LocalBridgeService {
 
         switch execution {
         case .printed(let completedCopies):
+            let status: BridgeReceiptStatus = simulated ? .simulated : .printed
             _ = try? journalStore.update { journal in
                 if var entry = journal[ticket.id] {
-                    entry.phase = .receiptPending(status: .printed, completedCopies: completedCopies)
+                    entry.phase = .receiptPending(status: status, completedCopies: completedCopies)
                     entry.updatedAt = now()
                     journal[ticket.id] = entry
                 }
             }
-            let delivered = await deliverReceipt(id: ticket.id, status: .printed, completedCopies: completedCopies)
+            let delivered = await deliverReceipt(id: ticket.id, status: status, completedCopies: completedCopies)
             return .printed(ticket: ticket, completedCopies: completedCopies, receiptDelivered: delivered)
 
         case .uncertain(let completedCopies, let reason):

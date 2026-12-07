@@ -22,11 +22,14 @@ public protocol PrinterBackend: AnyObject, Sendable {
     func images(inFolder path: String) throws -> [String]
     /// Where the frame log goes, for the reply text.
     var frameLogPath: String { get }
+    /// Optional on-device barcode decoder (Apple Vision on macOS) for scanability preflight.
+    func barcodeDecoder() -> BarcodeDecoder?
 }
 
 public extension PrinterBackend {
     func releaseConnection() {}
     func physicalPrinterID(for driver: E11Driver) throws -> UUID? { nil }
+    func barcodeDecoder() -> BarcodeDecoder? { nil }
 }
 
 public struct PendingJob: Sendable {
@@ -62,13 +65,16 @@ public final class PrinterTools: @unchecked Sendable {
     private var pending: [String: PendingJob] = [:]
     private let lock = NSLock()
     private let usageStore: PrintUsageStore
+    public let templateLibrary: PersonalTemplateLibrary
     private let explicitHandover: PrinterHandoverCoordinator?
 
     public init(backend: PrinterBackend,
                 usageStore: PrintUsageStore = .applicationDefault,
+                templateLibrary: PersonalTemplateLibrary? = nil,
                 handover: PrinterHandoverCoordinator? = nil) {
         self.backend = backend
         self.usageStore = usageStore
+        self.templateLibrary = templateLibrary ?? PersonalTemplateLibrary(directory: usageStore.directory.appendingPathComponent("Templates", isDirectory: true))
         self.explicitHandover = handover
     }
 
@@ -100,7 +106,7 @@ public final class PrinterTools: @unchecked Sendable {
             case "die-cut", "dieCut": s.tape = .dieCut
             default: throw ToolError("tape is continuous or die-cut")
             }
-        } else if let id = a["template"]?.string, (try? Template.load(id))?.tape == "die-cut" {
+        } else if let id = a["template"]?.string, (try? Template.load(id, library: templateLibrary))?.tape == "die-cut" {
             s.tape = .dieCut   // the template's hint, when the caller didn't choose
         } else if a["template_json"]?["tape"]?.string == "die-cut" {
             s.tape = .dieCut
@@ -131,14 +137,33 @@ public final class PrinterTools: @unchecked Sendable {
         return s
     }
 
-    struct Prepared { let name: String; let page: Bitmap; let printed: Bitmap; let lengthMM: Int; let warnings: [String] }
+    struct Prepared {
+        let name: String
+        let page: Bitmap
+        let printed: Bitmap
+        let lengthMM: Int
+        let warnings: [String]
+        let scanReport: ScanPreflight.Report?
+    }
 
-    func prepare(_ bitmap: Bitmap, name: String, extraWarnings: [String], s: Settings) throws -> Prepared {
+    func prepare(_ bitmap: Bitmap, name: String, extraWarnings: [String], s: Settings, filledTemplate: Template? = nil) throws -> Prepared {
         let len = s.lengthMM ?? LabelLayout.lengthMM(forWidth: bitmap.width)
         let layout = LabelLayout(labelLengthMM: len, profile: s.profile)
         let page = layout.page(for: bitmap)
-        return Prepared(name: name, page: page, printed: try layout.printedDots(for: bitmap), lengthMM: len,
-                        warnings: extraWarnings + layout.warnings(for: bitmap))
+        let printed = try layout.printedDots(for: bitmap)
+        let scanReport: ScanPreflight.Report?
+        if let filledTemplate {
+            scanReport = try ScanPreflight.evaluate(filledTemplate: filledTemplate, printedDots: printed,
+                                                    layout: layout, decoder: backend.barcodeDecoder())
+        } else if let decoder = backend.barcodeDecoder() {
+            scanReport = ScanPreflight.evaluate(printedDots: printed, lengthMM: len, profile: s.profile, decoder: decoder)
+        } else {
+            scanReport = nil
+        }
+        let scanWarnings = scanReport?.warnings ?? []
+        return Prepared(name: name, page: page, printed: printed, lengthMM: len,
+                        warnings: extraWarnings + layout.warnings(for: bitmap) + scanWarnings,
+                        scanReport: scanReport)
     }
 
     func labels(from a: JSON, s: Settings, preview: Bool) throws -> [Prepared] {
@@ -158,7 +183,8 @@ public final class PrinterTools: @unchecked Sendable {
             let base = Template(name: "Described label", lengthMM: s.lengthMM ?? 50, elements: [])
             let label = try draft.template(on: base, profile: s.profile)
             let result = try Renderer.render(label)
-            return [try prepare(result.bitmap, name: draft.title.isEmpty ? base.name : draft.title, extraWarnings: result.warnings, s: s)]
+            return [try prepare(result.bitmap, name: draft.title.isEmpty ? base.name : draft.title,
+                                extraWarnings: result.warnings, s: s, filledTemplate: label)]
         }
         if a["template"] != nil || a["template_json"] != nil { return try templateLabels(a, s: s, preview: preview) }
         var paths: [String] = []
@@ -178,7 +204,7 @@ public final class PrinterTools: @unchecked Sendable {
     func templateLabels(_ a: JSON, s: Settings, preview: Bool) throws -> [Prepared] {
         let t: Template
         if let path = a["template"]?.string {
-            t = try Template.load(path)
+            t = try Template.load(path, library: templateLibrary)
         } else if let inline = a["template_json"] {
             t = try Template.decode(inline.serialized())
         } else { throw ToolError("template must be a path; use template_json for an inline template") }
@@ -187,7 +213,7 @@ public final class PrinterTools: @unchecked Sendable {
             return o.compactMapValues { v in
                 switch v {
                 case .string(let s): return s
-                case .number(let n): return n == n.rounded() ? String(Int(n)) : String(n)
+                case .number(let n): return Int(exactly: n).map { String($0) } ?? String(n)
                 case .bool(let b): return String(b)
                 default: return nil
                 }
@@ -196,15 +222,17 @@ public final class PrinterTools: @unchecked Sendable {
         let fields = a["fields"].map(strings) ?? [:]
         var s2 = s
         s2.lengthMM = t.lengthMM
+        let dateContext = LabelDateContext()
         if let request = a["series"] {
             guard let field = request["field"]?.string, let first = request["first"]?.string,
                   let count = request["count"]?.int else {
                 throw ToolError("A series needs field, first and an integer count.")
             }
-            let series = try NumberedLabelSeries(template: t, field: field, first: first, count: count, values: fields)
+            let series = try NumberedLabelSeries(template: t, field: field, first: first, count: count, values: fields, dateContext: dateContext)
             return try series.identifiers.indices.map { index in
                 let label = try series.render(at: index)
-                return try prepare(label.bitmap, name: label.name, extraWarnings: label.warnings, s: s2)
+                let filled = try series.filledTemplate(at: index)
+                return try prepare(label.bitmap, name: label.name, extraWarnings: label.warnings, s: s2, filledTemplate: filled)
             }
         }
         // A preview with no values uses the template's samples; staging a print never does.
@@ -218,10 +246,11 @@ public final class PrinterTools: @unchecked Sendable {
         }
         guard !records.isEmpty else { throw ToolError("no rows to print") }
         guard records.count <= 200 else { throw ToolError("at most 200 labels per job") }
-        let dateContext = LabelDateContext()
         return try records.enumerated().map { n, rec in
-            let r = try Renderer.render(t, record: rec, dateContext: dateContext)
-            return try prepare(r.bitmap, name: records.count == 1 ? t.name : "\(t.name) row \(n + 1)", extraWarnings: r.warnings, s: s2)
+            let filled = try t.filled(with: rec, dateContext: dateContext)
+            let r = try Renderer.renderResolved(filled)
+            return try prepare(r.bitmap, name: records.count == 1 ? t.name : "\(t.name) row \(n + 1)",
+                               extraWarnings: r.warnings, s: s2, filledTemplate: filled)
         }
     }
 
@@ -239,11 +268,21 @@ public final class PrinterTools: @unchecked Sendable {
 
     func describe(_ ls: [Prepared], s: Settings) -> String {
         var lines = ls.map { l in
-            "\(l.name): \(l.page.width) x \(l.page.height) dots, \(l.lengthMM) mm" + (l.warnings.isEmpty ? "" : "\n  warning: " + l.warnings.joined(separator: "\n  warning: "))
+            var entry = "\(l.name): \(l.page.width) x \(l.page.height) dots, \(l.lengthMM) mm"
+            if let scan = l.scanReport, scan.hasCodes {
+                entry += "\n  scan preflight: \(scan.summary)"
+            }
+            if !l.warnings.isEmpty {
+                entry += "\n  warning: " + l.warnings.joined(separator: "\n  warning: ")
+            }
+            return entry
         }
         lines.append("\(ls.count * s.copies) label(s): \(s.tape == .dieCut ? "die-cut" : "continuous") tape, density \(s.density), \(s.profile.rawValue) profile.")
         let length = ls.reduce(0) { $0 + $1.lengthMM } * s.copies
         lines.append("Estimated tape: \(length) mm" + (s.tape == .dieCut ? " plus stock gaps." : "."))
+        if ls.count > 3 {
+            lines.append("Showing individual previews for labels 1-3 of \(ls.count); call batch_contact_sheet to view numbered contact-sheet pages for all \(ls.count) labels.")
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -285,7 +324,7 @@ public final class PrinterTools: @unchecked Sendable {
         imageProps["path"] = ["type": "string", "description": "Absolute path to one PNG."]
         imageProps["paths"] = ["type": "array", "items": ["type": "string"], "description": "Absolute paths to PNGs."]
         imageProps["folder"] = ["type": "string", "description": "Folder of PNGs, printed in name order."]
-        imageProps["template"] = ["type": "string", "description": "A starter template id from list_templates, or an absolute path to a template JSON (docs/TEMPLATES.md). Use instead of path/paths/folder. preview_label with no values renders the template's sample."]
+        imageProps["template"] = ["type": "string", "description": "A starter or personal (`my:<slug>`) template id from list_templates, or an absolute path to a template JSON (docs/TEMPLATES.md). Use instead of path/paths/folder. preview_label with no values renders the template's sample."]
         imageProps["template_json"] = ["type": "object", "description": "An inline template object, same schema as the file."]
         imageProps["data"] = ["type": "string", "description": "With a template: absolute path to a .csv, .tsv or .xlsx; one label per row, header columns fill {{fields}}."]
         imageProps["sheet"] = ["type": "string", "description": "With an .xlsx data file: sheet name or 1-based number. Default the first sheet."]
@@ -298,22 +337,18 @@ public final class PrinterTools: @unchecked Sendable {
         imageProps["threshold"] = ["type": "integer", "minimum": 1, "maximum": 254, "description": "Luma below this is ink. Default 144. No dithering."]
         var patternProps = common
         patternProps["print"] = ["type": "boolean", "description": "Stage a print job (still needs confirm_print). Default false: preview only."]
+        var sheetProps = imageProps
+        sheetProps["page"] = ["type": "integer", "minimum": 1, "description": "1-based contact-sheet page number for large batches. Default 1."]
+        sheetProps["page_size"] = ["type": "integer", "minimum": 1, "maximum": .number(Double(BatchContactSheet.maxPageSize)),
+                                   "description": "Labels per contact-sheet page (1-24). Default 24."]
+        sheetProps["gap_mm"] = ["type": "integer", "minimum": 0, "maximum": 50,
+                                "description": "Die-cut gap in mm between labels for total tape estimate. Default 0."]
+        sheetProps["remaining_roll"] = ["type": "integer", "minimum": 0,
+                                        "description": "Optional remaining roll amount (mm for continuous tape, labels for die-cut) to compute roll usage percentage."]
+        sheetProps["printer_id"] = ["type": "string", "description": "Optional printer UUID to read remaining roll balance from PrintUsageStore when remaining_roll is omitted."]
+        sheetProps["roll_tag"] = ["type": "string", "description": "Optional 14-hex-digit roll tag used with printer_id to read remaining roll balance from PrintUsageStore."]
 
-        return [
-            Tool(name: "list_templates",
-                 description: "List the built-in starter templates: id, size, tape, the fields each needs and sample values. Pass an id as `template` to preview_label or print_labels. Does not print.",
-                 inputSchema: ["type": "object", "properties": [:]]) { _ in
-                let items: [JSON] = StarterTemplates.all.map { st in
-                    let t = st.template
-                    return .object([
-                        "id": .string(st.id), "name": .string(t.name), "summary": .string(t.summary ?? ""),
-                        "length_mm": .number(Double(t.lengthMM)), "tape": .string(t.tape ?? "continuous"),
-                        "fields": .array(t.fields.map { .string($0) }),
-                        "sample": .object((t.sample ?? [:]).mapValues { .string($0) }),
-                    ])
-                }
-                return .text(String(decoding: JSON.array(items).serialized(), as: UTF8.self))
-            },
+        return templateLibraryTools + [householdKitTool,
             Tool(name: "search_icons",
                  description: "Search the bundled 1-bit icons and brand logos by name or tag (e.g. \"battery\", \"instrument\", \"raspberry pi\"). Brand results are prefixed brands: and are trademarks of their owners. Returns names and tags, plus a preview sheet of the top matches at 48 dots. Use a name in a template icon element: {\"type\":\"icon\",\"x\":4,\"y\":4,\"size\":88,\"name\":\"wifi\"}. Does not print.",
                  inputSchema: ["type": "object", "properties": [
@@ -390,11 +425,50 @@ public final class PrinterTools: @unchecked Sendable {
                 return .text(lines.joined(separator: "\n"))
             },
             Tool(name: "preview_label",
-                 description: "Render a described label, PNG label(s), or a template filled from CSV rows or field values, exactly as they would print (1-bit, true dots, unprintable ends removed) and return the preview images and warnings. Never prints.",
+                 description: "Render a described label, PNG label(s), or a template filled from CSV rows or field values, exactly as they would print (1-bit, true dots, unprintable ends removed) and return the preview images, scan preflight and warnings. Never prints.",
                  inputSchema: ["type": "object", "properties": .object(imageProps)]) { [self] a in
                 let s = try settings(a)
                 let ls = try labels(from: a, s: s, preview: true)
                 return ToolResult([.text(describe(ls, s: s))] + previews(ls))
+            },
+            Tool(name: "batch_contact_sheet",
+                 description: "Render a numbered whole-batch contact-sheet PNG proof (up to 24 labels per page, paginated for larger batches) including every label's identifier, quantity, tape total and optional tracked roll percentage. Never prints and never silently omits labels.",
+                 inputSchema: ["type": "object", "properties": .object(sheetProps)]) { [self] a in
+                let s = try settings(a)
+                let ls = try labels(from: a, s: s, preview: true)
+                let page = a["page"]?.int ?? 1
+                if a["page"] != nil && a["page"]?.int == nil { throw ToolError("page must be an integer >= 1") }
+                let pageSize = a["page_size"]?.int ?? BatchContactSheet.defaultPageSize
+                if a["page_size"] != nil && a["page_size"]?.int == nil { throw ToolError("page_size must be an integer from 1 to \(BatchContactSheet.maxPageSize)") }
+                let gapMM = a["gap_mm"]?.int ?? 0
+                guard (0...50).contains(gapMM) else { throw ToolError("gap_mm must be 0 to 50") }
+                var remainingRoll = a["remaining_roll"]?.int
+                if a["remaining_roll"] != nil && remainingRoll == nil { throw ToolError("remaining_roll must be a non-negative integer") }
+                if let rem = remainingRoll, rem < 0 { throw ToolError("remaining_roll must be >= 0") }
+                if remainingRoll == nil, let printerRaw = a["printer_id"]?.string {
+                    guard let printerUUID = UUID(uuidString: printerRaw) else {
+                        throw ToolError("printer_id must be a valid UUID")
+                    }
+                    let roll = UsageRoll(kind: s.tape, tag: a["roll_tag"]?.string)
+                    remainingRoll = try? usageStore.load().remaining(for: roll, printer: printerUUID)
+                }
+                let entries = ls.enumerated().map { idx, item in
+                    BatchContactSheet.Entry(
+                        index: idx + 1,
+                        identifier: item.name,
+                        page: item.page,
+                        printed: item.printed,
+                        lengthMM: item.lengthMM,
+                        copies: s.copies,
+                        warnings: item.warnings,
+                        tape: s.tape
+                    )
+                }
+                let sheet = try BatchContactSheet.render(
+                    entries,
+                    options: .init(page: page, pageSize: pageSize, scale: 2, gapMM: gapMM, remainingRollAmount: remainingRoll)
+                )
+                return ToolResult([.text(sheet.textSummary()), .image(data: sheet.pngData(), mimeType: "image/png")])
             },
             Tool(name: "print_labels",
                  description: "Stage a described label, PNG label(s), or a template with data, for printing. Returns a preview and a job_id; nothing prints until confirm_print is called with that job_id and confirm: true. Show the preview to the user first.",

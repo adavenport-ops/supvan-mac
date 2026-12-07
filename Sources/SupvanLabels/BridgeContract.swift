@@ -169,6 +169,8 @@ public struct BridgeEndpoint: Equatable, Sendable, CustomStringConvertible {
         return h
     }
 
+    public var handoffURL: URL { endpointURL(appending: "/bridge/v1/handoff") }
+
     public var jobsURL: URL {
         endpointURL(appending: "/bridge/v1/jobs")
     }
@@ -227,6 +229,7 @@ public struct BridgeClaimRequest: Codable, Equatable, Sendable {
 
 public enum BridgeReceiptStatus: String, Codable, Equatable, Sendable {
     case printed
+    case simulated
     case uncertain
     case declined
 }
