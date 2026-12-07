@@ -1,6 +1,6 @@
 // A small HTTP/1.1 listener on POSIX sockets, zero dependencies (ADR 0002 and 0007), for macOS and Linux.
 //
-// - Binds 127.0.0.1 or ::1 only; the address is checked again here, not just in the config.
+// - PreviewService binds loopback only. The separate PhoneProjectSession has an explicitly scoped IPv4 endpoint.
 // - One request per connection (`Connection: close`), so there is no keep-alive state to abuse.
 // - Header, body, connection-count, per-read and whole-request limits, all from `PreviewLimits`.
 // - No chunked bodies, no upgrades, no redirects.
@@ -25,7 +25,11 @@ public enum LoopbackServerError: Error, CustomStringConvertible {
 private final class ResponseBox: @unchecked Sendable { var value = HTTPResponse(status: 500) }
 
 public final class LoopbackServer: @unchecked Sendable {
-    private let service: PreviewService
+    private let host: String
+    private let port: UInt16
+    private let isPhoneSession: Bool
+    private let onBound: @Sendable (UInt16) -> Void
+    private let handle: @Sendable (HTTPRequest) async -> HTTPResponse
     private let limits: PreviewLimits
     private var listener: Int32 = -1
     private var stopped = false
@@ -33,13 +37,30 @@ public final class LoopbackServer: @unchecked Sendable {
     private var active = 0
     private var thread: Thread?
 
-    public init(service: PreviewService) { self.service = service; limits = service.config.limits }
+    public init(service: PreviewService) {
+        host = service.config.host
+        port = service.config.port
+        limits = service.config.limits
+        isPhoneSession = false
+        onBound = { service.bound(port: $0) }
+        handle = { await service.handle($0) }
+    }
+
+    init(phoneHost: String, limits: PreviewLimits, handle: @escaping @Sendable (HTTPRequest) async -> HTTPResponse) {
+        host = phoneHost
+        port = 0
+        self.limits = limits
+        isPhoneSession = true
+        onBound = { _ in }
+        self.handle = handle
+    }
 
     /// Bind, start accepting and return the bound port.
     @discardableResult
     public func start() throws -> UInt16 {
-        let host = service.config.host
-        guard PreviewConfig.loopbackHosts.contains(host) else { throw LoopbackServerError.notLoopback(host) }
+        guard PreviewConfig.loopbackHosts.contains(host) || (isPhoneSession && PhoneProjectSession.isPrivateIPv4(host)) else {
+            throw LoopbackServerError.notLoopback(host)
+        }
         let v6 = host == "::1"
         #if canImport(Glibc)
         let fd = socket(v6 ? AF_INET6 : AF_INET, Int32(SOCK_STREAM.rawValue), 0)
@@ -49,7 +70,6 @@ public final class LoopbackServer: @unchecked Sendable {
         guard fd >= 0 else { throw LoopbackServerError.socket("socket() failed: errno \(errno)") }
         var yes: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
-        let port = service.config.port
         var bindResult: Int32
         if v6 {
             var a = sockaddr_in6()
@@ -61,7 +81,7 @@ public final class LoopbackServer: @unchecked Sendable {
             var a = sockaddr_in()
             a.sin_family = sa_family_t(AF_INET)
             a.sin_port = port.bigEndian
-            a.sin_addr.s_addr = UInt32(0x7f00_0001).bigEndian
+            _ = host.withCString { inet_pton(AF_INET, $0, &a.sin_addr) }
             bindResult = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
         }
         guard bindResult == 0, listen(fd, 32) == 0 else {
@@ -79,7 +99,7 @@ public final class LoopbackServer: @unchecked Sendable {
             }
         }
         listener = fd
-        service.bound(port: bound)
+        onBound(bound)
         let t = Thread { [self] in acceptLoop(fd) }
         t.name = "supvan-preview-accept"
         thread = t
@@ -135,8 +155,8 @@ public final class LoopbackServer: @unchecked Sendable {
         case .success(let req):
             let box = ResponseBox()
             let done = DispatchSemaphore(value: 0)
-            let service = self.service
-            Task { box.value = await service.handle(req); done.signal() }
+            let handle = self.handle
+            Task { box.value = await handle(req); done.signal() }
             done.wait()
             response = box.value
         }

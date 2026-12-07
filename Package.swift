@@ -28,7 +28,7 @@ let package = Package(
                               "-Xlinker", "Resources/CLI-Info.plist"], .when(platforms: [.macOS])),
             ]
         ),
-        .executableTarget(name: "SupvanPrintApp", dependencies: ["SupvanCore", "SupvanLabels", "SupvanMac"]),
+        .executableTarget(name: "SupvanPrintApp", dependencies: ["SupvanCore", "SupvanLabels", "SupvanMac", "SupvanPreview"]),
         // Templates, text, barcodes, CSV: everything above the encoder. Linux-testable.
         .target(name: "CBridgeHTTP", linkerSettings: [.linkedLibrary("curl")]),
         .target(name: "SupvanLabels", dependencies: ["SupvanCore", .target(name: "CBridgeHTTP", condition: .when(platforms: [.linux]))], resources: [.copy("Resources")]),

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Project labels · Supvan Print</title>
+  <link rel="stylesheet" href="/phone-project.css">
+  <script src="/phone-project.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><p class="brand">Supvan Print</p><h1>Project labels</h1></header>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <form id="editor" hidden>
+      <label for="project">What are you organising?</label>
+      <input id="project" maxlength="500" value="I’m organising my pantry" required>
+      <section id="entry">
+        <label for="items">One item per line</label>
+        <textarea id="items" rows="5" placeholder="Red lentils&#10;Plain flour&#10;Brown rice"></textarea>
+        <button type="button" id="start">Edit labels</button>
+      </section>
+      <section id="review" hidden>
+        <p id="style"></p>
+        <div id="rows"></div>
+        <button type="button" id="add" class="secondary">Add item</button>
+        <div class="actions">
+          <strong id="estimate"></strong>
+          <button type="button" id="preview">Review labels</button>
+          <button type="button" id="send" disabled>Send to Mac</button>
+        </div>
+      </section>
+    </form>
+    <section id="done" hidden><h2>Ready on your Mac</h2><p>Review and approve the labels in Supvan Print.</p></section>
+  </main>
+</body>
+</html>

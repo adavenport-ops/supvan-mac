@@ -6,14 +6,19 @@ struct HouseholdProjectView: View {
     @EnvironmentObject var app: AppModel
     @State private var project = ""
     @State private var reviewingSet = false
+    @State private var usingPhone = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("What are you organising? Try desk cables or moving boxes", text: $project)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("What are you organising?")
-            Button("Make a Label Set…", systemImage: "square.stack") { reviewingSet = true }
-                .sheet(isPresented: $reviewingSet) { ProjectLabelSetView(project: project) }
+            HStack {
+                Button("Make a Label Set…", systemImage: "square.stack") { reviewingSet = true }
+                    .sheet(isPresented: $reviewingSet) { ProjectLabelSetView(project: project) }
+                Button("Start on Phone…", systemImage: "iphone") { usingPhone = true }
+                    .sheet(isPresented: $usingPhone) { PhoneProjectView() }
+            }
             let empty = project.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             let choices = empty ? Array(ProjectSuggestion.catalogue.prefix(3)) : ProjectSuggestion.matching(project)
             ForEach(choices) { choice in
