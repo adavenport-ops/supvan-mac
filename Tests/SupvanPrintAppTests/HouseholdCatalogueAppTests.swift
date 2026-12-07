@@ -32,7 +32,7 @@ final class HouseholdCatalogueAppTests: XCTestCase {
         let name = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         addTeardownBlock {
-            defaults.removePersistentDomain(forName: name)
+            ThrowawayDefaults.remove(name)
             try? FileManager.default.removeItem(at: directory)
         }
         return Rig(directory: directory, defaults: defaults)

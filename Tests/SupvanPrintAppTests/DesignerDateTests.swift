@@ -24,7 +24,7 @@ final class DesignerDateTests: XCTestCase {
         let log = FrameLogFile(url: directory.appendingPathComponent("frames.log"))
         let defaultsName = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        defer { ThrowawayDefaults.remove(defaultsName) }
         let staging = AppModel(log: log, store: store, printDefaults: defaults)
 
         now = day.addingTimeInterval(120)

@@ -237,7 +237,7 @@ final class FormStationModelTests: XCTestCase {
         let log = directory.appendingPathComponent("frames.log")
         let suite = "form-station-queue-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer { ThrowawayDefaults.remove(suite) }
         let app = AppModel(persist: false, log: FrameLogFile(url: log), printDefaults: defaults)
         XCTAssertEqual(app.cutMode, .continuous)
         app.forceSimulator = true

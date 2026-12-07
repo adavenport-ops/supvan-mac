@@ -14,7 +14,7 @@ final class DesignerProofViewTests: XCTestCase {
     private func isolatedModel(reportedMM: Double? = 302, probe: DisplayIdentity? = nil) throws -> (DisplayScaleModel, UserDefaults, () -> DisplayScaleModel) {
         let suite = "supvan-proof-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        addTeardownBlock { ThrowawayDefaults.remove(suite) }
         let id = probe ?? macbook
         let make = { DisplayScaleModel(store: .init(defaults: defaults), probe: DisplayProbe(identity: id, reportedWidthMM: reportedMM)) }
         return (make(), defaults, make)
@@ -68,7 +68,9 @@ final class DesignerProofViewTests: XCTestCase {
 
         // Survives a relaunch (a new model over the same defaults) and is specific to this display mode.
         XCTAssertEqual(try XCTUnwrap(remake().scale).pointsPerMillimetre, 5.1, accuracy: 1e-9)
-        let other = DisplayScaleModel(store: .init(defaults: try XCTUnwrap(UserDefaults(suiteName: "supvan-proof-none-\(UUID().uuidString)"))),
+        let otherSuite = "supvan-proof-none-\(UUID().uuidString)"
+        defer { ThrowawayDefaults.remove(otherSuite) }
+        let other = DisplayScaleModel(store: .init(defaults: try XCTUnwrap(UserDefaults(suiteName: otherSuite))),
                                       probe: DisplayProbe(identity: DisplayIdentity(hardwareKey: macbook.hardwareKey, pointsWide: 1728, pointsHigh: 1117, name: "Built-in"),
                                                           reportedWidthMM: 302))
         XCTAssertEqual(try XCTUnwrap(other.scale).basis, .reported)
@@ -93,7 +95,7 @@ final class DesignerProofViewTests: XCTestCase {
     func testCorruptStoredCalibrationFallsBackToTheReportedSize() throws {
         let suite = "supvan-proof-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer { ThrowawayDefaults.remove(suite) }
         defaults.set(Data("{ broken".utf8), forKey: DisplayCalibrationStore.defaultsKey)
         let model = DisplayScaleModel(store: .init(defaults: defaults), probe: DisplayProbe(identity: macbook, reportedWidthMM: 302))
         XCTAssertEqual(try XCTUnwrap(model.scale).basis, .reported)

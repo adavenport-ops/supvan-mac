@@ -29,7 +29,7 @@ final class LabelRequestsAppTests: XCTestCase {
         LabelRequestEnvironment.inbox = RequestInbox(store: RequestInboxStore(directory: support))
         addTeardownBlock {
             LabelRequestEnvironment.inbox = previousInbox
-            defaults.removePersistentDomain(forName: name)
+            ThrowawayDefaults.remove(name)
             _ = chmod(folder.path, 0o755)
             try? FileManager.default.removeItem(at: root)
         }
