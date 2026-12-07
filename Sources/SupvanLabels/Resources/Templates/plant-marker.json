@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "name": "Plant marker",
+  "summary": "A seedling name for the front of a pot or a plant stake.",
+  "lengthMM": 45,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": {
+    "plant": "Sweet basil"
+  },
+  "elements": [
+    {
+      "type": "icon",
+      "x": 14,
+      "y": 24,
+      "size": 48,
+      "name": "home:plant-stake"
+    },
+    {
+      "type": "text",
+      "x": 72,
+      "y": 9,
+      "w": 276,
+      "h": 78,
+      "text": "{{plant}}",
+      "size": 38,
+      "font": "hyperlegible",
+      "align": "center",
+      "fit": true
+    }
+  ]
+}

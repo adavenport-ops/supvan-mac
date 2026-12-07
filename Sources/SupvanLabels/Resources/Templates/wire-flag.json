@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "name": "Wire flag",
+  "summary": "Fold the blank centre around the cord and press the two printed faces together. The same name reads on either side.",
+  "lengthMM": 65,
+  "heightDots": 96,
+  "tape": "continuous",
+  "sample": {
+    "name": "Monitor HDMI"
+  },
+  "elements": [
+    {
+      "type": "text",
+      "x": 12,
+      "y": 10,
+      "w": 164,
+      "h": 76,
+      "text": "{{name}}",
+      "size": 32,
+      "font": "hyperlegible",
+      "align": "center",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 344,
+      "y": 10,
+      "w": 164,
+      "h": 76,
+      "text": "{{name}}",
+      "size": 32,
+      "font": "hyperlegible",
+      "align": "center",
+      "fit": true
+    }
+  ]
+}

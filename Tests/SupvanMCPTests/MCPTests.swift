@@ -125,7 +125,7 @@ final class MCPTests: XCTestCase {
     func testToolList() async throws {
         let r = try await rpc("tools/list")
         let names = r["result"]?["tools"]?.array?.compactMap { $0["name"]?.string }
-        XCTAssertEqual(names, ["list_templates", "inspect_template", "patch_template", "search_household_catalogue", "lookup_household_item", "fill_template_form", "build_patch_panel_strip", "build_household_kit", "search_icons", "printer_status", "preview_label", "batch_contact_sheet", "print_labels", "test_pattern", "confirm_print"])
+        XCTAssertEqual(names, ["list_templates", "inspect_template", "patch_template", "search_household_catalogue", "lookup_household_item", "fill_template_form", "build_patch_panel_strip", "suggest_label_project", "build_household_kit", "search_icons", "printer_status", "preview_label", "batch_contact_sheet", "print_labels", "test_pattern", "confirm_print"])
     }
 
     func testDescribedHouseholdLabelMatchesStagedProofAndConfirmsOnce() async throws {
@@ -315,7 +315,7 @@ final class MCPTests: XCTestCase {
     func testHouseholdIconDiscoveryAndDescribedLabel() async throws {
         let names = try await call("search_icons", ["set": "home", "preview": false])
         XCTAssertEqual(names["content"]?.array?.count, 1)
-        XCTAssertEqual(text(names).split(separator: "\n").count, 13)
+        XCTAssertEqual(text(names).split(separator: "\n").count, 16)
         XCTAssertTrue(text(names).contains("home:pantry-jar"))
         XCTAssertTrue(text(names).contains("home:dishwasher-top-rack"))
         XCTAssertTrue(text(names).contains("home:nut-free"))
