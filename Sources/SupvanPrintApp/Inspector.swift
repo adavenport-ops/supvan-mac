@@ -284,6 +284,8 @@ struct ElementInspector: View {
             TextField("Data", text: b[\.data], axis: .vertical).lineLimit(1...4)
             PositionFields(x: b[\.x], y: b[\.y])
             Stepper("Size \(v.size) dots", value: b[\.size], in: 21...96)
+            Toggle("Reserve QR quiet zone", isOn: b[\.includesQuietZone, default: false])
+                .help("Fit four clear modules around the code inside this layer")
             Picker("Error correction", selection: b[\.ecc, default: "M"]) { ForEach(["L", "M", "Q", "H"], id: \.self) { Text($0).tag($0) } }
                 .pickerStyle(.segmented)
         case .icon(let v):
