@@ -52,6 +52,16 @@ public struct LabelBatch: Sendable {
         public let bitmap: Bitmap
         public let warnings: [String]
         public var copies = 1
+        /// Set when a Date layer opted in to an expiry reminder.
+        public var reminder: ExpiryReminderRequest?
+
+        public init(name: String, bitmap: Bitmap, warnings: [String], copies: Int = 1, reminder: ExpiryReminderRequest? = nil) {
+            self.name = name
+            self.bitmap = bitmap
+            self.warnings = warnings
+            self.copies = copies
+            self.reminder = reminder
+        }
 
         /// The same centred head layout used when the bitmap is queued.
         public func preview(for profile: ProtocolProfile) -> (page: Bitmap, printed: Bitmap?, warnings: [String]) {
@@ -155,8 +165,10 @@ public struct LabelBatch: Sendable {
             throw LabelError.template("Data row \(row) is outside the table")
         }
         do {
-            let result = try Renderer.render(template, record: record(row: row), dateContext: dateContext)
-            return Label(name: "\(template.name) row \(row)", bitmap: result.bitmap, warnings: result.warnings)
+            let record = try record(row: row)
+            let result = try Renderer.render(template, record: record, dateContext: dateContext)
+            return Label(name: "\(template.name) row \(row)", bitmap: result.bitmap, warnings: result.warnings,
+                         reminder: try template.expiryReminder(record: record, dateContext: dateContext))
         } catch {
             throw LabelError.template("Data row \(row) — \(error)")
         }

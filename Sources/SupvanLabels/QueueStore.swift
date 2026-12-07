@@ -31,10 +31,13 @@ public struct SavedLabel: Codable, Equatable, Sendable {
     public var skip: Bool
     public var done: Bool
     public var printedPage: PrintedPage?
+    /// Opt-in expiry reminder chosen on a Date layer. Reprints keep it so the
+    /// scheduler can recognise the label, but never add a second notification.
+    public var reminder: ExpiryReminderRequest?
 
     public init(path: String, name: String, dots: Bitmap? = nil, lengthMM: Int? = nil, requiredTape: TapeKind? = nil,
                 edits: ImageEdits = ImageEdits(),
-                copies: Int? = nil, skip: Bool = false, done: Bool = false) {
+                copies: Int? = nil, skip: Bool = false, done: Bool = false, reminder: ExpiryReminderRequest? = nil) {
         self.path = path
         self.name = name
         self.dots = dots.map(PackedBitmap.init)
@@ -44,6 +47,7 @@ public struct SavedLabel: Codable, Equatable, Sendable {
         self.copies = copies
         self.skip = skip
         self.done = done
+        self.reminder = reminder
     }
 }
 

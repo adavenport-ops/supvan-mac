@@ -87,6 +87,14 @@ Choose **Add Layer → Date** to insert the current date. The date layer's inspe
 
 The canvas updates the date when you open or edit a design. If you leave it open overnight, select the date layer and click **Refresh Date** to update the proof. **Add to Queue → This label** stages the exact date shown on the canvas. A spreadsheet batch captures one date and time for all its rows, and values from spreadsheet cells appear as imported. Use a normal text layer for a fixed calendar date.
 
+### Expiry reminders
+
+Select a date layer and turn on **Remind before expiry** to get one notification on this Mac, at 09:00 local time, the chosen number of days before the date the label prints (0 to 365). Nothing is scheduled while you design or queue. The reminder is set when the printer confirms the label, so a simulator print or a failed print sets none. The first time, macOS asks to allow notifications for Supvan Print.
+
+The notification reads, for example, "Tomato soup expires in 2 days" (the first line of non-date text on the label) and opens that label in **History**. If the reminder moment has already passed, the app says so and sets nothing. With several date layers, only the earliest reminder is set.
+
+A reminder belongs to the label text and its expiry date, so **reprinting** the label from Queue, History or the menu bar never adds a second one. Printing it again with a different lead time updates the existing reminder. **Printer → Expiry reminders** lists what is scheduled, lets you change the lead or cancel one, and **History** shows the state of the selected label with **Cancel Reminder**, **Remind Again** or **Set Reminder**. A cancelled reminder stays cancelled when you reprint. Records are kept in `expiry-reminders.json` beside the print ledger and are dropped 30 days after the expiry date.
+
 Queued and printed labels retain the dated bitmap. Reprint from Queue, History or the menu bar to use the original date, including after you quit and reopen the app.
 
 ## Files and printing

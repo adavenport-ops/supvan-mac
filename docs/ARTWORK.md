@@ -21,6 +21,15 @@ Choose **Between labels** in the file picker or the main print settings.
 - **Timed cut** shows the seconds remaining and the next label after each completed copy. Cut the label during the countdown. The app checks the tape and printer before sending the next copy. Set the wait from 1 to 60 seconds. A timed batch remembers your chosen wait for the next batch. **Pause Countdown** holds the batch at the next copy. **Resume Countdown** starts a full countdown for that copy. Time spent with the Mac asleep does not count towards the wait.
 - **Manual cut** waits for you to cut the label and click **Print Next Label** after each completed copy.
 
+### Sound cues
+
+Choose **Sound cues** in **Print Settings** (Queue) or **Print defaults on this Mac** (Printer) to work at the printer without watching the screen. It is **Off** until you change it.
+
+- **Chimes** plays a chime when the printer has confirmed a label and the batch is waiting for your cut, and when the batch ends. A lower tone marks a fault such as a cover opened mid-batch, a tape mismatch or an unconfirmed print.
+- **Chimes and spoken faults** adds speech: "Printed 3 of 10. Cut now, 5 seconds.", "Batch complete. 12 labels. Cut the last label." and "Printer fault." followed by the printer's reason.
+
+The cue follows the printer's confirmation, not the cut: the app cannot see the scissors, so it signals when a strip is ready. **End Batch**, **Pause**, **Cancel** and switching cues to Off cut off any speech in progress and silence the rest of that batch. Stopping a batch yourself is never announced as a fault. Cues use the Mac's output volume and are silent in the simulator tests.
+
 The last copy ends the batch without a cut prompt. **End Batch** cancels a pending countdown or finishes the copy already in progress, leaving the remaining copies queued. On reopening the app, printed rows remain marked as printed.
 
 ## Export native PNGs offline

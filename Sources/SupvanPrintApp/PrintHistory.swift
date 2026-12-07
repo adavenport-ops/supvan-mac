@@ -81,6 +81,12 @@ struct HistoryBrowserState {
     }
     var copies = 1
 
+    /// A notification click selects its label even when a search was filtering it out.
+    mutating func focus(_ id: HistoryLabel.ID) {
+        query = ""
+        selection = id
+    }
+
     mutating func reconcileSelection(with visibleIDs: [HistoryLabel.ID]) {
         if let selection, visibleIDs.contains(selection) { return }
         selection = visibleIDs.first
@@ -158,6 +164,9 @@ struct PrintHistoryView: View {
             }
             if let feedback {
                 Text(feedback).font(.callout)
+            }
+            if let selected = browser.selection {
+                HistoryReminderRow(label: label, target: ReminderHistoryTarget(batch: selected.batch, position: selected.position))
             }
             HStack {
                 Stepper("Copies: \(browser.copies)", value: $browser.copies, in: 1...99)

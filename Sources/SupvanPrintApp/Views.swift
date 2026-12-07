@@ -120,6 +120,11 @@ struct ContentView: View {
         }
         .background { WorkspaceEditedIndicator(designer: m.designer) }
         .onAppear { if !setupDone { openWindow(id: "setup") } }
+        .onChange(of: m.historyFocus, initial: true) { _, focus in
+            guard let focus else { return }
+            historyBrowser.focus(focus)
+            m.historyFocus = nil
+        }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
         .alert(item: $m.croppedReprint) { item in
             let copies = m.copies(for: item)
@@ -666,6 +671,9 @@ struct BatchResultBanner: View {
                     if let detail = outcome.detail {
                         Text(detail).font(.callout).foregroundStyle(.secondary)
                     }
+                    if let reminder = m.reminderNotice {
+                        Text(reminder).font(.callout).foregroundStyle(.secondary)
+                    }
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 4)
@@ -783,9 +791,11 @@ struct PrintSettingsForm: View {
             Toggle("Length from image", isOn: $m.autoLength)
             Stepper("Length \(m.labelLengthMM) mm", value: $m.labelLengthMM, in: 10...200)
                 .disabled(m.autoLength)
+            StockPresetPicker()
             Stepper("Density \(m.density)", value: $m.density, in: m.profile.densityRange)
             Stepper("Default copies \(m.copies)", value: $m.copies, in: 1...99)
             Stepper("Threshold \(m.threshold)", value: $m.threshold, in: 1...254, step: 8) { _ in m.reloadThreshold() }
+            PrintCuePicker()
         }
         .monospacedDigit()
         .disabled(m.busy || m.servicingPrinter)

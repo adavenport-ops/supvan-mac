@@ -214,6 +214,23 @@ struct ElementInspector: View {
                 }
                 Stepper("Offset: \(date.daysOffset) days", value: dateBinding[\.daysOffset], in: LabelDateField.allowedDayOffsets)
                     .help("Add or subtract calendar days, for example +7 for a use-by date")
+                Toggle("Remind before expiry", isOn: Binding(
+                    get: { date.remindDaysBefore != nil },
+                    set: { on in
+                        var value = date
+                        value.remindDaysBefore = on ? (date.remindDaysBefore ?? 2) : nil
+                        var text = t
+                        text.dateField = value
+                        apply(.text(text))
+                    }))
+                    .help("Schedule one notification on this Mac when the label prints")
+                if let lead = date.remindDaysBefore {
+                    Stepper(lead == 0 ? "Remind on the day" : "Remind \(lead) \(lead == 1 ? "day" : "days") before",
+                            value: dateBinding[\.remindDaysBefore, default: lead],
+                            in: LabelDateField.allowedReminderLeads)
+                    Text("Set when the label prints, at 09:00. Reprints never add another reminder.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Button("Refresh Date", action: refreshDate)
                     .help("Update all date fields in this preview to the Mac’s current date and time")
             } else {

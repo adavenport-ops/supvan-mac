@@ -7,6 +7,9 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- Save named stock presets with a density for a roll's chip ID or a stock size. The app applies a preset only when the printer reports exactly that roll, and otherwise leaves your settings manual. Choose one from Print Settings or the menu bar.
+- Turn on sound cues for hands-free printing: a chime when a printed label is ready to cut, and optionally spoken cut prompts, faults and batch results. Ending or cancelling a batch silences them.
+- Opt in a date layer to an expiry reminder. One local notification is set when the label prints, opens the label in History, and is not repeated by reprints. Change or cancel it in Printer or History.
 - Draw pixel stamps in the Designer (Add Layer → Stamp…). Pencil, eraser, line and rectangle tools, mirroring, a 1-dot speckle cleaner and undo; save stamps to a personal library and insert them as embedded 1:1 image layers.
 - Add decorative frames (Add Layer → Frame): rounded, double line, apothecary notch, dashed cut guide, corner brackets and corner flourish. A frame can follow the label length and is sized inside the printable area. New `frame` template element.
 - Print one sample from a batch and check its fit. Each confirmed sample counts towards the requested copies.
