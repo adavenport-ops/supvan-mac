@@ -2,12 +2,37 @@
 // pixel is a whole printer dot, so text prints crisp at 203 dpi with no
 // thresholding or dithering, and renders identically on macOS and Linux.
 // The tables are a derivative of Inter under the SIL OFL 1.1 (licenses/Inter-OFL.txt).
+// A second family, Hyperlegible, is rasterised from Atkinson Hyperlegible (SIL OFL 1.1,
+// licenses/Atkinson-Hyperlegible-OFL.txt): its 0/O and 1/l/I are drawn to be told apart.
+// Each table holds only the code points its source font drew; `unsupportedCharacters`
+// reports the rest, and drawing them prints "?".
 
 import Foundation
 import SupvanCore
 
 public enum FontWeight: String, Codable, Sendable, CaseIterable {
     case regular, bold
+}
+
+/// A bundled typeface. Stored in templates as `font`; absent means `sans`,
+/// so every layout saved before families existed keeps its dots.
+public enum FontFamily: String, Codable, Sendable, CaseIterable, Identifiable {
+    /// Inter (SIL OFL 1.1). The default.
+    case sans
+    /// Atkinson Hyperlegible (SIL OFL 1.1), drawn for low vision: distinct 0/O, 1/l/I and rounded counters.
+    case hyperlegible
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .sans: return "Sans (Inter)"
+        case .hyperlegible: return "Hyperlegible (Atkinson)"
+        }
+    }
+
+    /// Resource name stem: `label-<stem>-regular.svf`.
+    var resourceStem: String { "label-\(rawValue)" }
 }
 
 public struct Glyph: Sendable {
@@ -34,13 +59,23 @@ public struct FontFace: Sendable {
 
     public func glyph(_ c: Character) -> Glyph? {
         guard let s = c.unicodeScalars.first else { return nil }
-        return glyphs[s.value] ?? glyphs[0x3F] // "?" for anything not in the table
+        if c.unicodeScalars.count == 1 { return glyphs[s.value] ?? glyphs[0x3F] } // "?" for anything not in the table
+        // A base letter plus combining marks ("e" + U+0301): use the precomposed form when the table has it.
+        if let g = precomposed(c) { return g }
+        return glyphs[s.value] ?? glyphs[0x3F]
+    }
+
+    private func precomposed(_ c: Character) -> Glyph? {
+        let composed = String(c).precomposedStringWithCanonicalMapping.unicodeScalars
+        return composed.count == 1 ? glyphs[composed.first!.value] : nil
     }
 
     /// Whether this face contains an exact glyph for `c` without falling back to `?`.
     public func supports(_ c: Character) -> Bool {
         if c == "\n" || c == "\r\n" { return true }
-        return c.unicodeScalars.count == 1 && c.unicodeScalars.allSatisfy { glyphs[$0.value] != nil }
+        // A base letter with combining marks is drawn as itself when the table has the precomposed letter (see `glyph`).
+        if c.unicodeScalars.count > 1 { return precomposed(c) != nil }
+        return c.unicodeScalars.allSatisfy { glyphs[$0.value] != nil }
     }
 
     /// Distinct characters in `text` that are missing from this face and render as `?`.
@@ -60,13 +95,15 @@ public struct FontFace: Sendable {
 }
 
 public final class BitmapFont: Sendable {
+    public let family: FontFamily
     public let weight: FontWeight
     /// Faces by pixel size, ascending.
     public let faces: [FontFace]
 
     public var sizes: [Int] { faces.map(\.pixelSize) }
 
-    public init(data: Data, weight: FontWeight) throws {
+    public init(data: Data, weight: FontWeight, family: FontFamily = .sans) throws {
+        self.family = family
         self.weight = weight
         var r = Reader(bytes: [UInt8](data))
         guard r.bytes.count > 6, Array(r.bytes[0..<4]) == Array("SVF1".utf8) else { throw LabelError.font("not an SVF1 font table") }
@@ -93,14 +130,28 @@ public final class BitmapFont: Sendable {
         faces.last { $0.pixelSize <= size } ?? faces[0]
     }
 
-    public static let bold: BitmapFont = load(.bold)
-    public static let regular: BitmapFont = load(.regular)
-    public static func named(_ w: FontWeight) -> BitmapFont { w == .bold ? bold : regular }
+    public static let bold: BitmapFont = load(.sans, .bold)
+    public static let regular: BitmapFont = load(.sans, .regular)
+    private static let hyperlegibleBold: BitmapFont = load(.hyperlegible, .bold)
+    private static let hyperlegibleRegular: BitmapFont = load(.hyperlegible, .regular)
 
-    private static func load(_ w: FontWeight) -> BitmapFont {
-        guard let url = LabelResources.url("label-sans-\(w.rawValue)", "svf", in: "Resources"),
-              let data = try? Data(contentsOf: url), let f = try? BitmapFont(data: data, weight: w) else {
-            fatalError("SupvanLabels: font table label-sans-\(w.rawValue).svf missing from the bundle")
+    /// The Inter table for `w`, the face every template used before families existed.
+    public static func named(_ w: FontWeight) -> BitmapFont { named(.sans, w) }
+
+    public static func named(_ family: FontFamily, _ w: FontWeight) -> BitmapFont {
+        switch (family, w) {
+        case (.sans, .bold): return bold
+        case (.sans, .regular): return regular
+        case (.hyperlegible, .bold): return hyperlegibleBold
+        case (.hyperlegible, .regular): return hyperlegibleRegular
+        }
+    }
+
+    private static func load(_ family: FontFamily, _ w: FontWeight) -> BitmapFont {
+        let name = "\(family.resourceStem)-\(w.rawValue)"
+        guard let url = LabelResources.url(name, "svf", in: "Resources"),
+              let data = try? Data(contentsOf: url), let f = try? BitmapFont(data: data, weight: w, family: family) else {
+            fatalError("SupvanLabels: font table \(name).svf missing from the bundle")
         }
         return f
     }

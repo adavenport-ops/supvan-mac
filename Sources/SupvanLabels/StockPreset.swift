@@ -36,6 +36,7 @@ public struct StockPreset: Codable, Equatable, Sendable, Identifiable {
     public var id: UUID
     public var name: String
     public var kind: TapeKind
+    public var substrate: PaperSubstrate?
     public var density: Int
     /// A specific roll's 14-hex chip ID. Matches only that roll.
     public var rollTag: String?
@@ -44,10 +45,11 @@ public struct StockPreset: Codable, Equatable, Sendable, Identifiable {
     public var lengthMM: Int?
 
     public init(id: UUID = UUID(), name: String, kind: TapeKind, density: Int, rollTag: String? = nil,
-                widthMM: Int? = nil, lengthMM: Int? = nil) {
+                widthMM: Int? = nil, lengthMM: Int? = nil, substrate: PaperSubstrate? = nil) {
         self.id = id
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         self.kind = kind
+        self.substrate = substrate
         self.density = density
         self.rollTag = rollTag.flatMap { UsageRoll(kind: kind, tag: $0).tag }
         self.widthMM = widthMM
@@ -69,6 +71,7 @@ public struct StockPreset: Codable, Equatable, Sendable, Identifiable {
     public var summary: String {
         var parts = [kind == .dieCut ? "Die-cut" : "Continuous"]
         if let widthMM { parts.append(kind == .dieCut ? "\(widthMM) × \(lengthMM.map(String.init) ?? "?") mm" : "\(widthMM) mm") }
+        if let substrate { parts.append(substrate.title) }
         parts.append("density \(density)")
         if let rollTag { parts.append("roll \(rollTag.suffix(6))") }
         return parts.joined(separator: " · ")

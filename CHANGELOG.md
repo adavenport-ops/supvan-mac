@@ -14,6 +14,11 @@ Versioning: [SemVer](https://semver.org/).
 - Opt in a date layer to an expiry reminder. One local notification is set when the label prints, opens the label in History, and is not repeated by reprints. Change or cancel it in Printer or History.
 - Draw pixel stamps in the Designer (Add Layer → Stamp…). Pencil, eraser, line and rectangle tools, mirroring, a 1-dot speckle cleaner and undo; save stamps to a personal library and insert them as embedded 1:1 image layers.
 - Add decorative frames (Add Layer → Frame): rounded, double line, apothecary notch, dashed cut guide, corner brackets and corner flourish. A frame can follow the label length and is sized inside the printable area. New `frame` template element.
+- Check a label at actual size and on simulated tape with **Proof** in the Designer toolbar (Command-0). Actual size uses the size macOS reports for the display, labelled unverified, or your own calibration against a bank card or ruler, saved per display and resolution. Paper looks (white, clear over light or dark, yellow, pastel) are approximate visual aids and never change the printed dots. [Proof](docs/DESIGNER.md#proof-actual-size-and-tape-look)
+- Choose the **Hyperlegible (Atkinson)** typeface for a text layer, with distinct 0/O and 1/l/I and Latin Extended-A letters (SIL OFL 1.1). Saved labels without a typeface keep using Inter.
+- Text with characters a bundled font lacks now warns instead of silently printing `?`, and decomposed accents (e + combining acute) use the precomposed glyph.
+- **Add Layer → Text as Artwork…** draws accented, Japanese, Chinese, Korean, Arabic, Hebrew and other text the Mac can shape as an image layer of embedded dots. It reports the fonts used and any characters no installed font covers. It does not claim coverage of every language. [Typefaces and other scripts](docs/DESIGNER.md#typefaces-and-other-scripts)
+
 - Print one sample from a batch and check its fit. Each confirmed sample counts towards the requested copies.
 - Choose from six original household pictograms in the Designer and described labels. MCP can browse icon collections and return text-only matches.
 

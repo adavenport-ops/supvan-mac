@@ -74,7 +74,7 @@ public enum Renderer {
     }
 
     static func drawText(_ t: Template.Element.Text, on c: inout Canvas, index: Int) -> [String] {
-        let font = BitmapFont.named(t.weight ?? .bold)
+        let font = BitmapFont.named(t.font ?? .sans, t.weight ?? .bold)
         var face = font.face(atMost: t.size)
         var lines = wrap(t.text, face: face, width: t.w)
         func fits(_ f: FontFace, _ ls: [String]) -> Bool {
@@ -92,7 +92,7 @@ public enum Renderer {
         if !unsupported.isEmpty {
             let list = unsupported.prefix(6).map(String.init).joined(separator: " ")
             let plural = unsupported.count == 1 ? "" : "s"
-            warnings.append("Text \(index + 1) contains unsupported glyph\(plural) (\(list)) that will print as ?")
+            warnings.append("Text \(index + 1) contains unsupported glyph\(plural) (\(list)\(unsupported.count > 6 ? " …" : "")) that will print as ?. In the Mac app, Add Layer > Text as Artwork… draws other scripts")
         }
         if !fits(face, lines) {
             warnings.append("Text \(index + 1) (\"\(t.text.prefix(24))\") does not fit its \(t.w) x \(t.h) dot box at \(face.pixelSize) px; it is clipped")

@@ -10,8 +10,16 @@ import UniformTypeIdentifiers
 // inspector, and an icon picker. What the canvas shows is the Renderer's
 // bitmap, so it is exactly what prints; dots the head can't print are tinted.
 
+enum DesignerCanvasPage: String, CaseIterable, Identifiable {
+    case edit = "Edit"
+    case proof = "Proof"
+    case compare = "Compare"
+    var id: Self { self }
+}
+
 @MainActor
 final class DesignerModel: ObservableObject {
+    @Published var canvasPage = DesignerCanvasPage.edit
     @Published var editor = TemplateEditor(Template(name: "Untitled", lengthMM: 50, elements: [])) {
         didSet {
             if editor.template != oldValue.template { rerender() }
@@ -250,6 +258,13 @@ final class DesignerModel: ObservableObject {
         } catch { problems = ["\(error)"] }
     }
 
+    /// Place shaped text (already embedded dots) as an ordinary image layer, left-aligned and vertically centred.
+    func addTextArtwork(_ bitmap: Bitmap) {
+        let x = max(0, min(8, template.widthDots - bitmap.width))
+        let y = max(0, (template.heightDots - bitmap.height) / 2)
+        editor.add(.image(.init(x: x, y: y, bitmap: PackedBitmap(bitmap))))
+    }
+
     func open() {
         let p = NSOpenPanel()
         p.allowedContentTypes = [.json]
@@ -396,10 +411,12 @@ struct DesignerView: View {
     @State private var showTemplateLibrary = false
     @State private var libraryBackupAction: TemplateLibrarySheet.BackupAction?
     @State private var showSaveToLibrary = false
+    @State private var showTextArtwork = false
     @State private var spreadsheetReview: SpreadsheetReview?
     @FocusState private var canvasFocused: Bool
 
     private func addLayer(_ kind: String) {
+        m.canvasPage = .edit
         m.add(kind)
         canvasFocused = true
     }
@@ -407,13 +424,17 @@ struct DesignerView: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                DesignCanvas(m: m, focused: $canvasFocused)
-                Divider()
-                ProblemBar(problems: m.problems)
+                DesignCanvas(m: m, substrate: $app.proofSubstrate, focused: $canvasFocused)
+                if m.canvasPage != .proof || !m.problems.isEmpty {
+                    Divider()
+                    ProblemBar(problems: m.problems)
+                }
             }
             .frame(minWidth: 520)
-            Inspector(m: m, focusCanvas: { canvasFocused = true })
-                .frame(minWidth: 280, idealWidth: 300, maxWidth: 380)
+            if m.canvasPage != .proof {
+                Inspector(m: m, focusCanvas: { canvasFocused = true })
+                    .frame(minWidth: 280, idealWidth: 300, maxWidth: 380)
+            }
         }
         .defaultFocus($canvasFocused, true)
         .onChange(of: app.pendingTemplate, initial: true) { _, _ in app.openPendingTemplate() }
@@ -444,6 +465,8 @@ struct DesignerView: View {
                     Button { addLayer("text") } label: { Label("Text", systemImage: "textformat") }
                     Button { addLayer("date") } label: { Label("Date", systemImage: "calendar") }
                     Button { m.importImage(threshold: app.threshold); canvasFocused = true } label: { Label("Image…", systemImage: "photo") }
+                    Button { showTextArtwork = true } label: { Label("Text as Artwork…", systemImage: "textformat.abc") }
+                        .help("Draw text in any script the Mac's fonts cover as printer dots")
                     Button { showIcons = true } label: { Label("Icon…", systemImage: "star.square") }
                     Button { showStamps = true } label: { Label("Stamp…", systemImage: "pencil.and.scribble") }
                     Button { showRatingMarks = true } label: { Label("Rating Marks…", systemImage: "flame") }
@@ -483,6 +506,11 @@ struct DesignerView: View {
                     .popover(isPresented: $showScanProof) {
                         ScanProofView(template: m.template, record: m.previewRecord, profile: m.profile)
                     }
+                Divider()
+                Button { m.canvasPage = .proof } label: { Label("Proof", systemImage: "ruler").labelStyle(.titleAndIcon) }
+                    .keyboardShortcut("0")
+                    .accessibilityLabel("Proof")
+                    .help("Check the label at actual size on this display and on simulated tape (Command-0)")
                 Divider()
                 Menu {
                     Button("This label") { m.addToQueue(app) }
@@ -530,6 +558,12 @@ struct DesignerView: View {
         .sheet(isPresented: $showRatingMarks) {
             RatingMarksSheet(template: m.template) { icons, text, size, spacing, invert in
                 m.insertRatingMarks(icons: icons, text: text, size: size, spacing: spacing, invert: invert)
+                canvasFocused = true
+            }
+        }
+        .sheet(isPresented: $showTextArtwork) {
+            TextArtworkSheet { bitmap in
+                m.addTextArtwork(bitmap)
                 canvasFocused = true
             }
         }
@@ -590,10 +624,10 @@ enum DesignerZoom: Hashable {
 
 /// The design raster, selection outlines and pointer all use the same display scale.
 struct DesignCanvas: View {
-    @State private var comparing = false
     @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguishShapes
     @Environment(\.colorSchemeContrast) private var contrast
     @ObservedObject var m: DesignerModel
+    @Binding var substrate: PaperSubstrate
     @FocusState.Binding var focused: Bool
     @State private var pointer: PointerInteraction?
 
@@ -606,9 +640,8 @@ struct DesignCanvas: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Picker("Designer canvas", selection: $comparing) {
-                    Text("Edit").tag(false)
-                    Text("Compare").tag(true)
+                Picker("Designer canvas", selection: $m.canvasPage) {
+                    ForEach(DesignerCanvasPage.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Spacer()
@@ -616,7 +649,10 @@ struct DesignCanvas: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
             Divider()
-            if comparing {
+            if m.canvasPage == .proof {
+                DesignerProofView(m: m, substrate: $substrate)
+                    .onExitCommand { m.canvasPage = .edit }
+            } else if m.canvasPage == .compare {
                 if let original = m.originalProof, let current = try? m.renderedPreview().bitmap {
                     DesignerProofPicker(original: original, current: current, isSaved: m.fileURL != nil,
                                         layout: LabelLayout(labelLengthMM: m.template.lengthMM, profile: m.profile))
@@ -723,7 +759,7 @@ struct DesignCanvas: View {
                 .padding(8)
             }
         }
-        .onChange(of: m.documentID) { _, _ in comparing = false }
+        .onChange(of: m.documentID) { _, _ in m.canvasPage = .edit }
     }
 
     private func label(at z: CGFloat) -> some View {

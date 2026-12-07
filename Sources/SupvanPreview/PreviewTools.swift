@@ -41,6 +41,7 @@ extension PreviewService {
         switch t.state {
         case .pending: return t.isExpired(at: now) ? "expired" : "pending"
         case .claimed: return "claimed"
+        case .simulated: return "simulated"
         case .printed: return "printed"
         case .uncertain: return "uncertain"
         case .declined: return "declined"

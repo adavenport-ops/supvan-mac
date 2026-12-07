@@ -261,7 +261,7 @@ public final class PreviewService: @unchecked Sendable {
 
     private func receipt(_ id: UUID, _ body: JSON, tenant: String, now: Date) -> HTTPResponse {
         guard let s = body["status"]?.string, let status = ReceiptStatus(rawValue: s) else {
-            return .error(400, "bad_request", "status is printed, uncertain or declined.")
+            return .error(400, "bad_request", "status is printed, simulated, uncertain or declined.")
         }
         var completed: Int?
         if let c = body["completedCopies"] {

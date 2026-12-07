@@ -24,7 +24,8 @@ extension AppModel {
     /// The preset in force, or nil once density has been changed by hand.
     var activeStockPreset: StockPreset? {
         guard let id = activeStockPresetID, let preset = stockPresets.preset(id: id),
-              density == preset.density(within: profile.densityRange) else { return nil }
+              density == preset.density(within: profile.densityRange),
+              preset.substrate == nil || proofSubstrate == preset.substrate else { return nil }
         return preset
     }
 
@@ -66,7 +67,8 @@ extension AppModel {
         let existing = stockPresets.presets.first { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
         let preset = StockPreset(id: existing?.id ?? UUID(), name: trimmed, kind: stock?.kind ?? tapeKind, density: density,
                                  rollTag: thisRoll ? stock?.tag : nil,
-                                 widthMM: stock?.widthMM, lengthMM: stock.flatMap { $0.kind == .dieCut ? $0.lengthMM : nil })
+                                 widthMM: stock?.widthMM, lengthMM: stock.flatMap { $0.kind == .dieCut ? $0.lengthMM : nil },
+                                 substrate: proofSubstrate)
         guard commitStockPresets({ try $0.save(preset) }) else { return false }
         activeStockPresetID = preset.id
         stockPresetNotice = "Saved “\(preset.name)”: \(preset.summary)."
@@ -95,6 +97,7 @@ extension AppModel {
     }
 
     private func use(_ preset: StockPreset) {
+        if let substrate = preset.substrate { proofSubstrate = substrate }
         density = preset.density(within: profile.densityRange)
         if detectedStock == nil { tapeKind = preset.kind }
         activeStockPresetID = preset.id

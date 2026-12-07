@@ -6,6 +6,37 @@ Choose **Designer** in the main window or press Shift-Command-D. You can visit Q
 
 The canvas shows the 1-bit bitmap the printer receives. **Fit to Window** shows the whole label as you resize the window or inspector. Choose a fixed magnification up to 12× to inspect a detail. Red marks dots the head cannot print: one column at each end on the default e-series profile, or 16 columns and four rows on g15. The grid appears at six points per dot, with a darker line every millimetre.
 
+Use **Edit**, **Proof** and **Compare** above the canvas to switch views in the same window. Proof uses the width of the workspace for the actual-size preview. Return to Edit to continue with the same layers and field values.
+
+## Proof: actual size and tape look
+
+Choose **Proof** in the toolbar (Command-0). It opens a separate sheet over the editor, so it never changes the design, the dots or the Inspector.
+
+**Actual size** draws the label at its printed length on the display the window is on, with a millimetre ruler above it and a 20 mm bar below to hold a real ruler against. **2×** and **4×** magnify the physical size, and **Fit** fills the window. Drag across the label to measure it in printed millimetres. The printed size is exact (8 dots to the millimetre); what is uncertain is the screen.
+
+The proof says where its screen size came from, and never calls it verified:
+
+- **Reported by macOS.** Many displays, especially external monitors, report a wrong physical size. If macOS reports none, or one that cannot be a computer display, Actual Size is withheld and the proof shows Fit until you calibrate.
+- **Calibrated.** Choose **Calibrate…**, hold a bank card (85.60 mm wide) or a ruler flat against the screen and adjust the drawn shape until it matches edge to edge. Your measurement is saved for that display at its current resolution, so a different "looks like" resolution or another monitor asks again. **Use macOS Size** forgets it. The status line then reads "Calibrated against … This is your measurement; it is not independently verified." Check the 20 mm bar against a ruler afterwards.
+
+**Paper** simulates tape for a visual check of colour and contrast: white, clear tape over a light or a dark surface, yellow, pastel pink and pastel blue. **Raw dots** shows only the black and white dots the printer receives. Both draw from the label's 1-bit bitmap without altering it, and the queued and printed dots are the same either way.
+
+The Paper colours are approximate screen colours for visual inspection. They were not measured from any roll, and the look does not model burn density, heat spread or the printer's contrast, so it cannot tell you a density setting is right. A combination with low simulated contrast, such as dark ink on clear tape over a dark surface, is flagged. Confirm anything that matters on a real label.
+
+## Typefaces and other scripts
+
+The text inspector's **Typeface** picks the bundled bitmap font: **Sans (Inter)**, the default, or **Hyperlegible (Atkinson)**, drawn so that 0 and O, and 1, l and I, look different. Use it for Wi-Fi keys, serial numbers and low-vision labels. Hyperlegible also covers more of Latin Extended-A than Sans does (for example the Polish Ł). A saved label without a typeface keeps drawing in Sans.
+
+Both fonts cover Latin letters and a few common symbols, not other scripts. When text has a character the chosen font does not have, the problem bar lists it, because it prints as `?`. For anything else, use **Add Layer → Text as Artwork…**:
+
+1. Type the text. Choose a font or leave **Automatic**, set the size in dots, and for Japanese, Chinese or Korean set the language so shared characters take the right regional shapes.
+2. The preview shows the dots. It names the fonts the Mac used, notes right-to-left runs, and warns if no installed font has some character.
+3. **Add Layer** places an image layer of exactly those dots.
+
+The Mac shapes the text (Arabic letters join and run right to left, ligatures form, Japanese, Chinese and Korean text picks installed fonts) and draws it once at the final size. The layer is ordinary embedded artwork: it prints the same from the CLI and MCP server, and reopening needs no font, but it is no longer editable text. Edit the text by adding a new layer.
+
+This is not coverage of every language. It handles what the Mac's installed fonts and text engine can shape; thin strokes in complex scripts can break up below about 20 dots; and none of it has been compared against a printed label. Read the proof at actual size first.
+
 ## Fit a label to a vial
 
 Open **Designer → Inspector → Label → Fit to Container…**. Enter the outside diameter or wrap a paper strip around the straight body, mark where the ends meet and enter the measured circumference. Enter the height between the shoulder and the rounded base, the physical tape width and the minimum gap you want between the cut ends. The default gap is 3 mm. On the E11, a 15 mm roll still needs a 15 mm straight wall even if your artwork occupies only 11 mm.
@@ -167,3 +198,7 @@ Open **File → Household Kits…**, the menu bar extra, or **Add to Queue → H
 Use the **Label** inspector for stock, dimensions and field values. **Layers** lists the stack from front to back and shows controls for the selection. With the canvas focused, press **]** for the next layer or **[** for the previous one. Arrow keys move the selection by one dot, or one millimetre with Shift. Layer rows expose their type, contents, position and size to VoiceOver. Hatched bands mark the printer’s unprintable area.
 
 Switch the canvas to **Compare** to inspect the original and current artwork at the same scale. Separate added-ink and removed-ink proofs include changes beyond the end of a shortened label. Saving establishes the new comparison baseline. When the most recent physical print in History includes a complete stored page, choose **Compare with → Last print** to compare the current layout with the dots sent for that label. Short artwork is centred on its full tape page for this comparison.
+
+## Recover a stopped batch
+
+If a copy starts and the printer stops responding, the Queue row asks you to count the usable copies from that run. Enter the count and choose **Keep … in queue** or **Mark complete**. A restart preserves the review and the remaining quantity. Resuming is a separate print action. The roll ledger and History retain the printer-confirmed counts.

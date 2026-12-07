@@ -110,11 +110,17 @@ final class StockCuesReminderTests: XCTestCase {
         XCTAssertEqual(app.detectedStock?.tag, chipA)
         XCTAssertNil(app.stockPresetNotice, "No presets yet, nothing to announce")
 
+        app.proofSubstrate = .clearOnLight
         app.density = 8
         XCTAssertTrue(app.saveStockPreset(named: " 12 mm Clear Cable ", thisRoll: true))
         let preset = try XCTUnwrap(app.stockPresets.presets.first)
         XCTAssertEqual(preset.name, "12 mm Clear Cable")
         XCTAssertEqual(preset.rollTag, chipA)
+        XCTAssertEqual(preset.substrate, .clearOnLight)
+        app.proofSubstrate = .yellowTape
+        XCTAssertNil(app.activeStockPreset)
+        XCTAssertTrue(app.applyStockPreset(preset.id))
+        XCTAssertEqual(app.proofSubstrate, .clearOnLight)
         XCTAssertEqual(app.activeStockPreset, preset)
 
         // A manual change leaves the preset behind instead of silently overriding the operator.

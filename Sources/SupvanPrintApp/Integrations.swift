@@ -25,12 +25,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationDidBecomeActive(_ notification: Notification) {
         QuickLabelController.shared.app?.refreshPrintUsage()
         QuickLabelController.shared.app?.refreshHistory()
+        QuickLabelController.shared.app?.refreshCachedTelemetry()
         QuickLabelController.shared.app?.refreshPersonalTemplates()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(historyDidChange(_:)),
                                                            name: QueueStore.historyChanged, object: nil, suspensionBehavior: .deliverImmediately)
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(handoverRequested(_:)),
+                                                           name: PrinterHandoverCoordinator.handoverRequestedNotification, object: nil, suspensionBehavior: .deliverImmediately)
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(handoverReleased(_:)),
+                                                           name: PrinterHandoverCoordinator.handoverReleasedNotification, object: nil, suspensionBehavior: .deliverImmediately)
         NSApp.servicesProvider = ServiceProvider()
         NSUpdateDynamicServices()
         if !RuntimeEnvironment.isTesting, Bundle.main.bundleIdentifier != nil {
@@ -50,6 +55,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     @objc private func historyDidChange(_ notification: Notification) {
         Task { @MainActor in QuickLabelController.shared.app?.refreshHistory() }
+    }
+
+    @objc private func handoverRequested(_ notification: Notification) {
+        Task { @MainActor in await QuickLabelController.shared.app?.handleHandoverRequested() }
+    }
+
+    @objc private func handoverReleased(_ notification: Notification) {
+        Task { @MainActor in await QuickLabelController.shared.app?.handleHandoverReleased() }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
