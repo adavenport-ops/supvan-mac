@@ -62,6 +62,9 @@ enum Snapshots {
                 DesignerComparisonView(original: original, current: draft.bitmap, originalTitle: "Original design")
             }
         }
+        m.designer.canvasPage = .proof
+        await shot("designer-inline-proof", CGSize(width: 960, height: 560)) { ContentView() }
+        m.designer.canvasPage = .edit
         await shot("scan-proof", CGSize(width: 440, height: 420)) {
             ScanProofView(template: m.designer.template, record: m.designer.previewRecord, profile: m.profile)
         }
