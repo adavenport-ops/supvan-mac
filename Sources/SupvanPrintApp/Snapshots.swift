@@ -173,6 +173,29 @@ enum Snapshots {
         await shot("household-kits", CGSize(width: 600, height: 590)) {
             HouseholdKitsView(profile: .eSeries, gapMM: 0) { _, _ in }
         }
+        let formFolder = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-form-snapshots-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: formFolder) }
+        let formLibrary = PersonalTemplateLibrary(directory: formFolder)
+        if let jar = StarterTemplates.named("pantry-jar") { _ = try? formLibrary.save(jar, pinned: true) }
+        let strip = try? PatchPanelStrip.template(for: .init(ports: 12, pitchHundredthsMM: 1450),
+                                                  labels: ["NAS-01", "NAS-02", "Switch 1", "Switch 2", "Mic 1", "Mic 2"])
+        if let strip { _ = try? formLibrary.save(strip, overwrite: false) }
+        let incomplete = FormStationModel(library: formLibrary, initial: "my:pantry-jar")
+        incomplete.values["item"] = "Plain flour"
+        await shot("form-station-incomplete", CGSize(width: 900, height: 640)) { FormStationView(model: incomplete) }
+        let ready = FormStationModel(library: formLibrary, initial: "radio-unit-tag")
+        ready.values = ["unit": "R-07", "channel": "Channel 4", "holder": "Front desk"]
+        ready.copiesText = "6"
+        await shot("form-station", CGSize(width: 900, height: 640)) { FormStationView(model: ready) }
+        let oversized = FormStationModel(library: formLibrary, initial: "radio-unit-tag")
+        oversized.values = ["unit": String(repeating: "R", count: 160), "channel": "Channel 4", "holder": ""]
+        await shot("form-station-blocked", CGSize(width: 900, height: 640)) { FormStationView(model: oversized) }
+        if let id = formLibrary.list().first(where: { $0.template.name.hasPrefix("Patch panel") })?.id {
+            let panel = FormStationModel(library: formLibrary, initial: id)
+            panel.values["port_03"] = "Switch 1"
+            await shot("form-station-patch-panel", CGSize(width: 900, height: 640)) { FormStationView(model: panel) }
+        }
+        await shot("patch-panel-strip", CGSize(width: 700, height: 640)) { PatchPanelStripView() }
         let stamp = StampEditorModel(store: StampStore(url: dir.appendingPathComponent("snapshot-stamps.json")))
         stamp.editor.beginStroke(.rectangle, at: 6, 6)
         stamp.editor.continueStroke(to: 25, 25)

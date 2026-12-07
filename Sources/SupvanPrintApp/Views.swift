@@ -131,6 +131,12 @@ struct ContentView: View {
             m.historyFocus = nil
         }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
+        .sheet(item: $m.formStationRoute) { route in
+            switch route.kind {
+            case .fill(let reference): FormStationView(reference: reference, library: m.templateLibrary).environmentObject(m)
+            case .patchStrip: PatchPanelStripView().environmentObject(m)
+            }
+        }
         .sheet(item: $m.captureTrayRequest) { request in
             let choices = CaptureImportModel.templateChoices(from: m)
             let captureModel = CaptureImportModel(
