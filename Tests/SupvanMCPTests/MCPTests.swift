@@ -103,6 +103,42 @@ final class MCPTests: XCTestCase {
         XCTAssertTrue(backend.printer.writes.isEmpty)
     }
 
+    func testProjectSetPreviewEditAndConfirmUseReviewedCopies() async throws {
+        let args: [String: JSON] = ["project": "organising my pantry", "items": [
+            ["name": "Flour", "copies": 2], ["name": " flour "], ["name": "Tea", "include": false]
+        ]]
+        let preview = try await call("build_project_label_set", .object(args))
+        let plan = try JSON.parse(Data(text(preview).utf8))
+        XCTAssertEqual(plan["label_count"], 2)
+        XCTAssertEqual(plan["tape_mm"], 90)
+        XCTAssertEqual(plan["items"]?.array?[1]["duplicate_of"], 1)
+        XCTAssertEqual(plan["proof_order"], [1])
+        XCTAssertEqual(preview["content"]?.array?.last?["type"], "image")
+        XCTAssertEqual(tools.pendingCount, 0)
+
+        let receipt = try XCTUnwrap(plan["review_id"])
+        var edited = args
+        edited["items"] = [["name": "Tea", "copies": 3]]
+        edited["stage"] = true
+        edited["review_id"] = receipt
+        let stale = try await call("build_project_label_set", .object(edited))
+        XCTAssertEqual(stale["isError"], true)
+        var approval = args
+        approval["stage"] = true
+        approval["review_id"] = receipt
+        let staged = try await call("build_project_label_set", .object(approval))
+        XCTAssertEqual(staged["isError"], false, text(staged))
+        XCTAssertEqual(tools.pendingCount, 1)
+        XCTAssertTrue(backend.printer.writes.isEmpty)
+
+        let message = text(staged)
+        let range = try XCTUnwrap(message.range(of: #"job_id "([0-9a-f]{8})""#, options: .regularExpression))
+        let job = String(message[range].dropFirst(8).dropLast())
+        let confirmed = try await call("confirm_print", ["job_id": .string(job), "confirm": true])
+        XCTAssertEqual(confirmed["isError"], false, text(confirmed))
+        XCTAssertEqual(backend.printer.events.filter { $0.hasPrefix("cmd 13 ") }.count, 2)
+    }
+
     func testInitializeAndErrors() async throws {
         let r = try await rpc("initialize", ["protocolVersion": "2025-06-18", "capabilities": [:], "clientInfo": ["name": "t", "version": "1"]])
         XCTAssertEqual(r["result"]?["protocolVersion"], "2025-06-18")
@@ -125,7 +161,7 @@ final class MCPTests: XCTestCase {
     func testToolList() async throws {
         let r = try await rpc("tools/list")
         let names = r["result"]?["tools"]?.array?.compactMap { $0["name"]?.string }
-        XCTAssertEqual(names, ["list_templates", "inspect_template", "patch_template", "search_household_catalogue", "lookup_household_item", "fill_template_form", "build_patch_panel_strip", "suggest_label_project", "build_household_kit", "search_icons", "printer_status", "preview_label", "batch_contact_sheet", "print_labels", "test_pattern", "confirm_print"])
+        XCTAssertEqual(names, ["list_templates", "inspect_template", "patch_template", "search_household_catalogue", "lookup_household_item", "fill_template_form", "build_patch_panel_strip", "suggest_label_project", "build_project_label_set", "build_household_kit", "search_icons", "printer_status", "preview_label", "batch_contact_sheet", "print_labels", "test_pattern", "confirm_print"])
     }
 
     func testDescribedHouseholdLabelMatchesStagedProofAndConfirmsOnce() async throws {

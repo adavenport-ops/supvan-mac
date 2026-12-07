@@ -106,6 +106,38 @@ final class PreviewServiceTests: XCTestCase {
         XCTAssertTrue(r.text.contains("Missing field"), r.text)
     }
 
+    func testProjectSetHandoffPreservesExactDotsAndPerRowQuantities() async throws {
+        let env = try Env()
+        let args: JSON = ["project": "I’m organising my pantry", "items": [
+            ["name": "Red lentils", "detail": "Dry goods", "copies": 2],
+            ["name": "Flour"], ["name": " flour "]
+        ]]
+        let preview = await env.tool("build_project_label_set", args)
+        XCTAssertFalse(preview.isError, preview.text)
+        let plan = try JSON.parse(Data(preview.text.utf8))
+        XCTAssertEqual(plan["label_count"], 3)
+        XCTAssertEqual(plan["tape_mm"], 135)
+        XCTAssertEqual(preview.images.count, 1)
+        let before = await env.request("GET", "/bridge/v1/jobs", token: Env.homeBridge)
+        XCTAssertEqual(before.body?["jobs"]?.array?.count, 0)
+        let receipt = try XCTUnwrap(plan["review_id"])
+        let staged = await env.tool("build_project_label_set", args.merging(["stage": true, "review_id": receipt]))
+        XCTAssertFalse(staged.isError, staged.text)
+        XCTAssertEqual(try JSON.parse(Data(staged.text.utf8))["printed"], false)
+        let list = await env.request("GET", "/bridge/v1/jobs", token: Env.homeBridge)
+        let tickets = try XCTUnwrap(list.body?["jobs"]?.array)
+        let direct = try ProjectLabelSet.review(project: "I’m organising my pantry", items: [
+            .init(name: "Red lentils", detail: "Dry goods", copies: 2), .init(name: "Flour"), .init(name: " flour ")
+        ])
+        XCTAssertEqual(tickets.count, direct.selected.count)
+        for row in direct.selected {
+            let label = try XCTUnwrap(row.label)
+            let ticket = try XCTUnwrap(tickets.first { $0["name"]?.string == label.name })
+            XCTAssertEqual(ticket["copies"]?.int, label.copies)
+            XCTAssertEqual(try bitmap(of: ticket["dots"]), label.bitmap)
+        }
+    }
+
     // MARK: Surface
 
     func testToolListHasNoPrintingAndNoPathInputs() async throws {
@@ -115,7 +147,7 @@ final class PreviewServiceTests: XCTestCase {
         let names = tools.compactMap { $0["name"]?.string }
         XCTAssertFalse(names.contains("confirm_print"))
         XCTAssertFalse(names.contains { $0.contains("print") && $0 != "preview_label" } , "\(names)")
-        XCTAssertEqual(Set(names), ["suggest_label_project", "list_templates", "search_icons", "preview_label", "stage_remote_job", "job_status", "revoke_job", "create_share_link", "revoke_share_link"])
+        XCTAssertEqual(Set(names), ["suggest_label_project", "build_project_label_set", "list_templates", "search_icons", "preview_label", "stage_remote_job", "job_status", "revoke_job", "create_share_link", "revoke_share_link"])
         let forbidden: Set<String> = ["path", "paths", "folder", "data", "url", "uri", "file", "template", "sheet", "image_url"]
         for t in tools {
             guard case .object(let props)? = t["inputSchema"]?["properties"] else { continue }
