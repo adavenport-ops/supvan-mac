@@ -23,7 +23,7 @@ final class CaptureImportFlowTests: XCTestCase {
 
     override func tearDownWithError() throws {
         if let defaultsSuite {
-            defaults?.removePersistentDomain(forName: defaultsSuite)
+            ThrowawayDefaults.remove(defaultsSuite)
         }
         if let tempDir {
             try? FileManager.default.removeItem(at: tempDir)

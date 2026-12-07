@@ -11,7 +11,7 @@ final class PrinterAlignmentTests: XCTestCase {
     func testPreferencesArePerPrinterAndSimulatorWithClampedRangeAndReset() throws {
         let suite = "SupvanAlignmentTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer { ThrowawayDefaults.remove(suite) }
         var store = PrinterAlignmentStore(defaults: defaults)
         let a = AlignmentTarget.printer(UUID()), b = AlignmentTarget.printer(UUID())
         store[a] = PrinterAlignment(enabled: true, horizontal: 50, vertical: -50)
@@ -32,7 +32,7 @@ final class PrinterAlignmentTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let suite = "SupvanAlignmentTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer { ThrowawayDefaults.remove(suite) }
         let app = AppModel(persist: false, log: FrameLogFile(url: directory.appendingPathComponent("frames.log")),
                            printDefaults: defaults)
         app.forceSimulator = true

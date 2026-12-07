@@ -18,7 +18,7 @@ final class SensitiveLabelAppTests: XCTestCase {
     private func makeIsolatedDefaults() -> UserDefaults {
         let suite = "supvan-sensitive-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        addTeardownBlock { ThrowawayDefaults.remove(suite) }
         return defaults
     }
 

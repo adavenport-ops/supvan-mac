@@ -15,7 +15,7 @@ final class PrinterDoctorAppTests: XCTestCase {
         let suiteName = "supvan-doctor-test-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         addTeardownBlock {
-            defaults.removePersistentDomain(forName: suiteName)
+            ThrowawayDefaults.remove(suiteName)
             try? FileManager.default.removeItem(at: dir)
         }
         let model = AppModel(

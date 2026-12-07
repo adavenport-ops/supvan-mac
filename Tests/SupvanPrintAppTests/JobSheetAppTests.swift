@@ -25,7 +25,7 @@ final class JobSheetAppTests: XCTestCase {
         let suite = "supvan-jobsheet-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock {
-            defaults.removePersistentDomain(forName: suite)
+            ThrowawayDefaults.remove(suite)
             try? FileManager.default.removeItem(at: directory)
         }
         return Rig(directory: directory, defaults: defaults, suite: suite)

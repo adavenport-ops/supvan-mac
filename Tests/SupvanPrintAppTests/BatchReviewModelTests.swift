@@ -61,7 +61,7 @@ final class BatchReviewModelTests: XCTestCase {
     func testQuantityMappingRestoresByNameAndCanBeForgotten() throws {
         let suite = UUID().uuidString
         let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { preferences.removePersistentDomain(forName: suite) }
+        defer { ThrowawayDefaults.remove(suite) }
         func model(_ csv: String) throws -> BatchReviewModel {
             BatchReviewModel(template: template, table: try SpreadsheetTable.parse(csv), values: [:],
                              templateID: "tools", preferences: preferences)
@@ -127,7 +127,7 @@ final class BatchReviewModelTests: XCTestCase {
     func testSuccessfulImportCanRememberOrForgetMatchesAfterColumnReorder() throws {
         let suite = UUID().uuidString
         let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { prefs.removePersistentDomain(forName: suite) }
+        defer { ThrowawayDefaults.remove(suite) }
         let first = try SpreadsheetTable.parse("Display,Barcode\nPliers,P1")
         let second = try SpreadsheetTable.parse("Barcode,Display\nH3,Hammer")
         var review = BatchReviewModel(template: template, table: first, values: [:], templateID: "tools", preferences: prefs)

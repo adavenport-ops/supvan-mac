@@ -104,7 +104,7 @@ final class NestedStripAppTests: XCTestCase {
         let store = QueueStore(directory: tempDir)
         let suiteName = "supvan-nested-strip-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defer { ThrowawayDefaults.remove(suiteName) }
         let model = AppModel(persist: true, store: store, printDefaults: defaults)
         model.forceSimulator = true
         model.tapeKind = .continuous
