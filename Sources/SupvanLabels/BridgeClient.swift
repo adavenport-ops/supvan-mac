@@ -3,6 +3,9 @@
 // credentials out of URLs, logs and error strings.
 
 import Foundation
+#if os(Linux)
+import CBridgeHTTP
+#endif
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -124,6 +127,23 @@ public final class LoopbackBridgeHTTPClient: BridgeTransport, @unchecked Sendabl
             throw BridgeClientError.invalidEndpoint(.nonLoopbackHost(url.host ?? ""))
         }
 
+        #if os(Linux)
+        // FoundationNetworking on Swift 6.2 rejects bracketed IPv6 loopback URLs.
+        // Use the same bounded, proxy-free transport for both Linux address families.
+        let token = credential.rawValue
+        let limit = maxResponseBytes
+        let milliseconds = Int(min(timeoutSeconds, 3600) * 1000)
+        return try await Task.detached {
+            var response = [UInt8](repeating: 0, count: limit), length = 0, status = 0
+            let code = (body ?? Data()).withUnsafeBytes { bytes in
+                supvan_bridge_request(url.absoluteString, method, "Authorization: Bearer " + token,
+                                      bytes.baseAddress, bytes.count, &response, limit, milliseconds, &length, &status)
+            }
+            if code == 1 { throw BridgeClientError.responseTooLarge(limit: limit) }
+            guard code == 0 else { throw BridgeClientError.transport("The local service did not respond.") }
+            return (status, Data(response.prefix(length)))
+        }.value
+        #else
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: timeoutSeconds)
         request.httpMethod = method
         request.setValue("Bearer \(credential.rawValue)", forHTTPHeaderField: "Authorization")
@@ -155,6 +175,7 @@ public final class LoopbackBridgeHTTPClient: BridgeTransport, @unchecked Sendabl
             let task = session.dataTask(with: request)
             task.resume()
         }
+        #endif
     }
 }
 

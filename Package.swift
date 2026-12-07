@@ -30,7 +30,8 @@ let package = Package(
         ),
         .executableTarget(name: "SupvanPrintApp", dependencies: ["SupvanCore", "SupvanLabels", "SupvanMac"]),
         // Templates, text, barcodes, CSV: everything above the encoder. Linux-testable.
-        .target(name: "SupvanLabels", dependencies: ["SupvanCore"], resources: [.copy("Resources")]),
+        .target(name: "CBridgeHTTP", linkerSettings: [.linkedLibrary("curl")]),
+        .target(name: "SupvanLabels", dependencies: ["SupvanCore", .target(name: "CBridgeHTTP", condition: .when(platforms: [.linux]))], resources: [.copy("Resources")]),
         // MCP protocol and printer tools, zero dependencies. Builds and tests on Linux (ADR 0002).
         .target(name: "SupvanMCP", dependencies: ["SupvanCore", "SupvanLabels"]),
         .executableTarget(
