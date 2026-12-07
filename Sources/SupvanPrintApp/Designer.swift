@@ -22,6 +22,7 @@ final class DesignerModel: ObservableObject {
     @Published private(set) var bitmap = Bitmap(width: 400, height: 96, data: [UInt8](repeating: 0, count: 400 * 96))
     @Published private(set) var problems: [String] = []
     private var rendered = Result<RenderResult, Error>.failure(LabelError.template("The label preview is unavailable."))
+    @Published private(set) var originalProof: Bitmap?
     @Published var fileURL: URL?
     private(set) var documentID = UUID()
     struct DraftRequest: Identifiable {
@@ -125,6 +126,7 @@ final class DesignerModel: ObservableObject {
         editor.load(t)
         values = [:]
         fileURL = url
+        originalProof = try? renderedPreview().bitmap
     }
 
     func applyDescription(_ draft: Template, replacing original: Template, document: UUID) throws {
@@ -245,6 +247,7 @@ final class DesignerModel: ObservableObject {
             try saved.encoded().write(to: url, options: .atomic)
             savedFieldEdits.merge(values) { _, typed in typed }
             baseline = saved
+            originalProof = try? renderedPreview().bitmap
             fileURL = url
             return true
         } catch {
@@ -434,6 +437,7 @@ enum DesignerZoom: Hashable {
 
 /// The design raster, selection outlines and pointer all use the same display scale.
 struct DesignCanvas: View {
+    @State private var comparing = false
     @ObservedObject var m: DesignerModel
     @FocusState.Binding var focused: Bool
     @State private var pointer: PointerInteraction?
@@ -446,83 +450,113 @@ struct DesignCanvas: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            GeometryReader { viewport in
-                let scale = m.zoom.pointsPerDot(width: m.bitmap.width, height: m.bitmap.height, viewport: viewport.size)
-                ScrollView([.horizontal, .vertical]) {
-                    label(at: scale)
-                        .padding(DesignerZoom.canvasPadding)
-                        .frame(minWidth: viewport.size.width, minHeight: viewport.size.height)
-                }
-            }
-            .background {
-                Color(nsColor: .underPageBackgroundColor).onTapGesture {
-                    m.editor.select(nil)
-                    focused = true
-                }
-            }
-            .focusable()
-            .focused($focused)
-            .focusEffectDisabled()
-            .onCommand(#selector(NSResponder.selectAll(_:))) {
-                m.editor.selectAll()
-            }
-            .onCopyCommand(perform: copyAction)
-            .onPasteCommand(of: [DesignerModel.layerType]) { (providers: [NSItemProvider]) in
-                if let provider = providers.first { m.pasteLayers(from: provider) }
-            }
-            .onKeyPress(phases: [.down, .repeat]) { press in
-                let step = press.modifiers.contains(.shift) ? 8 : 1
-                switch press.key {
-                case .leftArrow: m.editor.nudge(dx: -step, dy: 0)
-                case .rightArrow: m.editor.nudge(dx: step, dy: 0)
-                case .upArrow: m.editor.nudge(dx: 0, dy: -step)
-                case .downArrow: m.editor.nudge(dx: 0, dy: step)
-                case .delete, .deleteForward: m.editor.deleteSelection()
-                case .escape: m.editor.select(nil)
-                default:
-                    if press.characters == "d" && press.modifiers.contains(.command) { m.editor.duplicateSelection() } else { return .ignored }
-                }
-                return .handled
-            }
             HStack {
-                Menu {
-                    Button("Copy Layers") { m.copyLayers() }.disabled(m.editor.selectedIndices.isEmpty)
-                    Button("Paste Layers") { m.pasteLayers(); focused = true }
-                } label: { Label("Layer clipboard", systemImage: "clipboard") }
-                .menuStyle(.borderlessButton).labelStyle(.iconOnly).fixedSize()
-                .help("Copy or paste layers")
-                Picker("Snap", selection: $m.snap) {
-                    Text("1 dot").tag(1)
-                    Text("1 mm").tag(8)
+                Picker("Designer canvas", selection: $comparing) {
+                    Text("Edit").tag(false)
+                    Text("Compare").tag(true)
                 }
-                .pickerStyle(.segmented).frame(width: 150)
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Spacer()
-                ViewThatFits(in: .horizontal) {
-                    Text("\(m.template.lengthMM) mm · \(m.bitmap.width) × \(m.bitmap.height) dots")
-                    Text("\(m.template.lengthMM) mm")
+                Text(m.template.name).font(.headline).lineLimit(1)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            Divider()
+            if comparing {
+                if let original = m.originalProof, let current = try? m.renderedPreview().bitmap {
+                    DesignerComparisonView(original: original, current: current, isSaved: m.fileURL != nil)
+                } else {
+                    ContentUnavailableView("Proof unavailable", systemImage: "rectangle.on.rectangle",
+                                           description: Text("Resolve the rendering warnings to compare the artwork."))
                 }
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                .help("\(m.bitmap.width) × \(m.bitmap.height) printer dots")
-                Spacer()
-                Picker("Zoom", selection: $m.zoom) {
-                    Text("Fit to Window").tag(DesignerZoom.fit)
-                    Divider()
-                    ForEach(1...12, id: \.self) { value in
-                        Text("\(value)×").tag(DesignerZoom.multiple(value))
+            } else {
+                GeometryReader { viewport in
+                    let scale = m.zoom.pointsPerDot(width: m.bitmap.width, height: m.bitmap.height, viewport: viewport.size)
+                    ScrollView([.horizontal, .vertical]) {
+                        label(at: scale)
+                            .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                            .overlay(alignment: .topLeading) {
+                                LabelMillimetreRuler(widthDots: m.bitmap.width, zoom: scale)
+                                    .frame(width: CGFloat(m.bitmap.width) * scale, height: 19)
+                                    .offset(y: -21)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                            .padding(DesignerZoom.canvasPadding)
+                            .frame(minWidth: viewport.size.width, minHeight: viewport.size.height)
                     }
                 }
-                .labelsHidden().fixedSize()
-                .accessibilityLabel("Canvas zoom")
-                .help("Fit the whole label or choose a fixed zoom")
+                .background {
+                    Color(nsColor: .controlBackgroundColor).onTapGesture {
+                        m.editor.select(nil)
+                        focused = true
+                    }
+                }
+                .focusable()
+                .focused($focused)
+                .focusEffectDisabled()
+                .onCommand(#selector(NSResponder.selectAll(_:))) {
+                    m.editor.selectAll()
+                }
+                .onCopyCommand(perform: copyAction)
+                .onPasteCommand(of: [DesignerModel.layerType]) { (providers: [NSItemProvider]) in
+                    if let provider = providers.first { m.pasteLayers(from: provider) }
+                }
+                .onKeyPress(phases: [.down, .repeat]) { press in
+                    let step = press.modifiers.contains(.shift) ? 8 : 1
+                    switch press.key {
+                    case "[" where press.modifiers.isEmpty: m.editor.selectAdjacentLayer(forward: false)
+                    case "]" where press.modifiers.isEmpty: m.editor.selectAdjacentLayer(forward: true)
+                    case .leftArrow: m.editor.nudge(dx: -step, dy: 0)
+                    case .rightArrow: m.editor.nudge(dx: step, dy: 0)
+                    case .upArrow: m.editor.nudge(dx: 0, dy: -step)
+                    case .downArrow: m.editor.nudge(dx: 0, dy: step)
+                    case .delete, .deleteForward: m.editor.deleteSelection()
+                    case .escape: m.editor.select(nil)
+                    default:
+                        if press.characters == "d" && press.modifiers.contains(.command) { m.editor.duplicateSelection() } else { return .ignored }
+                    }
+                    return .handled
+                }
+                HStack {
+                    Menu {
+                        Button("Copy Layers") { m.copyLayers() }.disabled(m.editor.selectedIndices.isEmpty)
+                        Button("Paste Layers") { m.pasteLayers(); focused = true }
+                    } label: { Label("Layer clipboard", systemImage: "clipboard") }
+                    .menuStyle(.borderlessButton).labelStyle(.iconOnly).fixedSize()
+                    .help("Copy or paste layers")
+                    Picker("Snap", selection: $m.snap) {
+                        Text("1 dot").tag(1)
+                        Text("1 mm").tag(8)
+                    }
+                    .pickerStyle(.segmented).frame(width: 150)
+                    Spacer()
+                    ViewThatFits(in: .horizontal) {
+                        Text("\(m.template.lengthMM) mm · \(m.bitmap.width) × \(m.bitmap.height) dots")
+                        Text("\(m.template.lengthMM) mm")
+                    }
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .help("\(m.bitmap.width) × \(m.bitmap.height) printer dots")
+                    Spacer()
+                    Picker("Zoom", selection: $m.zoom) {
+                        Text("Fit to Window").tag(DesignerZoom.fit)
+                        Divider()
+                        ForEach(1...12, id: \.self) { value in
+                            Text("\(value)×").tag(DesignerZoom.multiple(value))
+                        }
+                    }
+                    .labelsHidden().fixedSize()
+                    .accessibilityLabel("Canvas zoom")
+                    .help("Fit the whole label or choose a fixed zoom")
+                }
+                .padding(8)
             }
-            .padding(8)
         }
+        .onChange(of: m.documentID) { _, _ in comparing = false }
     }
 
     private func label(at z: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             DotsImage(bitmap: m.bitmap, pointsPerDot: z)
-            UnprintableBands(profile: m.profile, zoom: z)
+            UnprintableBands(profile: m.profile, heightDots: m.bitmap.height, zoom: z)
             if z >= 6 { DotGrid(widthDots: m.bitmap.width, heightDots: m.bitmap.height, zoom: z) }
             ForEach(m.outOfBounds, id: \.self) { i in
                 outline(m.bounds(at: i), z: z).stroke(.orange, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
@@ -587,18 +621,31 @@ struct DesignCanvas: View {
 /// Tinted bands follow the measured printable area of the selected profile.
 struct UnprintableBands: View {
     let profile: ProtocolProfile
+    let heightDots: Int
     let zoom: CGFloat
 
     var body: some View {
         SwiftUI.Canvas { ctx, size in
             let loss = profile.edgeLoss
-            let red = GraphicsContext.Shading.color(.red.opacity(0.25))
             let left = CGFloat(loss.left) * zoom, right = CGFloat(loss.right) * zoom
-            let top = CGFloat(loss.top) * zoom, bottom = CGFloat(loss.bottom) * zoom
-            ctx.fill(Path(CGRect(x: 0, y: 0, width: left, height: size.height)), with: red)
-            ctx.fill(Path(CGRect(x: size.width - right, y: 0, width: right, height: size.height)), with: red)
-            ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: top)), with: red)
-            ctx.fill(Path(CGRect(x: 0, y: size.height - bottom, width: size.width, height: bottom)), with: red)
+            let leadingRows = (headDots - heightDots) / 2
+            let top = CGFloat(max(0, loss.top - leadingRows)) * zoom
+            let bottom = CGFloat(max(0, loss.bottom - (headDots - heightDots - leadingRows))) * zoom
+            var bands = Path()
+            for rect in [CGRect(x: 0, y: 0, width: left, height: size.height),
+                         CGRect(x: size.width - right, y: 0, width: right, height: size.height),
+                         CGRect(x: 0, y: 0, width: size.width, height: top),
+                         CGRect(x: 0, y: size.height - bottom, width: size.width, height: bottom)] where !rect.isEmpty {
+                bands.addRect(rect)
+            }
+            ctx.clip(to: bands)
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.red.opacity(0.22)))
+            var hatching = Path()
+            for x in stride(from: -size.height, through: size.width, by: 6) {
+                hatching.move(to: CGPoint(x: x, y: size.height))
+                hatching.addLine(to: CGPoint(x: x + size.height, y: 0))
+            }
+            ctx.stroke(hatching, with: .color(.black.opacity(0.65)), lineWidth: 1)
         }
         .allowsHitTesting(false)
     }
