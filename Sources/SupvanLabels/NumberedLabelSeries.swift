@@ -45,7 +45,7 @@ public struct NumberedLabelSeries: Sendable {
         do {
             let record = try record(at: index)
             let filled = try template.filled(with: record, dateContext: dateContext)
-            let result = try Renderer.render(filled)
+            let result = try Renderer.renderResolved(filled)
             return .init(name: identifier, bitmap: result.bitmap, warnings: result.warnings,
                          reminder: try template.expiryReminder(record: record, dateContext: dateContext))
         } catch {
