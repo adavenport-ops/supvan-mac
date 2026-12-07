@@ -289,7 +289,7 @@ public final class PrinterTools: @unchecked Sendable {
         var patternProps = common
         patternProps["print"] = ["type": "boolean", "description": "Stage a print job (still needs confirm_print). Default false: preview only."]
 
-        return templateLibraryTools + [
+        return templateLibraryTools + [householdKitTool,
             Tool(name: "search_icons",
                  description: "Search the bundled 1-bit icons and brand logos by name or tag (e.g. \"battery\", \"instrument\", \"raspberry pi\"). Brand results are prefixed brands: and are trademarks of their owners. Returns names and tags, plus a preview sheet of the top matches at 48 dots. Use a name in a template icon element: {\"type\":\"icon\",\"x\":4,\"y\":4,\"size\":88,\"name\":\"wifi\"}. Does not print.",
                  inputSchema: ["type": "object", "properties": [
