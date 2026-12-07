@@ -340,8 +340,20 @@ final class AppModel: ObservableObject {
     @Published var message: String?
     @Published var logLines: [String] = []
 
+    // Printer Doctor local observation state (AppModel+PrinterDoctor.swift).
+    @Published var bluetoothPermission: BluetoothPermissionState = .unknown
+    @Published var bluetoothPower: BluetoothPowerState = .unknown
+    @Published var hasScannedForPrinters = false
+    @Published var recentErrorCategory: PrinterErrorCategory = .none
+    @Published var recentErrorHistory: [PrinterErrorCategory] = []
+    @Published var rejectedHardware: ObservedHardware?
+    var bluetoothPermissionOverride: BluetoothPermissionState?
+    var bluetoothPowerOverride: BluetoothPowerState?
+    var doctorNowOverride: Date?
+    var bluetoothPowerObserver: BluetoothPowerObserver?
+
     let log: FrameLogFile
-    private var ble: BLETransport?
+    var ble: BLETransport?
     private var driver: E11Driver?
     private var printTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
@@ -404,6 +416,7 @@ final class AppModel: ObservableObject {
         self.log = log
         self.persist = persist
         defer { restored = persist }
+        refreshBluetoothState()
         if persist {
             refreshPrintUsage()
             history = store.loadHistory()
@@ -630,11 +643,30 @@ final class AppModel: ObservableObject {
     func scan() async {
         let b = ble ?? BLETransport()
         ble = b
+        attachBluetoothStateObserver(to: b)
+        hasScannedForPrinters = true
+        rejectedHardware = nil
         message = "Scanning… close the phone app if it is connected."
         do {
             found = try await b.scan(seconds: 5)
-            message = found.isEmpty ? "No printer found." : nil
-        } catch { message = "\(error)" }
+            refreshBluetoothState()
+            if found.isEmpty {
+                recordDiagnosticErrorCategory(.deviceNotFound)
+                message = "No printer found."
+            } else {
+                let observed = observedDiscoveredHardware
+                if !observed.isEmpty && !observed.contains(where: { $0.qualification == .supported }) {
+                    recordDiagnosticErrorCategory(.unsupportedHardware)
+                } else {
+                    recentErrorCategory = .none
+                }
+                message = nil
+            }
+        } catch {
+            refreshBluetoothState()
+            recordDiagnosticError(error)
+            message = "\(error)"
+        }
     }
 
     func connect(_ id: UUID? = nil, simulator: SimulatedPrinter? = nil) async {
@@ -642,6 +674,7 @@ final class AppModel: ObservableObject {
         let token = UUID()
         connectionToken = token
         connecting = true
+        rejectedHardware = nil
         defer { if connectionToken == token { connecting = false } }
         let channel: FrameChannel
         if simulate || forceSimulator {
@@ -651,11 +684,14 @@ final class AppModel: ObservableObject {
         } else {
             let b = ble ?? BLETransport()
             ble = b
+            attachBluetoothStateObserver(to: b)
             do {
                 try await b.connect(to: id ?? UUID(uuidString: lastPrinterID), requiringFamily: .e11)
             } catch {
                 guard connectionToken == token else { return }
                 disconnect()
+                refreshBluetoothState()
+                recordDiagnosticError(error)
                 message = "\(error)"
                 return
             }
@@ -666,6 +702,7 @@ final class AppModel: ObservableObject {
             b.onDisconnect = { [weak self] _ in Task { @MainActor in
                 guard let self, self.connectionToken == token else { return }
                 self.didDisconnect()
+                self.recordDiagnosticErrorCategory(.disconnected)
             } }
             channel = FrameChannel(transport: b)
         }
@@ -693,12 +730,14 @@ final class AppModel: ObservableObject {
             if let tape { tapeKind = tape.kind }
             connected = true
             autoApplyStockPreset()
+            clearDiagnosticErrorIfHealthy()
             message = nil
             refreshPrintUsage()
             startPolling()
         } catch {
             guard driver === d else { return }
             disconnect()
+            recordDiagnosticError(error)
             message = "\(error)"
         }
     }
@@ -707,6 +746,8 @@ final class AppModel: ObservableObject {
         pollTask?.cancel()
         ble?.disconnect()
         didDisconnect()
+        recentErrorCategory = .none
+        rejectedHardware = nil
     }
 
     private func didDisconnect() {
@@ -744,6 +785,11 @@ final class AppModel: ObservableObject {
             tapeNeedsRecheck = true
             lastPresetRoll = nil
         }
+        if let status, let category = PrinterErrorCategory.classify(status: status) {
+            recordDiagnosticErrorCategory(category)
+        } else if status != nil {
+            clearDiagnosticErrorIfHealthy()
+        }
     }
 
     private func updateStock(tape: TapeInfo?, status: PrinterStatus?) {
@@ -772,11 +818,13 @@ final class AppModel: ObservableObject {
             let info = try await TapePreflight.read(using: d)
             guard driver === d else { return }
             updateStock(tape: info.tape, status: info.status)
+            clearDiagnosticErrorIfHealthy()
             message = nil
         } catch {
             guard driver === d else { return }
             tape = nil
             tapeNeedsRecheck = true
+            recordDiagnosticError(error)
             message = "Could not recheck tape. Check the roll and connection, then try again."
         }
         guard let scope, driver === d else { return }
@@ -924,7 +972,10 @@ final class AppModel: ObservableObject {
             record(PrintBatch(labels: [label]), printer: printer)
             if !needsStatus, let s = try? await d.status(), driver === d { updateStatus(s) }
             return nil
-        } catch { return "\(error)" }
+        } catch {
+            recordDiagnosticError(error)
+            return "\(error)"
+        }
     }
 
     func quickPrint(_ text: String) async -> String? {
@@ -1330,6 +1381,7 @@ final class AppModel: ObservableObject {
                         if checksEachCopy { record(batch, printer: printer) }
                     } catch {
                         let reason = driver === d ? String(describing: error) : "Printer disconnected."
+                        if driver === d { recordDiagnosticError(error) } else { recordDiagnosticErrorCategory(.disconnected) }
                         set(item.id, .failed(reason))
                         if printStarts.withLock({ $0 }) != previousStarts {
                             finish(.unconfirmed(label: item.displayName, reason: reason))
