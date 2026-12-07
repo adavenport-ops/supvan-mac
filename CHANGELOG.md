@@ -7,6 +7,7 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- A local, preview-only label service (`supvan-preview`) that listens on 127.0.0.1 or ::1 only. Assistants can render exact proofs and stage jobs over Streamable HTTP MCP; the Mac claims and prints a job only after a person approves its proof. It also offers one-time, expiring proof and handoff links. See docs/PREVIEW-SERVICE.md.
 - Print one sample from a batch and check its fit. Each confirmed sample counts towards the requested copies.
 - Choose from six original household pictograms in the Designer and described labels. MCP can browse icon collections and return text-only matches.
 

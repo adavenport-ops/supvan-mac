@@ -88,3 +88,7 @@ The installed helper currently uses stdio on the Mac. A first hosted release cou
 For physical output, a paired Mac could collect approved jobs over an outbound connection and send them to its Bluetooth printer. A staged job should bind the final artwork, printer, copy count and expiry to the approving user. Retrying a request should return its existing receipt. If the Mac loses contact after starting a label, show the uncertain result and require inspection before another print. Test this by interrupting the connection before and after the printer starts. The Mac should remain usable offline.
 
 Use authenticated Streamable HTTP with an explicit origin policy and scoped access for previews, staging and approval. [MCP transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) · [MCP authorisation](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+
+## Reaching it from a web or phone assistant
+
+`supvan-mcp` is stdio only. For assistants that need HTTP, the separate [local preview service](PREVIEW-SERVICE.md) offers preview and stage-only tools on loopback, with no printer access.
