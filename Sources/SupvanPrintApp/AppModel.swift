@@ -1058,6 +1058,13 @@ final class AppModel: ObservableObject {
         templateLibrary: templateLibrary,
         onLibraryChanged: { [weak self] in self?.personalTemplates.refresh() }
     )
+    /// Household catalogue (docs/HOUSEHOLD.md). Behaviour is in HouseholdModel.swift.
+    lazy var household = HouseholdModel(
+        store: HouseholdCatalogueStore(directory: store.directory), persist: persist,
+        stage: { [weak self] name, bitmap, warnings, tape in
+            self?.stageHouseholdLabel(name: name, bitmap: bitmap, warnings: warnings, tape: tape)
+        },
+        isQueued: { [weak self] id in self?.isPendingInQueue(id) ?? false })
     @Published var workspacePage: WorkspacePage = .queue
     @Published var pendingTemplate: String?
     @Published private(set) var windowRequest: WindowRequest?
@@ -1107,6 +1114,8 @@ final class AppModel: ObservableObject {
             Task { await openBridgeProof(reference, digest: digest) }
         case .setup:
             windowRequest = WindowRequest(scene: .setup)
+        case .item(let code):
+            openHouseholdItem(code)
         }
     }
 
