@@ -325,19 +325,21 @@ public enum ScanPreflight {
                                 record: [String: String] = [:],
                                 dateContext: LabelDateContext = .init(),
                                 profile: ProtocolProfile = .eSeries,
-                                decoder: BarcodeDecoder? = nil) throws -> Report {
+                                decoder: BarcodeDecoder? = nil,
+                                redacted: Bool = false) throws -> Report {
         let filled = try template.filled(with: record, dateContext: dateContext)
-        let rendered = try Renderer.renderResolved(filled)
+        let rendered = try Renderer.renderResolved(filled, redactWarnings: redacted)
         let layout = LabelLayout(labelLengthMM: filled.lengthMM, profile: profile)
         let printed = try layout.printedDots(for: rendered.bitmap)
-        return try evaluate(filledTemplate: filled, printedDots: printed, layout: layout, decoder: decoder)
+        return try evaluate(filledTemplate: filled, printedDots: printed, layout: layout, decoder: decoder, redacted: redacted)
     }
 
     /// Evaluate an already-rendered `printedDots` bitmap when the template is known.
     public static func evaluate(filledTemplate: Template,
                                 printedDots: Bitmap,
                                 layout: LabelLayout,
-                                decoder: BarcodeDecoder? = nil) throws -> Report {
+                                decoder: BarcodeDecoder? = nil,
+                                redacted: Bool = false) throws -> Report {
         let expected = try extractExpectedCodes(from: filledTemplate, printedDots: printedDots, layout: layout)
         let (evidence, limitations) = runDecoder(decoder, on: printedDots, hasTemplate: true)
         var findings: [Finding] = []
@@ -347,7 +349,7 @@ public enum ScanPreflight {
             let rawMatch = matchDecoded(for: code, in: evidence?.rawDecoded ?? [], excluding: matchedRawIndices)
             if let idx = rawMatch.index { matchedRawIndices.insert(idx) }
             let bloomMatch = matchDecoded(for: code, in: evidence?.bloomDecoded ?? [], excluding: [])
-            findings.append(buildFinding(for: code, rawMatch: rawMatch.code, bloomMatch: bloomMatch.code, evidence: evidence))
+            findings.append(buildFinding(for: code, rawMatch: rawMatch.code, bloomMatch: bloomMatch.code, evidence: evidence, redacted: redacted))
         }
 
         // Report any additional codes decoded from embedded image layers.
@@ -355,9 +357,16 @@ public enum ScanPreflight {
             for (idx, decoded) in evidence.rawDecoded.enumerated() where !matchedRawIndices.contains(idx) {
                 let bloomSurvived = evidence.bloomDecoded.contains { $0.kind == decoded.kind && $0.payload == decoded.payload }
                 let severity: Severity = bloomSurvived ? .pass : .warning
-                let detail = bloomSurvived
-                    ? "Decoded from artwork (raw and bloom): \"\(decoded.payload)\"."
-                    : "Decoded raw from artwork (\"\(decoded.payload)\"), but failed simulated thermal bloom."
+                let detail: String
+                if redacted {
+                    detail = bloomSurvived
+                        ? "Decoded from artwork (raw and bloom; payload redacted)."
+                        : "Decoded raw from artwork (payload redacted), but failed simulated thermal bloom."
+                } else {
+                    detail = bloomSurvived
+                        ? "Decoded from artwork (raw and bloom): \"\(decoded.payload)\"."
+                        : "Decoded raw from artwork (\"\(decoded.payload)\"), but failed simulated thermal bloom."
+                }
                 findings.append(Finding(
                     id: "artwork-\(idx)-\(decoded.kind.rawValue)",
                     elementIndex: nil,
@@ -367,8 +376,8 @@ public enum ScanPreflight {
                     detail: detail,
                     guidance: bloomSurvived ? nil : "Use native QR/Barcode layers or larger modules so thermal spread cannot close narrow gaps.",
                     expectedPayload: nil,
-                    rawDecodedPayload: decoded.payload,
-                    bloomDecodedPayload: bloomSurvived ? decoded.payload : nil,
+                    rawDecodedPayload: redacted ? nil : decoded.payload,
+                    bloomDecodedPayload: redacted ? nil : (bloomSurvived ? decoded.payload : nil),
                     moduleDots: nil,
                     rotation: nil,
                     quietZone: nil
@@ -377,33 +386,44 @@ public enum ScanPreflight {
         }
 
         let overall = findings.map(\.severity).max() ?? .pass
+        let exposedExpected = redacted ? expected.map(redactExpectedCode) : expected
+        let exposedEvidence = redacted ? evidence.map(redactEvidence) : evidence
         return Report(profile: layout.profile, labelLengthMM: layout.labelLengthMM, status: overall,
-                      expectedCodes: expected, findings: findings, evidence: evidence, limitations: limitations)
+                      expectedCodes: exposedExpected, findings: findings, evidence: exposedEvidence, limitations: limitations)
     }
 
     /// Evaluate a raw `printedDots` bitmap without template metadata (imported images, queue items).
     public static func evaluate(printedDots: Bitmap,
                                 lengthMM: Int,
                                 profile: ProtocolProfile = .eSeries,
-                                decoder: BarcodeDecoder? = nil) -> Report {
+                                decoder: BarcodeDecoder? = nil,
+                                redacted: Bool = false) -> Report {
         let (evidence, limitations) = runDecoder(decoder, on: printedDots, hasTemplate: false)
         var findings: [Finding] = []
         if let evidence {
             for (idx, decoded) in evidence.rawDecoded.enumerated() {
                 let bloomSurvived = evidence.bloomDecoded.contains { $0.kind == decoded.kind && $0.payload == decoded.payload }
+                let detail: String
+                if redacted {
+                    detail = bloomSurvived
+                        ? "Decoded raw and after simulated thermal bloom (payload redacted)."
+                        : "Decoded raw (payload redacted), but did not survive simulated thermal bloom."
+                } else {
+                    detail = bloomSurvived
+                        ? "Decoded raw and after simulated thermal bloom: \"\(decoded.payload)\"."
+                        : "Decoded raw (\"\(decoded.payload)\"), but did not survive simulated thermal bloom."
+                }
                 findings.append(Finding(
                     id: "bitmap-\(idx)-\(decoded.kind.rawValue)",
                     elementIndex: nil,
                     kind: decoded.kind,
                     severity: bloomSurvived ? .pass : .warning,
                     title: "\(decoded.kind.displayName) #\(idx + 1)",
-                    detail: bloomSurvived
-                        ? "Decoded raw and after simulated thermal bloom: \"\(decoded.payload)\"."
-                        : "Decoded raw (\"\(decoded.payload)\"), but did not survive simulated thermal bloom.",
+                    detail: detail,
                     guidance: bloomSurvived ? nil : "Enlarge the code or lower burn density; thin 1-dot modules can plug shut on thermal paper.",
                     expectedPayload: nil,
-                    rawDecodedPayload: decoded.payload,
-                    bloomDecodedPayload: bloomSurvived ? decoded.payload : nil,
+                    rawDecodedPayload: redacted ? nil : decoded.payload,
+                    bloomDecodedPayload: redacted ? nil : (bloomSurvived ? decoded.payload : nil),
                     moduleDots: nil,
                     rotation: nil,
                     quietZone: nil
@@ -416,7 +436,7 @@ public enum ScanPreflight {
                     kind: nil,
                     severity: .warning,
                     title: "Barcode decoder error",
-                    detail: error,
+                    detail: redacted ? "Barcode decoder error (details redacted)." : error,
                     guidance: nil,
                     expectedPayload: nil,
                     rawDecodedPayload: nil,
@@ -428,8 +448,38 @@ public enum ScanPreflight {
             }
         }
         let overall = findings.map(\.severity).max() ?? .pass
+        let exposedEvidence = redacted ? evidence.map(redactEvidence) : evidence
         return Report(profile: profile, labelLengthMM: lengthMM, status: overall,
-                      expectedCodes: [], findings: findings, evidence: evidence, limitations: limitations)
+                      expectedCodes: [], findings: findings, evidence: exposedEvidence, limitations: limitations)
+    }
+
+    private static func redactExpectedCode(_ code: ExpectedCode) -> ExpectedCode {
+        ExpectedCode(
+            elementIndex: code.elementIndex,
+            kind: code.kind,
+            payload: "[redacted]",
+            rotation: code.rotation,
+            moduleDots: code.moduleDots,
+            moduleCount: code.moduleCount,
+            qrVersion: code.qrVersion,
+            qrEcc: code.qrEcc,
+            inkRect: code.inkRect,
+            clippedByCanvas: code.clippedByCanvas,
+            clippedByEdgeLoss: code.clippedByEdgeLoss,
+            overlappedByOtherInk: code.overlappedByOtherInk,
+            quietZone: code.quietZone
+        )
+    }
+
+    private static func redactEvidence(_ evidence: DecodeEvidence) -> DecodeEvidence {
+        DecodeEvidence(
+            engine: evidence.engine,
+            rawDecoded: evidence.rawDecoded.map { DecodedCode(kind: $0.kind, payload: "[redacted]", boundingBox: $0.boundingBox) },
+            bloomDecoded: evidence.bloomDecoded.map { DecodedCode(kind: $0.kind, payload: "[redacted]", boundingBox: $0.boundingBox) },
+            bloomScale: evidence.bloomScale,
+            bloomRadiusPixels: evidence.bloomRadiusPixels,
+            error: evidence.error == nil ? nil : "redacted"
+        )
     }
 
     // MARK: Internals
@@ -693,7 +743,8 @@ public enum ScanPreflight {
     private static func buildFinding(for code: ExpectedCode,
                                      rawMatch: DecodedCode?,
                                      bloomMatch: DecodedCode?,
-                                     evidence: DecodeEvidence?) -> Finding {
+                                     evidence: DecodeEvidence?,
+                                     redacted: Bool = false) -> Finding {
         let label = "\(code.kind.displayName) \(code.elementIndex + 1)"
         var issues: [(severity: Severity, detail: String, guidance: String?)] = []
 
@@ -735,7 +786,9 @@ public enum ScanPreflight {
             if let raw = rawMatch {
                 if raw.payload != code.payload {
                     issues.append((.fail,
-                                   "Vision decoded \"\(raw.payload)\" instead of expected \"\(code.payload)\".",
+                                   redacted
+                                       ? "Vision decoded payload did not match expected payload (redacted)."
+                                       : "Vision decoded \"\(raw.payload)\" instead of expected \"\(code.payload)\".",
                                    "Inspect the rendered dots for clipping or overlapping ink."))
                 } else if bloomMatch == nil || bloomMatch?.payload != code.payload {
                     if code.moduleDots < 2 {
@@ -780,7 +833,9 @@ public enum ScanPreflight {
         if issues.isEmpty {
             let rotNote = code.rotation == .upright ? "" : ", rotated \(code.rotation.rawValue)°"
             if let engine = evidence?.engine, evidence?.error == nil {
-                detail = "\(code.moduleDots)-dot modules\(rotNote); \(engine) decoded \"\(code.payload)\" raw and under simulated thermal bloom."
+                detail = redacted
+                    ? "\(code.moduleDots)-dot modules\(rotNote); \(engine) decoded payload (redacted) raw and under simulated thermal bloom."
+                    : "\(code.moduleDots)-dot modules\(rotNote); \(engine) decoded \"\(code.payload)\" raw and under simulated thermal bloom."
             } else {
                 detail = "\(code.moduleDots)-dot modules\(rotNote); geometry and \(code.quietZone.requiredModules)-module quiet zones are clear."
             }
@@ -798,9 +853,9 @@ public enum ScanPreflight {
             title: label,
             detail: detail,
             guidance: guidance,
-            expectedPayload: code.payload,
-            rawDecodedPayload: rawMatch?.payload,
-            bloomDecodedPayload: bloomMatch?.payload,
+            expectedPayload: redacted ? nil : code.payload,
+            rawDecodedPayload: redacted ? nil : rawMatch?.payload,
+            bloomDecodedPayload: redacted ? nil : bloomMatch?.payload,
             moduleDots: code.moduleDots,
             rotation: code.rotation,
             quietZone: code.quietZone

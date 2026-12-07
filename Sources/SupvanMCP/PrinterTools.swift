@@ -24,12 +24,16 @@ public protocol PrinterBackend: AnyObject, Sendable {
     var frameLogPath: String { get }
     /// Optional on-device barcode decoder (Apple Vision on macOS) for scanability preflight.
     func barcodeDecoder() -> BarcodeDecoder?
+    /// Whether this host's shared frame/transport logging path redacts sensitive payloads at source.
+    /// Defaults to false (fail-closed) so unredacted logging paths withhold sensitive printing.
+    var supportsSourcePayloadRedaction: Bool { get }
 }
 
 public extension PrinterBackend {
     func releaseConnection() {}
     func physicalPrinterID(for driver: E11Driver) throws -> UUID? { nil }
     func barcodeDecoder() -> BarcodeDecoder? { nil }
+    var supportsSourcePayloadRedaction: Bool { false }
 }
 
 public struct PendingJob: Sendable {
@@ -39,8 +43,21 @@ public struct PendingJob: Sendable {
     public let profile: ProtocolProfile
     public let names: [String]
     public let summary: String
+    public let sensitive: Bool
+
+    public init(id: String, created: Date, job: PrintJob, profile: ProtocolProfile,
+                names: [String], summary: String, sensitive: Bool = false) {
+        self.id = id
+        self.created = created
+        self.job = job
+        self.profile = profile
+        self.names = names
+        self.summary = summary
+        self.sensitive = sensitive
+    }
 
     func historyBatch(confirmed: Int, date: Date) -> PrintBatch? {
+        guard !sensitive else { return nil }
         let pages = job.pages
         guard confirmed > 0, !pages.isEmpty else { return nil }
         let cycles = confirmed / pages.count
@@ -68,17 +85,26 @@ public final class PrinterTools: @unchecked Sendable {
     public let templateLibrary: PersonalTemplateLibrary
     /// Read-only: the catalogue tools never write to it.
     public let catalogueStore: HouseholdCatalogueStore
+    public let clientID: String
+    public let agentLimits: AgentLimits?
+    public let quotaTracker: AgentQuotaTracker
     private let explicitHandover: PrinterHandoverCoordinator?
 
     public init(backend: PrinterBackend,
                 usageStore: PrintUsageStore = .applicationDefault,
                 templateLibrary: PersonalTemplateLibrary? = nil,
-                handover: PrinterHandoverCoordinator? = nil) {
+                handover: PrinterHandoverCoordinator? = nil,
+                clientID: String = "supvan-mcp",
+                agentLimits: AgentLimits? = nil,
+                quotaStoreDirectory: URL? = nil) {
         self.backend = backend
         self.usageStore = usageStore
         self.templateLibrary = templateLibrary ?? PersonalTemplateLibrary(directory: usageStore.directory.appendingPathComponent("Templates", isDirectory: true))
         self.explicitHandover = handover
         self.catalogueStore = HouseholdCatalogueStore(directory: usageStore.directory)
+        self.clientID = clientID
+        self.agentLimits = agentLimits
+        self.quotaTracker = AgentQuotaTracker(directory: quotaStoreDirectory)
     }
 
     private var activeHandover: PrinterHandoverCoordinator? {
@@ -99,6 +125,7 @@ public final class PrinterTools: @unchecked Sendable {
         var threshold: UInt8 = 144
         var profile: ProtocolProfile = .eSeries
         var lengthMM: Int?
+        var sensitive = false
     }
 
     func settings(_ a: JSON) throws -> Settings {
@@ -137,6 +164,10 @@ public final class PrinterTools: @unchecked Sendable {
             guard (5...300).contains(l) else { throw ToolError("length_mm is 5 to 300") }
             s.lengthMM = l
         }
+        if let sens = a["sensitive"] {
+            guard let flag = sens.bool else { throw ToolError("sensitive must be true or false") }
+            s.sensitive = flag
+        }
         return s
     }
 
@@ -157,19 +188,39 @@ public final class PrinterTools: @unchecked Sendable {
         let scanReport: ScanPreflight.Report?
         if let filledTemplate {
             scanReport = try ScanPreflight.evaluate(filledTemplate: filledTemplate, printedDots: printed,
-                                                    layout: layout, decoder: backend.barcodeDecoder())
+                                                    layout: layout, decoder: backend.barcodeDecoder(),
+                                                    redacted: s.sensitive)
         } else if let decoder = backend.barcodeDecoder() {
-            scanReport = ScanPreflight.evaluate(printedDots: printed, lengthMM: len, profile: s.profile, decoder: decoder)
+            scanReport = ScanPreflight.evaluate(printedDots: printed, lengthMM: len, profile: s.profile,
+                                                decoder: decoder, redacted: s.sensitive)
         } else {
             scanReport = nil
         }
         let scanWarnings = scanReport?.warnings ?? []
-        return Prepared(name: name, page: page, printed: printed, lengthMM: len,
+        let resolvedName = s.sensitive ? name : name
+        return Prepared(name: resolvedName, page: page, printed: printed, lengthMM: len,
                         warnings: extraWarnings + layout.warnings(for: bitmap) + scanWarnings,
                         scanReport: scanReport)
     }
 
+    func redactedError(_ error: Error, sensitive: Bool) -> Error {
+        guard sensitive else { return error }
+        if error is ToolError || error is AgentQuotaError { return error }
+        if case LabelError.missingFields(let fields) = error {
+            return LabelError.missingFields(fields)
+        }
+        return ToolError("Could not prepare sensitive label (details redacted to avoid exposing private content).")
+    }
+
     func labels(from a: JSON, s: Settings, preview: Bool) throws -> [Prepared] {
+        do {
+            return try buildLabels(from: a, s: s, preview: preview)
+        } catch {
+            throw redactedError(error, sensitive: s.sensitive)
+        }
+    }
+
+    private func buildLabels(from a: JSON, s: Settings, preview: Bool) throws -> [Prepared] {
         if a["series"] != nil {
             let templates = ["template", "template_json"].filter { a[$0] != nil }
             let incompatible = ["description", "path", "paths", "folder", "data", "records", "sheet"]
@@ -185,8 +236,11 @@ public final class PrinterTools: @unchecked Sendable {
             let draft = try DescriptionDraft.interpreting(prompt)
             let base = Template(name: "Described label", lengthMM: s.lengthMM ?? 50, elements: [])
             let label = try draft.template(on: base, profile: s.profile)
-            let result = try Renderer.render(label)
-            return [try prepare(result.bitmap, name: draft.title.isEmpty ? base.name : draft.title,
+            let result = try Renderer.render(label, redactWarnings: s.sensitive)
+            let displayName = s.sensitive
+                ? SensitiveLabel.redactedDisplayName
+                : (draft.title.isEmpty ? base.name : draft.title)
+            return [try prepare(result.bitmap, name: displayName,
                                 extraWarnings: result.warnings, s: s, filledTemplate: label)]
         }
         if a["template"] != nil || a["template_json"] != nil { return try templateLabels(a, s: s, preview: preview) }
@@ -196,9 +250,10 @@ public final class PrinterTools: @unchecked Sendable {
         if let f = a["folder"]?.string { paths += try backend.images(inFolder: f) }
         guard !paths.isEmpty else { throw ToolError("give a description, template, path, paths or folder") }
         guard paths.count <= 200 else { throw ToolError("at most 200 images per job") }
-        return try paths.map { p in
+        return try paths.enumerated().map { idx, p in
             let (b, w) = try backend.loadImage(path: p, threshold: s.threshold)
-            return try prepare(b, name: (p as NSString).lastPathComponent, extraWarnings: w, s: s)
+            let name = s.sensitive ? SensitiveLabel.redactedName(index: idx + 1, total: paths.count) : (p as NSString).lastPathComponent
+            return try prepare(b, name: name, extraWarnings: w, s: s)
         }
     }
 
@@ -233,9 +288,12 @@ public final class PrinterTools: @unchecked Sendable {
             }
             let series = try NumberedLabelSeries(template: t, field: field, first: first, count: count, values: fields, dateContext: dateContext)
             return try series.identifiers.indices.map { index in
-                let label = try series.render(at: index)
                 let filled = try series.filledTemplate(at: index)
-                return try prepare(label.bitmap, name: label.name, extraWarnings: label.warnings, s: s2, filledTemplate: filled)
+                let rendered = try Renderer.renderResolved(filled, redactWarnings: s.sensitive)
+                let name = s.sensitive
+                    ? SensitiveLabel.redactedName(index: index + 1, total: series.identifiers.count)
+                    : series.identifiers[index]
+                return try prepare(rendered.bitmap, name: name, extraWarnings: rendered.warnings, s: s2, filledTemplate: filled)
             }
         }
         // A preview with no values uses the template's samples; staging a print never does.
@@ -251,8 +309,11 @@ public final class PrinterTools: @unchecked Sendable {
         guard records.count <= 200 else { throw ToolError("at most 200 labels per job") }
         return try records.enumerated().map { n, rec in
             let filled = try t.filled(with: rec, dateContext: dateContext)
-            let r = try Renderer.renderResolved(filled)
-            return try prepare(r.bitmap, name: records.count == 1 ? t.name : "\(t.name) row \(n + 1)",
+            let r = try Renderer.renderResolved(filled, redactWarnings: s.sensitive)
+            let name = s.sensitive
+                ? SensitiveLabel.redactedName(index: n + 1, total: records.count)
+                : (records.count == 1 ? t.name : "\(t.name) row \(n + 1)")
+            return try prepare(r.bitmap, name: name,
                                extraWarnings: r.warnings, s: s2, filledTemplate: filled)
         }
     }
@@ -283,33 +344,66 @@ public final class PrinterTools: @unchecked Sendable {
         lines.append("\(ls.count * s.copies) label(s): \(s.tape == .dieCut ? "die-cut" : "continuous") tape, density \(s.density), \(s.profile.rawValue) profile.")
         let length = ls.reduce(0) { $0 + $1.lengthMM } * s.copies
         lines.append("Estimated tape: \(length) mm" + (s.tape == .dieCut ? " plus stock gaps." : "."))
-        if ls.count > 3 {
+        if s.sensitive {
+            lines.append("Sensitive mode: \(SensitiveLabel.scopeSummary) Preview raster is omitted from assistant output.")
+        } else if ls.count > 3 {
             lines.append("Showing individual previews for labels 1-3 of \(ls.count); call batch_contact_sheet to view numbered contact-sheet pages for all \(ls.count) labels.")
         }
         return lines.joined(separator: "\n")
     }
 
-    func previews(_ ls: [Prepared], limit: Int = 3) -> [ToolResult.Content] {
-        ls.prefix(limit).map { .image(data: PNG.encode($0.printed, scale: 2), mimeType: "image/png") }
+    func previews(_ ls: [Prepared], sensitive: Bool = false, limit: Int = 3) -> [ToolResult.Content] {
+        guard !sensitive else { return [] }
+        return ls.prefix(limit).map { .image(data: PNG.encode($0.printed, scale: 2), mimeType: "image/png") }
     }
 
     func stage(_ ls: [Prepared], s: Settings) throws -> ToolResult {
+        if s.sensitive {
+            guard backend.supportsSourcePayloadRedaction else {
+                throw ToolError(SensitiveLabel.sourceRedactionUnavailableMessage)
+            }
+        }
         // One job per distinct length; the driver prints 1:1 per length.
         let lengths = Set(ls.map(\.lengthMM))
         guard lengths.count == 1, let len = lengths.first else {
             throw ToolError("all labels in one job must share a length (got \(lengths.sorted()) mm); split the job or pass length_mm")
         }
-        let job = PrintJob(pages: ls.map(\.page), copies: s.copies, density: s.density, tape: s.tape, labelLengthMM: len)
+        let job = PrintJob(pages: ls.map(\.page), copies: s.copies, density: s.density, tape: s.tape,
+                           labelLengthMM: len, sensitive: s.sensitive)
         let id = String(UUID().uuidString.prefix(8)).lowercased()
         let summary = describe(ls, s: s)
+        let requestedCopies = ls.count * max(1, s.copies)
+        let requestedTapeMM = requestedCopies * len
         lock.lock()
         let t = now()
         pending = pending.filter { t.timeIntervalSince($0.value.created) < Self.jobLifetime }
-        pending[id] = PendingJob(id: id, created: t, job: job, profile: s.profile, names: ls.map(\.name), summary: summary)
+        if let limits = agentLimits {
+            let activeCopies = pending.values.reduce(0) { $0 + $1.job.pages.count * max(1, $1.job.copies) }
+            let activeTapeMM = pending.values.reduce(0) { $0 + $1.job.pages.count * max(1, $1.job.copies) * $1.job.labelLengthMM }
+            do {
+                try quotaTracker.check(
+                    clientID: clientID,
+                    copies: requestedCopies,
+                    tapeMM: requestedTapeMM,
+                    pendingCopies: activeCopies,
+                    pendingTapeMM: activeTapeMM,
+                    limits: limits,
+                    now: t
+                )
+            } catch {
+                lock.unlock()
+                throw error
+            }
+        }
+        pending[id] = PendingJob(id: id, created: t, job: job, profile: s.profile,
+                                 names: ls.map(\.name), summary: summary, sensitive: s.sensitive)
         lock.unlock()
-        let text = summary + "\n\nNot printed yet. Show the preview to the user; to print, call confirm_print with job_id \"\(id)\" and confirm: true within 10 minutes."
+        let confirmNote = s.sensitive
+            ? "Not printed yet. Confirm dimensions, tape and sensitive scope with the user; to print, call confirm_print with job_id \"\(id)\" and confirm: true within 10 minutes."
+            : "Not printed yet. Show the preview to the user; to print, call confirm_print with job_id \"\(id)\" and confirm: true within 10 minutes."
+        let text = summary + "\n\n" + confirmNote
             + (backend.simulated ? "\n(Simulated printer: nothing will reach real hardware.)" : "")
-        return ToolResult([.text(text)] + previews(ls))
+        return ToolResult([.text(text)] + previews(ls, sensitive: s.sensitive))
     }
 
     // MARK: Tools
@@ -338,6 +432,7 @@ public final class PrinterTools: @unchecked Sendable {
         imageProps["records"] = ["type": "array", "items": ["type": "object"], "description": "With a template: one label per object of field values."]
         imageProps["fields"] = ["type": "object", "description": "With a template: field values for a single label (also overrides data columns)."]
         imageProps["threshold"] = ["type": "integer", "minimum": 1, "maximum": 254, "description": "Luma below this is ink. Default 144. No dithering."]
+        imageProps["sensitive"] = ["type": "boolean", "description": "Opt-in private label mode (default false). Keeps label text, field values, QR content and raster out of history, frame payload logs and assistant diagnostics while keeping aggregate tape usage."]
         var patternProps = common
         patternProps["print"] = ["type": "boolean", "description": "Stage a print job (still needs confirm_print). Default false: preview only."]
         var sheetProps = imageProps
@@ -432,7 +527,7 @@ public final class PrinterTools: @unchecked Sendable {
                  inputSchema: ["type": "object", "properties": .object(imageProps)]) { [self] a in
                 let s = try settings(a)
                 let ls = try labels(from: a, s: s, preview: true)
-                return ToolResult([.text(describe(ls, s: s))] + previews(ls))
+                return ToolResult([.text(describe(ls, s: s))] + previews(ls, sensitive: s.sensitive))
             },
             Tool(name: "batch_contact_sheet",
                  description: "Render a numbered whole-batch contact-sheet PNG proof (up to 24 labels per page, paginated for larger batches) including every label's identifier, quantity, tape total and optional tracked roll percentage. Never prints and never silently omits labels.",
@@ -471,6 +566,10 @@ public final class PrinterTools: @unchecked Sendable {
                     entries,
                     options: .init(page: page, pageSize: pageSize, scale: 2, gapMM: gapMM, remainingRollAmount: remainingRoll)
                 )
+                if s.sensitive {
+                    let note = sheet.textSummary() + "\nSensitive mode: contact-sheet raster is withheld from assistant output."
+                    return ToolResult([.text(note)])
+                }
                 return ToolResult([.text(sheet.textSummary()), .image(data: sheet.pngData(), mimeType: "image/png")])
             },
             Tool(name: "print_labels",
@@ -499,6 +598,24 @@ public final class PrinterTools: @unchecked Sendable {
                 guard let id = a["job_id"]?.string else { return .error("job_id is required") }
                 guard let job = take(id) else { return .error("No staged job \(id). It may have expired or already printed; stage it again.") }
                 guard now().timeIntervalSince(job.created) < Self.jobLifetime else { return .error("Job \(id) expired; stage it again.") }
+                if job.sensitive && !backend.supportsSourcePayloadRedaction {
+                    return .error("Not printed: \(SensitiveLabel.sourceRedactionUnavailableMessage)")
+                }
+                if let limits = agentLimits {
+                    let requestedCopies = job.job.pages.count * max(1, job.job.copies)
+                    let requestedTapeMM = requestedCopies * job.job.labelLengthMM
+                    do {
+                        try quotaTracker.check(
+                            clientID: clientID,
+                            copies: requestedCopies,
+                            tapeMM: requestedTapeMM,
+                            limits: limits,
+                            now: now()
+                        )
+                    } catch {
+                        return .error("Not printed: \(error)")
+                    }
+                }
                 let lease: PrinterLease?
                 if let handover = activeHandover {
                     do {
@@ -514,12 +631,24 @@ public final class PrinterTools: @unchecked Sendable {
                     lease?.release()
                 }
                 let d = try await backend.driver(profile: job.profile)
+                if job.sensitive && !d.channel.supportsSensitivePayloadRedaction {
+                    return .error("Not printed: \(SensitiveLabel.sourceRedactionUnavailableMessage)")
+                }
                 let st = try await d.handshake()
                 if let e = st.errors.first { return .error("Not printed: \(e)") }
                 let printer = backend.simulated ? nil : try backend.physicalPrinterID(for: d)
                 var warnings: [String] = []
                 func recordConfirmed(_ count: Int) {
-                    guard !backend.simulated, !(d.channel.transport is SimulatedPrinter),
+                    if count > 0, let limits = agentLimits {
+                        try? quotaTracker.record(
+                            clientID: clientID,
+                            copies: count,
+                            tapeMM: count * job.job.labelLengthMM,
+                            windowSeconds: limits.effectiveWindowSeconds,
+                            now: now()
+                        )
+                    }
+                    guard !job.sensitive, !backend.simulated, !(d.channel.transport is SimulatedPrinter),
                           let batch = job.historyBatch(confirmed: count, date: now()) else { return }
                     do {
                         try QueueStore(directory: usageStore.directory).record(batch)
@@ -550,7 +679,9 @@ public final class PrinterTools: @unchecked Sendable {
                     if let failure = error as? AccountedPrintFailure { recordConfirmed(failure.confirmed) }
                     return .error(([String(describing: error)] + warnings).joined(separator: "\n"))
                 }
-                return .text((["Printed job \(id).", job.summary, "Frame log: \(backend.frameLogPath)"] + warnings).joined(separator: "\n"))
+                let headline = job.sensitive ? "Printed private job \(id)." : "Printed job \(id)."
+                let logLine = job.sensitive ? "Frame log: \(backend.frameLogPath) (payloads redacted)" : "Frame log: \(backend.frameLogPath)"
+                return .text(([headline, job.summary, logLine] + warnings).joined(separator: "\n"))
             },
         ]
     }

@@ -33,12 +33,22 @@ printf '%s' "$TOKEN" | swift run supvan-preview hash-token      # prints the SHA
 {
   "host": "127.0.0.1",
   "port": 8787,
+  "defaultAgentLimits": {
+    "maxCopiesPerJob": 10,
+    "maxTapeMMPerJob": 500,
+    "maxCopiesPerClient": 24,
+    "maxTapeMMPerClient": 3000,
+    "windowSeconds": 86400
+  },
   "credentials": [
-    {"id": "assistant", "tenant": "home", "sha256": "<hash>", "scopes": ["supvan:preview"]},
+    {"id": "assistant", "tenant": "home", "sha256": "<hash>", "scopes": ["supvan:preview"],
+     "limits": {"maxCopiesPerJob": 5, "maxTapeMMPerJob": 250, "maxCopiesPerClient": 12, "maxTapeMMPerClient": 1200, "windowSeconds": 3600}},
     {"id": "mac",       "tenant": "home", "sha256": "<hash>", "scopes": ["supvan:bridge"]}
   ]
 }
 ```
+
+`defaultAgentLimits` and per-credential `limits` are optional; existing configs without them remain fully compatible. Per-client limits are scoped strictly by credential `id` over a rolling window and are checked atomically across multi-record batches.
 
 ```sh
 swift run supvan-preview serve --config ~/Library/Application\ Support/SupvanMac/preview.json
@@ -60,7 +70,13 @@ An MCP client points at `http://127.0.0.1:8787/mcp` with `Authorization: Bearer 
 | `create_share_link` | `proof` (web page, opens once) or `handoff` (`supvanprint://import-ticket?share=…&sha256=…`, moves the job to the Mac that redeems it). Default 15 minutes, never outlives the job |
 | `revoke_share_link` | Cancel a link before use |
 
-Inputs are `template_id`, `template_json`, `description`, `fields`, `records` and `length_mm`. There is no path, folder, URL or CSV input, and unknown arguments are an error.
+Inputs are `template_id`, `template_json`, `description`, `fields`, `records`, `length_mm` and optional `sensitive` (boolean, default `false`). There is no path, folder, URL or CSV input, and unknown arguments are an error.
+
+When `"sensitive": true` is passed to `preview_label` or `stage_remote_job`:
+
+- Assistant-facing MCP responses omit PNG raster proofs and redact names, warnings and errors.
+- Unauthenticated `proof` share links (`GET /s/{token}`) are refused so private proofs are reviewed only on the paired Mac using the existing immutable SHA-256 approval flow.
+- In-memory raster and proof PNG bytes are scrubbed immediately once the ticket reaches a terminal state (`printed`, `simulated`, `uncertain`, `declined`, `revoked` or `handed_off`).
 
 ## Bridge API (`supvan:bridge`), JSON over HTTP
 
@@ -70,7 +86,7 @@ The Mac sends `Authorization: Bearer <bridge credential>`. The tenant comes from
 |---|---|
 | `GET /bridge/v1/jobs` | `{"jobs":[{"id","name","lengthMM","copies","tape":"continuous"\|"dieCut","expiresAt","dots":{"width","height","bits"},"digest"}]}`. Pending, unexpired jobs only, oldest first, at most 20 jobs and 1 MiB |
 | `POST /bridge/v1/jobs/{id}/claim` `{"digest"}` | `200` once. `409` already claimed or declined. `410` expired or withdrawn. `422` digest mismatch (job stays pending). `404` unknown |
-| `POST /bridge/v1/jobs/{id}/receipt` `{"status","completedCopies"}` | `printed` (1…copies, default all), `simulated` (all copies, no tape), `uncertain` (0…copies), `declined` (0). Same body again is `200`; a different outcome is `409`. Only `declined` is accepted before a claim. `422` out-of-range count, `410` withdrawn |
+| `POST /bridge/v1/jobs/{id}/receipt` `{"status","completedCopies"}` | `printed` (1…copies, default all), `simulated` (all copies, no tape), `uncertain` (0…copies), `declined` (0). Same body again is `200`; a different outcome is `409`. Returns a redacted receipt (`id`, `status`, `completedCopies`, `tapeMM`, `tape`, `digest`, `recordedAt`, `sensitive`, `redacted: true`) with no label text or raster. Only `declined` is accepted before a claim. `422` out-of-range count, `410` withdrawn |
 | `POST /bridge/v1/handoff` `{"token"}` | Redeem a handoff link into the caller's tenant; returns the new job in the list shape. `404` for a used, expired or revoked token, `429` over quota |
 
 `dots` is `SupvanLabels.PackedBitmap`: `width` is exactly `8 × lengthMM`, `height` exactly 96, `bits` base64 of one bit per dot, row-major, MSB first. `digest` is the lowercase SHA-256 of the decoded bytes. Dimensions, tape, copies and expiry never change after staging.

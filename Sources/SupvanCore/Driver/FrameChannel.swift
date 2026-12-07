@@ -10,6 +10,12 @@ import Foundation
 public protocol ByteTransport: AnyObject {
     var onReceive: (([UInt8]) -> Void)? { get set }
     func write(_ data: [UInt8]) async throws
+    /// True when the transport itself logs raw transmitted bytes outside `FrameChannel.logger`.
+    var logsUnredactedPayloads: Bool { get }
+}
+
+public extension ByteTransport {
+    var logsUnredactedPayloads: Bool { false }
 }
 
 public enum FrameDirection: String, Sendable { case tx = "TX", rx = "RX", note = "--" }
@@ -22,6 +28,9 @@ public final class FrameChannel: @unchecked Sendable {
     public var commandTimeoutMs: Int
     public var ackTimeoutMs: Int
     public var logger: FrameLogger?
+    /// Whether this channel's logging path can redact sensitive payloads at source.
+    /// Set false when sharing an external logging path that cannot guarantee redaction.
+    public var canRedactPayloadsAtSource: Bool = true
     /// Pacing sleeps the protocol needs (tests pass a no-op).
     public var sleep: @Sendable (Int) async throws -> Void
 
@@ -29,6 +38,7 @@ public final class FrameChannel: @unchecked Sendable {
     private var reader = FrameReader()
     private var frames: [[UInt8]] = []
     private var received = 0
+    private var payloadRedactionDepth = 0
 
     public init(transport: ByteTransport, commandTimeoutMs: Int = 4000, ackTimeoutMs: Int = 40000,
                 sleep: @escaping @Sendable (Int) async throws -> Void = FrameChannel.realSleep) {
@@ -68,8 +78,38 @@ public final class FrameChannel: @unchecked Sendable {
 
     private var receivedCount: Int { lock.lock(); defer { lock.unlock() }; return received }
 
-    public func write(_ data: [UInt8], label: String = "") async throws {
-        logger?(.tx, data, label)
+    public var isRedactingPayloads: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return payloadRedactionDepth > 0
+    }
+
+    public var supportsSensitivePayloadRedaction: Bool {
+        canRedactPayloadsAtSource && !transport.logsUnredactedPayloads
+    }
+
+    private func adjustPayloadRedaction(_ delta: Int) {
+        lock.lock()
+        payloadRedactionDepth = max(0, payloadRedactionDepth + delta)
+        lock.unlock()
+    }
+
+    /// Execute an async operation with source-level payload redaction enabled.
+    /// Withholds execution before any frame is sent if this logging path cannot redact at source.
+    public func withPayloadRedaction<T>(_ body: () async throws -> T) async throws -> T {
+        guard supportsSensitivePayloadRedaction else {
+            throw E11Error.device("Sensitive label printing is withheld because this logging path cannot redact payloads at source.")
+        }
+        adjustPayloadRedaction(1)
+        defer { adjustPayloadRedaction(-1) }
+        return try await body()
+    }
+
+    public func write(_ data: [UInt8], label: String = "", redactLog: Bool = false) async throws {
+        if redactLog {
+            logger?(.tx, [], label)
+        } else {
+            logger?(.tx, data, label)
+        }
         try await transport.write(data)
     }
 
@@ -116,7 +156,9 @@ public final class FrameChannel: @unchecked Sendable {
             var o = 0
             while o < f.count {
                 if o > 0 && pauseMs > 0 { try await sleep(pauseMs) }
-                try await write(Array(f[o..<min(f.count, o + pieceSize)]), label: "DATA \(n + 1)/\(frames.count) @\(o)")
+                let redact = isRedactingPayloads
+                let label = redact ? "DATA \(n + 1)/\(frames.count) [redacted]" : "DATA \(n + 1)/\(frames.count) @\(o)"
+                try await write(Array(f[o..<min(f.count, o + pieceSize)]), label: label, redactLog: redact)
                 try await sleep(10)
                 o += pieceSize
             }

@@ -113,6 +113,14 @@ Layers appear above the destination artwork at their original dot coordinates an
 
 Type `{{name}}` into any text, barcode data, QR data or icon name and it becomes a field. The inspector's Fields section takes values for the preview. Empty fields show a saved value, a sample or `[name]`. Saving stores the entered values with the template so custom text and QR values reappear when the file is reopened.
 
+### Private label mode (opt-in)
+
+Turn on **Privacy → Private label mode** in the Label inspector when filling passwords, PINs or sensitive QR codes (for example in the `wifi-qr` starter template). Private mode is opt-in and resets when you switch templates.
+
+- **Template saves stay clean:** Typed field values stay in memory only and are never written into `savedValues` when saving the template or saving to My Templates.
+- **Direct print or session-only queue:** Choose **Print Privately Now** in the inspector to print directly, or **Add to Queue → This label (Private, Session Only)** to stage in memory without writing to `queue.json`.
+- **No persistence or payload logs:** Private labels are excluded from `queue.json`, `history.json`, `expiry-reminders.json`, **Reprint Last**, and per-frame protocol payload logs (data frames are redacted at source). Aggregate tape usage counts still update.
+
 ### Date fields
 
 Choose **Add Layer → Date** to insert the current date. The date layer's inspector offers ISO, day-first and month-first dates, plus ISO date and 24-hour time. Set the offset to **7 days**, for example, to print a use-by date one calendar week later. Dates use the Mac's local time zone.
