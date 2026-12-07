@@ -7,6 +7,7 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- A local, preview-only label service (`supvan-preview`) that listens on 127.0.0.1 or ::1 only. Assistants can render exact proofs and stage jobs over Streamable HTTP MCP; the Mac claims and prints a job only after a person approves its proof. It also offers one-time, expiring proof and handoff links. See docs/PREVIEW-SERVICE.md.
 - Save named stock presets with a density for a roll's chip ID or a stock size. The app applies a preset only when the printer reports exactly that roll, and otherwise leaves your settings manual. Choose one from Print Settings or the menu bar.
 - Turn on sound cues for hands-free printing: a chime when a printed label is ready to cut, and optionally spoken cut prompts, faults and batch results. Ending or cancelling a batch silences them.
 - Opt in a date layer to an expiry reminder. One local notification is set when the label prints, opens the label in History, and is not repeated by reprints. Change or cancel it in Printer or History.

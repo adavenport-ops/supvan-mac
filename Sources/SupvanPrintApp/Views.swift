@@ -160,6 +160,7 @@ private struct QueueWorkspace: View {
         } detail: {
             VStack(spacing: 0) {
                 PrinterBar()
+                BridgeQueueNoticeBanner()
                 Divider()
                 PreviewPane()
                 Divider()

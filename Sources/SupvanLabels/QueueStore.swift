@@ -83,6 +83,9 @@ public struct PackedBitmap: Codable, Equatable, Sendable {
         return (bytes, dots)
     }
 
+    /// The validated packed 1-bit row-major bytes (MSB first), or nil if malformed.
+    public var decodedPackedBytes: Data? { packedData?.bytes }
+
     public var bitmap: Bitmap? {
         guard let (bytes, dots) = packedData else { return nil }
         return Bitmap(width: width, height: height, data: (0..<dots).map { bytes[$0 / 8] & (0x80 >> UInt8($0 % 8)) != 0 ? 1 : 0 })

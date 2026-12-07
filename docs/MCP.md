@@ -11,7 +11,7 @@ codex mcp add supvan -- "$HOME/Applications/Supvan Print.app/Contents/MacOS/supv
 claude mcp add supvan -- "$HOME/Applications/Supvan Print.app/Contents/MacOS/supvan-mcp"
 ```
 
-Append `--simulate` to the server command for a paper-free trial. If the app holds the printer’s Bluetooth connection, disconnect in the app before confirming a physical job from a client. Developers can also build the standalone server with `swift build -c release --product supvan-mcp`.
+Append `--simulate` to the server command for a paper-free trial. When `Supvan Print` is idle, it automatically yields Bluetooth to local `supvan-mcp` requests and restores afterwards; pass `{"cached": true}` to `printer_status` to read cached read-only telemetry without opening Bluetooth. See [Local bridge and Bluetooth handover](BRIDGE-AND-HANDOVER.md) for the loopback bridge contract and handover details. Developers can also build the standalone server with `swift build -c release --product supvan-mcp`.
 
 ## Describe a household label
 
@@ -104,6 +104,9 @@ For physical output, a paired Mac could collect approved jobs over an outbound c
 
 Use authenticated Streamable HTTP with an explicit origin policy and scoped access for previews, staging and approval. [MCP transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) · [MCP authorisation](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
 
+## Reaching it from a web or phone assistant
+
+`supvan-mcp` is stdio only. For assistants that need HTTP, the separate [local preview service](PREVIEW-SERVICE.md) offers preview and stage-only tools on loopback, with no printer access.
 ## Household kits
 
 Call `build_household_kit` with `{"kit":"cable_pairs","items":[{"end_a":"Desk","end_b":"Switch"}],"copies":3}` to preview six 70 mm flags and their 420 mm tape estimate. Choose `spice_rack` with a list of names or `breaker_panel` with numbered circuit titles. A preview is the default. Pass `stage: true` to create a job for the existing confirmation step.

@@ -13,6 +13,12 @@ public enum AppLink: Equatable, Sendable {
     case quick(text: String, icon: String?)
     case designer(template: String?)
     case setup
+    case importProof(ProofReference, digest: String)
+
+    public enum ProofReference: Equatable, Sendable {
+        case id(UUID)
+        case share(String)
+    }
 
     public static let scheme = "supvanprint"
 
@@ -28,6 +34,17 @@ public enum AppLink: Equatable, Sendable {
             self = .quick(text: text.split(separator: "\n", omittingEmptySubsequences: false).prefix(3).joined(separator: "\n"),
                           icon: value("icon"))
         case "designer": self = .designer(template: value("template"))
+        case "import-ticket":
+            guard c.user == nil, c.password == nil, c.port == nil, c.path.isEmpty, c.fragment == nil,
+                  c.queryItems?.count == 2, q.count == 2, let digest = value("sha256"),
+                  BridgeDigest.isValidLowercaseSHA256(digest) else { return nil }
+            if let raw = value("id"), let id = UUID(uuidString: raw) {
+                self = .importProof(.id(id), digest: digest)
+            } else if let share = value("share"), share.utf8.count == 43,
+                      share.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0)
+                          || (48...57).contains($0) || $0 == 45 || $0 == 95 }) {
+                self = .importProof(.share(share), digest: digest)
+            } else { return nil }
         case "setup": self = .setup
         default: return nil
         }
@@ -43,6 +60,14 @@ public enum AppLink: Equatable, Sendable {
         case .designer(let t):
             c.host = "designer"
             c.queryItems = t.map { [URLQueryItem(name: "template", value: $0)] }
+        case .importProof(let reference, let digest):
+            c.host = "import-ticket"
+            let item: URLQueryItem
+            switch reference {
+            case .id(let id): item = URLQueryItem(name: "id", value: id.uuidString.lowercased())
+            case .share(let token): item = URLQueryItem(name: "share", value: token)
+            }
+            c.queryItems = [item, URLQueryItem(name: "sha256", value: digest)]
         case .setup:
             c.host = "setup"
         }
