@@ -73,6 +73,8 @@ If the labels in a sheet were printed before the job existed, click **Mark All a
 
 **Record** on the job list shows every run: when it was queued or declared, how many labels, the exact text used, a proof digest, and how many labels were confirmed or marked. Dates and proofs are never rewritten. A later run adds a line, and removing a row from the sheet only marks it as removed.
 
+To hand the record to someone else, or to keep the counts outside the app, use [History → Job Sheet…](JOB-SHEET.md). It lists each run with its digest, confirmed and uncertain copies, and any quantity you marked by hand.
+
 Jobs are stored one file each in `~/Library/Application Support/SupvanMac/SpreadsheetJobs`. Each file holds the column names, the key column, and for every row you queued the field values it printed. It does not hold the sheet. A file the app cannot read, or one saved by a newer version, is reported and left alone. Deleting a job deletes its record, not labels or print history.
 
 ## Limits

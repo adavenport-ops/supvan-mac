@@ -34,7 +34,7 @@ add_app_intents_metadata() {
   [ -n "$xcode_version" ] || { echo "note: Xcode version unknown; Shortcuts actions are not packaged"; return 0; }
   arch="$(uname -m)"
   work="$(mktemp -d)"
-  find .build -path '*elease*' -path '*SupvanPrintApp*' -name '*.swiftconstvalues' 2>/dev/null > "$work/const.txt"
+  find "${SWIFTPM_BUILD_DIR:-$PWD/.build}" -path '*elease*' -path '*SupvanPrintApp*' -name '*.swiftconstvalues' 2>/dev/null > "$work/const.txt"
   if [ ! -s "$work/const.txt" ]; then rm -rf "$work"; echo "note: no constant-value files from this build; Shortcuts actions are not packaged"; return 0; fi
   ls "$PWD"/Sources/SupvanPrintApp/*.swift > "$work/sources.txt"
   if "$tool" --output "$work/out" --toolchain-dir "$dev/Toolchains/XcodeDefault.xctoolchain" --module-name SupvanPrintApp \

@@ -477,6 +477,9 @@ final class AppModel: ObservableObject {
          bridgeNow: @escaping @Sendable () -> Date = { Date() }) {
         _profileRaw = AppStorage(wrappedValue: ProtocolProfile.eSeries.rawValue, "profile", store: printDefaults)
         _density = AppStorage(wrappedValue: 5, "density", store: printDefaults)
+        _cutModeRaw = AppStorage(wrappedValue: "", "cutMode", store: printDefaults)
+        _storedCutInterval = AppStorage(wrappedValue: CutMode.defaultInterval, "cutIntervalSeconds", store: printDefaults)
+        _legacyManualCuts = AppStorage(wrappedValue: false, "cutBetweenLabels", store: printDefaults)
         _cueModeRaw = AppStorage(wrappedValue: PrintCueMode.off.rawValue, "printCueMode", store: printDefaults)
         let realServices = persist && !RuntimeEnvironment.isTesting
         self.cueOutput = cueOutput ?? (realServices ? SystemCueOutput() : SilentCueOutput())
@@ -1127,6 +1130,8 @@ final class AppModel: ObservableObject {
         stage: { [weak self] request, proof in self?.stageRequestedLabel(request, proof: proof) })
     @Published var showingRequestReview = false
     @Published var workspacePage: WorkspacePage = .queue
+    /// The job sheet (export of staged and printed batches) is open as a sheet over the History page.
+    @Published var jobSheetPresented = false
     @Published var pendingTemplate: String?
     /// The phone-capture sheet (docs/MOBILE-CAPTURE.md): open at its start page, or at a request file.
     @Published var phoneCapture: PhoneCaptureSheet?

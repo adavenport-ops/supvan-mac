@@ -77,6 +77,19 @@ struct DotsImage: View {
     }
 }
 
+/// Builds the job sheet model when the sheet opens, so each opening reads the records afresh.
+private struct JobSheetPresenter: View {
+    @EnvironmentObject private var app: AppModel
+    @State private var model: JobSheetModel?
+
+    var body: some View {
+        Group {
+            if let model { JobSheetView(model: model) } else { ProgressView() }
+        }
+        .onAppear { if model == nil { model = app.makeJobSheetModel() } }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var m: AppModel
     @AppStorage("setupDone") private var setupDone = false
@@ -159,6 +172,7 @@ struct ContentView: View {
             CaptureTrayView(model: captureModel, initialFileURL: request.initialFileURL, initialTSV: request.initialTSV)
                 .environmentObject(m)
         }
+        .sheet(isPresented: $m.jobSheetPresented) { JobSheetPresenter().environmentObject(m) }
         .alert(item: $m.croppedReprint) { item in
             let copies = m.copies(for: item)
             return Alert(title: Text("Reprint cropped artwork?"),

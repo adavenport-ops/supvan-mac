@@ -83,6 +83,56 @@ enum Snapshots {
         }
         m.workspacePage = .history
         await shot("history", CGSize(width: 900, height: 560)) { ContentView() }
+        // Job sheet: invented records only. Nothing is read from or written to the saved History, queue or jobs.
+        do {
+            let start = Date(timeIntervalSince1970: 1_796_600_000)
+            func page(_ seed: Int) -> Bitmap { Bitmap(width: 352, height: 96) { x, y in (x / 3 + y / 3 + seed) % 9 == 0 } }
+            func printed(_ name: String, copies: Int, seed: Int, path: String = "/designer/sample") -> SavedLabel {
+                var label = SavedLabel(path: path, name: name, dots: page(seed), lengthMM: 44, requiredTape: .continuous, copies: copies, done: true)
+                label.printedPage = PrintedPage(dots: PackedBitmap(page(seed)), lengthMM: 44, tape: .continuous)
+                return label
+            }
+            var bridge = PrintBatch(date: start.addingTimeInterval(7200), labels: [printed("Red lentils", copies: 1, seed: 4, path: "/bridge/\(UUID().uuidString.lowercased())")])
+            bridge.source = "Bridge"
+            let history = [
+                PrintBatch(date: start, labels: [printed("Pantry jar", copies: 3, seed: 1), printed("Freezer bag", copies: 6, seed: 2)]),
+                PrintBatch(date: start.addingTimeInterval(3600), labels: [printed("Pantry jar", copies: 2, seed: 1)]),
+                bridge,
+            ]
+            var job = SpreadsheetJob(name: "Freezer meals", templateID: "food", templateName: "Food date", created: start, sheet: nil,
+                                     keyHeader: "Code", quantityHeader: "Qty", defaultCopies: 1, fieldSources: ["Item": .header("Item")])
+            func run(_ key: String, _ minutes: Double, copies: Int, confirmed: Int = 0, marked: Int = 0, released: Bool = false) -> JobRun {
+                let date = start.addingTimeInterval(minutes * 60)
+                return JobRun(origin: .queued, date: date, sheetRow: 1, fields: ["Item": key], targetQuantity: copies, copies: copies,
+                              queueName: "Freezer meals · \(key)", proofDigest: BridgeDigest.sha256Hex(Array("\(key)/\(minutes)".utf8)), confirmed: confirmed,
+                              markedFulfilled: marked, markedDate: marked > 0 ? date : nil, releasedDate: released ? date.addingTimeInterval(60) : nil)
+            }
+            job.rows["F-01"] = JobRow(key: "F-01", runs: [run("F-01", 30, copies: 6, confirmed: 3, marked: 3)])
+            job.rows["F-02"] = JobRow(key: "F-02", runs: [run("F-02", 31, copies: 4, confirmed: 2, released: true),
+                                                          run("F-02", 200, copies: 2, confirmed: 2)])
+            job.rows["F-03"] = JobRow(key: "F-03", runs: [run("F-03", 32, copies: 5, confirmed: 1)])
+            var open = SavedLabel(path: "/designer/stock", name: "Stock cube", dots: page(7), lengthMM: 44, requiredTape: .continuous, copies: 8)
+            open.copyReview = CopyReview(requested: 8, confirmed: 5)
+            let stock = DetectedStock(kind: .continuous, tag: nil, widthMM: 15, lengthMM: 0)
+            var presets = StockPresetBook()
+            try? presets.save(StockPreset(name: "15 mm White", kind: .continuous, density: 5, widthMM: 15))
+            let verified = JobSheetModel(defaults: nil, clock: { start.addingTimeInterval(9000) }) {
+                JobSheetInput(title: "Saturday packing", history: history, jobs: [job], queue: [open], connected: .supportedE11, stock: stock, presets: presets)
+            }
+            await shot("job-sheet", CGSize(width: 960, height: 700)) { JobSheetView(model: verified) }
+            let unsupported = JobSheetModel(defaults: nil, clock: { start.addingTimeInterval(9000) }) {
+                var die = open
+                die.requiredTape = .dieCut
+                return JobSheetInput(title: "Shelf tags", history: history, jobs: [], queue: [die],
+                                     connected: ObservedHardware.unsupported(model: "E12", family: .e12))
+            }
+            unsupported.options.labels = false
+            unsupported.options.identifiers = false
+            unsupported.format = .csv
+            await shot("job-sheet-plan-only", CGSize(width: 960, height: 700)) { JobSheetView(model: unsupported) }
+            let empty = JobSheetModel(defaults: nil) { JobSheetInput() }
+            await shot("job-sheet-empty", CGSize(width: 900, height: 560)) { JobSheetView(model: empty) }
+        }
         // Household catalogue: empty first, then invented sample items (nothing is saved).
         m.workspacePage = .household
         await shot("household-empty", CGSize(width: 900, height: 560)) { ContentView() }
