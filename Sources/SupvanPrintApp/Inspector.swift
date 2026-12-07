@@ -116,6 +116,7 @@ struct Inspector: View {
         case .box(let b): return "\(b.w) x \(b.h)"
         case .line(let l): return "\(l.x1),\(l.y1) to \(l.x2),\(l.y2)"
         case .image(let i): return "\(i.bitmap.width) × \(i.bitmap.height) dots"
+        case .frame(let f): return "\(f.style.displayName), \(f.w) x \(f.h)"
         }
     }
 }
@@ -213,6 +214,8 @@ struct ElementInspector: View {
             let b = Bind(v) { apply(.image($0)) }
             PositionFields(x: b[\.x], y: b[\.y])
             LabeledContent("Size", value: "\(element.bounds.w) × \(element.bounds.h) dots")
+        case .frame(let v):
+            FrameInspectorFields(frame: v) { apply(.frame($0)) }
         }
     }
 }

@@ -260,6 +260,8 @@ struct DesignerView: View {
 
     @ObservedObject var m: DesignerModel
     @State private var showIcons = false
+    @State private var showStamps = false
+    @StateObject private var stamps = StampEditorModel()
     @State private var showSeries = false
     @State private var spreadsheetReview: SpreadsheetReview?
     @FocusState private var canvasFocused: Bool
@@ -302,12 +304,18 @@ struct DesignerView: View {
                     Button { addLayer("date") } label: { Label("Date", systemImage: "calendar") }
                     Button { m.importImage(threshold: app.threshold); canvasFocused = true } label: { Label("Image…", systemImage: "photo") }
                     Button { showIcons = true } label: { Label("Icon…", systemImage: "star.square") }
+                    Button { showStamps = true } label: { Label("Stamp…", systemImage: "pencil.and.scribble") }
                     Divider()
                     Button { addLayer("qr") } label: { Label("QR Code", systemImage: "qrcode") }
                     Button { addLayer("barcode") } label: { Label("Barcode", systemImage: "barcode") }
                     Divider()
                     Button { addLayer("box") } label: { Label("Box", systemImage: "rectangle") }
                     Button { addLayer("line") } label: { Label("Line", systemImage: "line.diagonal") }
+                    Menu {
+                        ForEach(Template.Element.Frame.Style.allCases, id: \.self) { style in
+                            Button(style.displayName) { m.addFrame(style); canvasFocused = true }
+                        }
+                    } label: { Label("Frame", systemImage: "square.dashed") }
                 } label: {
                     Label("Add Layer", systemImage: "plus").labelStyle(.titleAndIcon)
                 }
@@ -345,6 +353,13 @@ struct DesignerView: View {
                 try m.applyDescription(draft, replacing: request.original, document: request.id)
                 canvasFocused = true
             }
+        }
+        .sheet(isPresented: $showStamps) {
+            StampEditorView(model: stamps, insert: { dots in
+                m.insertStamp(dots)
+                showStamps = false
+                canvasFocused = true
+            }, close: { showStamps = false })
         }
         .sheet(isPresented: $showSeries) {
             NumberedLabelsView(template: m.template, values: m.designValues, profile: m.profile, gapMM: app.estimatedGapMM) { labels in
