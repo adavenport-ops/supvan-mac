@@ -35,7 +35,8 @@ public struct NumberedLabelSeries: Sendable {
         record[field] = identifier
         do {
             let result = try Renderer.render(template, record: record, dateContext: dateContext)
-            return .init(name: identifier, bitmap: result.bitmap, warnings: result.warnings)
+            return .init(name: identifier, bitmap: result.bitmap, warnings: result.warnings,
+                         reminder: try template.expiryReminder(record: record, dateContext: dateContext))
         } catch {
             throw LabelError.template("\(identifier): \(error)")
         }

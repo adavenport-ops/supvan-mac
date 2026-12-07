@@ -33,6 +33,8 @@ enum Snapshots {
             m.history = [PrintBatch(labels: [printed])]
             m.selection = m.queue[1].id
         }
+        try? m.stockPresets.save(StockPreset(name: "15 mm White", kind: .continuous, density: 5, widthMM: 15))
+        try? m.stockPresets.save(StockPreset(name: "40 × 12 mm Die-cut", kind: .dieCut, density: 6, widthMM: 12, lengthMM: 40))
         m.quickText = "Spare cables"
         m.quickIcon = "cable"
 

@@ -15,6 +15,7 @@ struct PrinterWorkspace: View {
                 PrinterBar()
                     .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
                 RollUsageView()
+                StockPresetsSection()
                 if m.connected { PrinterDetailsView(m: m) }
                 Divider()
                 DisclosureGroup("Print defaults on this Mac", isExpanded: $showDefaults) {
@@ -32,6 +33,8 @@ struct PrinterWorkspace: View {
                     .frame(maxWidth: 400, alignment: .leading)
                     .padding(.vertical, 8)
                 }
+                Divider()
+                DisclosureGroup("Expiry reminders") { ExpiryRemindersSection() }
                 Divider()
                 DisclosureGroup("Connect an MCP client") {
                     VStack(alignment: .leading, spacing: 8) {

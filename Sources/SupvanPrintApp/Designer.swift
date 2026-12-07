@@ -22,6 +22,8 @@ final class DesignerModel: ObservableObject {
     @Published private(set) var bitmap = Bitmap(width: 400, height: 96, data: [UInt8](repeating: 0, count: 400 * 96))
     @Published private(set) var problems: [String] = []
     private var rendered = Result<RenderResult, Error>.failure(LabelError.template("The label preview is unavailable."))
+    /// The instant behind the current preview, so a queued label and its reminder share one date.
+    private var renderedContext = LabelDateContext()
     @Published var fileURL: URL?
     private(set) var documentID = UUID()
     struct DraftRequest: Identifiable {
@@ -99,7 +101,9 @@ final class DesignerModel: ObservableObject {
         let template = template
         let record = previewRecord
         do {
-            let r = try Renderer.render(template, record: record, dateContext: dateContext())
+            let context = dateContext()
+            let r = try Renderer.render(template, record: record, dateContext: context)
+            renderedContext = context
             rendered = .success(r)
             bitmap = r.bitmap
             let otherBoundsWarnings = editor.outOfBounds(record: record).compactMap { index -> String? in
@@ -232,7 +236,9 @@ final class DesignerModel: ObservableObject {
             let missing = template.fields.filter { rec[$0] == nil }
             guard missing.isEmpty else { throw LabelError.missingFields(missing) }
             let r = try renderedPreview()
-            app.add(designed: [(name: template.name, bitmap: r.bitmap, warnings: r.warnings, copies: nil)], requiredTape: template.tapeHint)
+            let reminder = try template.expiryReminder(record: rec, dateContext: renderedContext)
+            app.add(designed: [(name: template.name, bitmap: r.bitmap, warnings: r.warnings, copies: nil)], requiredTape: template.tapeHint,
+                    reminders: [reminder])
             app.workspacePage = .queue
         } catch { problems = ["\(error)"] }
     }
