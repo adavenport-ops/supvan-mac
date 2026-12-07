@@ -496,12 +496,14 @@ public enum ScanBackConfidence: String, Codable, Equatable, Sendable, Comparable
 
 public enum ScanBackAlignmentMode: String, Codable, Equatable, Sendable {
     case automaticRectangle
+    case printedText
     case manualCorners
     case missingReference
 
     public var title: String {
         switch self {
         case .automaticRectangle: return "Automatic reference detection"
+        case .printedText: return "Matched printed words"
         case .manualCorners: return "Manual corner correction"
         case .missingReference: return "Reference not found"
         }
@@ -646,6 +648,11 @@ public struct ScanBackMeasuredMetrics: Codable, Equatable, Sendable {
     public let alignmentMode: ScanBackAlignmentMode
     public let alignmentConfidence: ScanBackConfidence
     public let referenceFound: Bool
+    public var alignmentSummary: String {
+        if referenceFound { return "Reference aligned" }
+        if alignmentMode == .printedText { return "Text matched · dots unconfirmed" }
+        return "Reference missing"
+    }
     /// Normalized correlation / agreement between the rectified photo and the expected target bitmap (0...1).
     public let referenceMatchScore: Double
     public let fiducialsDetected: Int?
@@ -1084,13 +1091,17 @@ public enum ScanBackEvaluator {
             || (anyCodeDecoded && matchScore >= 0.22 && contrastDelta >= 0.10)
 
         if !referenceFound {
+            let matchedWords = alignmentMode == .printedText
+            let detail = matchedWords
+                ? "The printed words line up, but the individual dots do not match closely enough to measure. Lay the label flat and photograph it straight on."
+                : "The photo did not align with the selected reference design (agreement \(formatPercent(matchScore))). Use manual corner handles to frame the printed strip."
             return missingReferenceAnalysis(
                 target: target,
-                alignmentMode: alignmentMode == .manualCorners ? .manualCorners : .missingReference,
+                alignmentMode: alignmentMode == .automaticRectangle ? .missingReference : alignmentMode,
                 quad: quad,
                 codeComparisons: codeComparisons,
                 decoderEngine: decoderEngine,
-                reason: "The photo did not align with the selected reference design (agreement \(formatPercent(matchScore))). Use manual corner handles to frame the printed strip.",
+                reason: detail,
                 matchScore: matchScore
             )
         }

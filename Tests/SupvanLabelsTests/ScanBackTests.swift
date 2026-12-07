@@ -47,6 +47,19 @@ final class ScanBackTests: XCTestCase {
         XCTAssertEqual(decoded, target)
     }
 
+    func testWordAlignmentAloneKeepsOpticalMeasurementsUnavailable() {
+        let reference = ScanBackReference.GuidedStrip.target(profile: .eSeries).bitmap
+        let target = ScanBackTarget.fromBitmap(reference, name: "Pantry")
+        let blank = ScanBackGrayscale(width: reference.width, height: reference.height,
+                                      pixels: Array(repeating: 255, count: reference.width * reference.height))
+        let analysis = ScanBackEvaluator.evaluate(target: target, rectified: blank, alignmentMode: .printedText,
+                                                  quad: .fullImage, decodedCodes: [], decoderEngine: nil)
+        XCTAssertEqual(analysis.measured.alignmentSummary, "Text matched · dots unconfirmed")
+        XCTAssertFalse(analysis.measured.referenceFound)
+        XCTAssertNil(analysis.measured.edgeClipping.measuredEdgeLoss)
+        XCTAssertNil(analysis.measured.contrast)
+    }
+
     func testQuadValidationRejectsBowtieAndDegenerateQuads() {
         let valid = ScanBackQuad.defaultInset(0.1, 0.2)
         XCTAssertTrue(valid.isValid)

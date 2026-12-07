@@ -198,6 +198,8 @@ final class ScanBackViewModel: ObservableObject {
         let activeTarget = target
         let activeManualQuad = cornerMode == .manual ? manualQuad : nil
         isAnalyzing = true
+        analysis = nil
+        rectifiedImage = nil
         errorMessage = nil
 
         analysisTask = Task {
@@ -618,7 +620,7 @@ struct ScanBackView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 confidenceBadge(analysis.measured.overallConfidence)
-                Text(analysis.measured.referenceFound ? "Reference Locked" : "Reference Missing")
+                Text(analysis.measured.alignmentSummary)
                     .font(.callout.weight(.semibold))
                 Spacer()
             }
