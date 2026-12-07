@@ -153,6 +153,7 @@ Every frame sent and received is logged in full to `~/Library/Logs/SupvanMac/fra
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Services menu, `supvanprint://` links, Finder and Dock |
 | [docs/QUICK-LABEL.md](docs/QUICK-LABEL.md) | Quick Label hotkey, menu bar, `e11print quick` |
 | [docs/HOUSEHOLD.md](docs/HOUSEHOLD.md) | Household catalogue, item QR links, maintenance dates, export and import |
+| [docs/LIBRARY-BACKUP.md](docs/LIBRARY-BACKUP.md) | Export and restore My Templates, pins, tags and stamps as one file |
 | [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) | First-print procedure and how to read the test pattern |
 | [docs/ADDING-A-PRINTER.md](docs/ADDING-A-PRINTER.md) | Bringing up another family |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow, style, how to report hardware results |
@@ -193,7 +194,7 @@ e11print --template asset-tag-qr --data assets.xlsx --sheet Laptops
 e11print icons guitar                                # 2,506 icons and 3,263 brand marks, searchable
 ```
 
-See [docs/TEMPLATES.md](docs/TEMPLATES.md) (with a gallery) and [docs/ICONS.md](docs/ICONS.md). The app has a drag-and-drop designer for the same templates: [docs/DESIGNER.md](docs/DESIGNER.md).
+See [docs/TEMPLATES.md](docs/TEMPLATES.md) (with a gallery) and [docs/ICONS.md](docs/ICONS.md). The app has a drag-and-drop designer for the same templates: [docs/DESIGNER.md](docs/DESIGNER.md). Back up or move your personal templates and stamps with **Templates → Export Library Backup…** and **Restore from Backup…**: [docs/LIBRARY-BACKUP.md](docs/LIBRARY-BACKUP.md).
 
 ## MCP server
 
