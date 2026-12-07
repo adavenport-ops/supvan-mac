@@ -521,10 +521,6 @@ public enum NestedStrip {
         var preparedByID: [PreparedItem] = []
 
         for item in items {
-            if let restriction = item.restriction {
-                refusals.append(Refusal(itemID: item.id, itemName: item.name, reason: restriction))
-                continue
-            }
             switch prepareItem(item, geometry: geometry, options: options) {
             case .success(let prepared):
                 preparedByID.append(prepared)
@@ -759,6 +755,7 @@ public enum NestedStrip {
     private static func prepareItem(_ item: Item,
                                     geometry: Geometry,
                                     options: Options) -> Result<PreparedItem, RefusalReason> {
+        if let restriction = item.restriction { return .failure(restriction) }
         guard item.bitmap.width > 0, item.bitmap.height > 0,
               let ink = ImageTools.inkBounds(item.bitmap) else {
             return .failure(.emptyBitmap)
