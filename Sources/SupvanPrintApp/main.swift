@@ -9,25 +9,32 @@ import SwiftUI
 if CommandLine.arguments.contains("--self-test") {
     let starters = StarterTemplates.all.count
     let icons = Icons.sets.map { "\($0.id) \($0.names.count)" }.joined(separator: ", ")
+    let help = HelpLibrary.bundled
+    let hasHelp = help.article("HELP.md") != nil && !help.search("reprint").isEmpty &&
+        help.imageURL("help-images/help-queue-light.png", from: "HELP.md") != nil &&
+        help.imageURL("help-images/project-pantry-review-light.png", from: "HOUSEHOLD.md") != nil
     do {
         let r = try Renderer.render(Template(name: "self-test", lengthMM: 30, elements: [
             .text(.init(x: 4, y: 4, w: 232, h: 40, text: "Self test", size: 32)),
             .icon(.init(x: 4, y: 48, size: 40, name: "check")),
         ]))
+        print("help: \(help.articles.count) articles, content verified: \(hasHelp)")
         print("self-test: \(starters) starters; icons \(icons); rendered \(r.bitmap.width) x \(r.bitmap.height)")
-        exit(starters > 0 && !Icons.sets.isEmpty && r.warnings.isEmpty ? 0 : 1)
+        exit(starters > 0 && !Icons.sets.isEmpty && r.warnings.isEmpty && hasHelp ? 0 : 1)
     } catch {
         print("self-test failed: \(error)")
         exit(1)
     }
 }
 
-if let i = CommandLine.arguments.firstIndex(of: "--snapshots") {
-    let dir = CommandLine.arguments.count > i + 1 ? CommandLine.arguments[i + 1] : "snapshots"
+if let i = CommandLine.arguments.firstIndex(where: { $0 == "--snapshots" || $0 == "--help-snapshots" }) {
+    let args = CommandLine.arguments
+    let dir = args.indices.contains(i + 1) ? args[i + 1] : "snapshots"
+    let helpOnly = args[i] == "--help-snapshots"
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     Task { @MainActor in
-        await Snapshots.run(to: URL(fileURLWithPath: (dir as NSString).expandingTildeInPath))
+        await Snapshots.run(to: URL(fileURLWithPath: (dir as NSString).expandingTildeInPath), helpOnly: helpOnly)
         exit(0)
     }
     app.run()
@@ -57,6 +64,10 @@ struct SupvanPrintApp: App {
             openWindow(id: request.scene.rawValue)
         }
         .commands {
+            CommandGroup(replacing: .help) {
+                Button("Supvan Print Help") { openWindow(id: "help") }
+                    .keyboardShortcut("?", modifiers: .command)
+            }
             CommandGroup(after: .appSettings) { SetupMenuItem() }
             CommandMenu("History") {
                 PrintHistoryMenu(model: model)
@@ -107,6 +118,10 @@ struct SupvanPrintApp: App {
             SetupView().environmentObject(model)
         }
         .windowResizability(.contentSize)
+        Window("Supvan Print Help", id: "help") {
+            HelpView(library: .bundled)
+        }
+        .defaultSize(width: 920, height: 660)
         MenuBarExtra("Supvan Print", systemImage: "printer") {
             StatusMenu().environmentObject(model)
         }

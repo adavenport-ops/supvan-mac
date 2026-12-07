@@ -13,7 +13,7 @@ import SwiftUI
 
 @MainActor
 enum Snapshots {
-    static func run(to dir: URL) async {
+    static func run(to dir: URL, helpOnly: Bool = false) async {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let m = AppModel(persist: false)
         m.forceSimulator = true
@@ -56,11 +56,29 @@ enum Snapshots {
         m.quickIcon = "cable"
 
         var written: [String] = []
+        defer {
+            print("snapshots: \(written.count) files in \(dir.path)")
+            for file in written { print("  \(file)") }
+        }
         func shot<V: View>(_ name: String, _ size: CGSize, _ view: @escaping () -> V) async {
             for dark in [false, true] {
                 let file = dir.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png")
                 if await render(view().environmentObject(m), size: size, dark: dark, to: file) { written.append(file.lastPathComponent) }
             }
+        }
+        func projectExample() -> ProjectLabelSetView {
+            ProjectLabelSetView.snapshot(project: "I'm organising my pantry", items: [
+                .init(name: "Red lentils", detail: "Dry goods", copies: 2),
+                .init(name: "Plain flour"),
+                .init(name: "plain flour"),
+                .init(name: "Brown rice")
+            ], app: m)
+        }
+        await shot("help", CGSize(width: 920, height: 660)) { HelpView(library: .bundled) }
+        if helpOnly {
+            await shot("help-queue", CGSize(width: 1570, height: 720)) { ContentView() }
+            await shot("project-pantry-review", CGSize(width: 820, height: 600), projectExample)
+            return
         }
         await shot("main", CGSize(width: 1200, height: 720)) { ContentView() }
         await shot("main-compact", CGSize(width: 900, height: 560)) { ContentView() }
@@ -136,14 +154,7 @@ enum Snapshots {
         // Household catalogue: empty first, then invented sample items (nothing is saved).
         m.workspacePage = .household
         await shot("household-empty", CGSize(width: 900, height: 560)) { ContentView() }
-        await shot("project-pantry-review", CGSize(width: 820, height: 600)) {
-            ProjectLabelSetView(project: "I'm organising my pantry", items: [
-                .init(name: "Red lentils", detail: "Dry goods", copies: 2),
-                .init(name: "Plain flour"),
-                .init(name: "plain flour"),
-                .init(name: "Brown rice")
-            ])
-        }
+        await shot("project-pantry-review", CGSize(width: 820, height: 600), projectExample)
         let home = m.household
         let day = home.todayString
         let samples: [CatalogueDraft] = [
@@ -465,8 +476,6 @@ enum Snapshots {
         for step in SetupView.Step.allCases {
             await shot("setup-\(step.rawValue + 1)-\(step)", CGSize(width: 820, height: 560)) { SetupView(start: step) }
         }
-        print("snapshots: \(written.count) files in \(dir.path)")
-        for w in written { print("  \(w)") }
     }
 
     /// Label Requests over a throwaway folder of invented requests: empty, with requests waiting (and the Queue

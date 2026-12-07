@@ -4,6 +4,16 @@ Keep track of the bins, shelves and appliances in your home, and label them with
 
 Open **Household** in the main window, or choose **File → Household Catalogue** (Shift-Command-H).
 
+## Create a project label set
+
+Open **Household → Find labels for a project**. Describe what you are organising and choose **Make a Label Set…**. Paste or type one item per line, then choose **Review Labels**. This works for workshop drawers, storage bins and stock lists as well as pantry shelves.
+
+Check each proof and adjust the name, second line, copies or inclusion. A duplicate in the list is skipped by default. Names found in Queue or History also appear in the review so you can decide whether to include them. Check total copies and estimated tape, then choose **Add to Queue**. Print from the Queue when ready.
+
+![Mac project editor showing sample pantry labels, a skipped duplicate and estimated tape](help-images/project-pantry-review-light.png)
+
+[Start the set on your phone and approve it on your Mac](PHONE-PROJECT.md)
+
 ## Add and find items
 
 Choose **Add Item** and fill in a name, a room, an optional location and optional notes. The room and name are required. Two items with the same name in the same room and location are refused; edit the first one, or give the second a different place.

@@ -25,7 +25,21 @@ struct ProjectLabelSetView: View {
         _items = State(initialValue: items)
     }
 
-    private var input: Input {
+    @MainActor
+    static func snapshot(project: String, items: [ProjectLabelSet.Item], app: AppModel) -> Self {
+        let input = makeInput(project: project, items: items, app: app)
+        var view = Self(project: project, items: items)
+        let result = try? ProjectLabelSet.review(project: input.project, items: input.items,
+                                                existing: input.existing, profile: input.profile)
+        view._review = State(initialValue: result)
+        view._reviewedInput = State(initialValue: result == nil ? nil : input)
+        return view
+    }
+
+    private var input: Input { Self.makeInput(project: project, items: items, app: app) }
+
+    @MainActor
+    private static func makeInput(project: String, items: [ProjectLabelSet.Item], app: AppModel) -> Input {
         let queued = app.pending.filter { !$0.sensitive }.map(\.displayName)
         let printed = app.history.flatMap(\.labels).filter(\.done).map(\.name)
         return Input(project: project, items: items, existing: (queued + printed).sorted(), profile: app.profile)
@@ -101,7 +115,7 @@ struct ProjectLabelSetView: View {
         .padding(20)
         .frame(minWidth: 740, idealWidth: 820, minHeight: 450, idealHeight: 600)
         .task(id: current) {
-            guard !current.items.isEmpty else { return }
+            guard !current.items.isEmpty, current != reviewedInput else { return }
             problem = nil
             do {
                 try await Task.sleep(for: .milliseconds(180))

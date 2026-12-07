@@ -116,6 +116,11 @@ struct ContentView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .help("Draft a label from a description")
+                Button { openWindow(id: "help") } label: {
+                    Label("Supvan Print Help", systemImage: "questionmark.circle")
+                        .labelStyle(.iconOnly)
+                }
+                .help("Search Supvan Print Help")
             }
             .padding(.horizontal, 16).padding(.vertical, 9)
             Divider()
