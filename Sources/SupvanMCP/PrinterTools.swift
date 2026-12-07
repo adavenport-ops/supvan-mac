@@ -62,10 +62,13 @@ public final class PrinterTools: @unchecked Sendable {
     private var pending: [String: PendingJob] = [:]
     private let lock = NSLock()
     private let usageStore: PrintUsageStore
+    public let templateLibrary: PersonalTemplateLibrary
 
-    public init(backend: PrinterBackend, usageStore: PrintUsageStore = .applicationDefault) {
+    public init(backend: PrinterBackend, usageStore: PrintUsageStore = .applicationDefault,
+                templateLibrary: PersonalTemplateLibrary? = nil) {
         self.backend = backend
         self.usageStore = usageStore
+        self.templateLibrary = templateLibrary ?? PersonalTemplateLibrary(directory: usageStore.directory.appendingPathComponent("Templates", isDirectory: true))
     }
 
     // MARK: Arguments
@@ -87,7 +90,7 @@ public final class PrinterTools: @unchecked Sendable {
             case "die-cut", "dieCut": s.tape = .dieCut
             default: throw ToolError("tape is continuous or die-cut")
             }
-        } else if let id = a["template"]?.string, (try? Template.load(id))?.tape == "die-cut" {
+        } else if let id = a["template"]?.string, (try? Template.load(id, library: templateLibrary))?.tape == "die-cut" {
             s.tape = .dieCut   // the template's hint, when the caller didn't choose
         } else if a["template_json"]?["tape"]?.string == "die-cut" {
             s.tape = .dieCut
@@ -165,7 +168,7 @@ public final class PrinterTools: @unchecked Sendable {
     func templateLabels(_ a: JSON, s: Settings, preview: Bool) throws -> [Prepared] {
         let t: Template
         if let path = a["template"]?.string {
-            t = try Template.load(path)
+            t = try Template.load(path, library: templateLibrary)
         } else if let inline = a["template_json"] {
             t = try Template.decode(inline.serialized())
         } else { throw ToolError("template must be a path; use template_json for an inline template") }
@@ -272,7 +275,7 @@ public final class PrinterTools: @unchecked Sendable {
         imageProps["path"] = ["type": "string", "description": "Absolute path to one PNG."]
         imageProps["paths"] = ["type": "array", "items": ["type": "string"], "description": "Absolute paths to PNGs."]
         imageProps["folder"] = ["type": "string", "description": "Folder of PNGs, printed in name order."]
-        imageProps["template"] = ["type": "string", "description": "A starter template id from list_templates, or an absolute path to a template JSON (docs/TEMPLATES.md). Use instead of path/paths/folder. preview_label with no values renders the template's sample."]
+        imageProps["template"] = ["type": "string", "description": "A starter or personal (`my:<slug>`) template id from list_templates, or an absolute path to a template JSON (docs/TEMPLATES.md). Use instead of path/paths/folder. preview_label with no values renders the template's sample."]
         imageProps["template_json"] = ["type": "object", "description": "An inline template object, same schema as the file."]
         imageProps["data"] = ["type": "string", "description": "With a template: absolute path to a .csv, .tsv or .xlsx; one label per row, header columns fill {{fields}}."]
         imageProps["sheet"] = ["type": "string", "description": "With an .xlsx data file: sheet name or 1-based number. Default the first sheet."]
@@ -286,21 +289,7 @@ public final class PrinterTools: @unchecked Sendable {
         var patternProps = common
         patternProps["print"] = ["type": "boolean", "description": "Stage a print job (still needs confirm_print). Default false: preview only."]
 
-        return [
-            Tool(name: "list_templates",
-                 description: "List the built-in starter templates: id, size, tape, the fields each needs and sample values. Pass an id as `template` to preview_label or print_labels. Does not print.",
-                 inputSchema: ["type": "object", "properties": [:]]) { _ in
-                let items: [JSON] = StarterTemplates.all.map { st in
-                    let t = st.template
-                    return .object([
-                        "id": .string(st.id), "name": .string(t.name), "summary": .string(t.summary ?? ""),
-                        "length_mm": .number(Double(t.lengthMM)), "tape": .string(t.tape ?? "continuous"),
-                        "fields": .array(t.fields.map { .string($0) }),
-                        "sample": .object((t.sample ?? [:]).mapValues { .string($0) }),
-                    ])
-                }
-                return .text(String(decoding: JSON.array(items).serialized(), as: UTF8.self))
-            },
+        return templateLibraryTools + [
             Tool(name: "search_icons",
                  description: "Search the bundled 1-bit icons and brand logos by name or tag (e.g. \"battery\", \"instrument\", \"raspberry pi\"). Brand results are prefixed brands: and are trademarks of their owners. Returns names and tags, plus a preview sheet of the top matches at 48 dots. Use a name in a template icon element: {\"type\":\"icon\",\"x\":4,\"y\":4,\"size\":88,\"name\":\"wifi\"}. Does not print.",
                  inputSchema: ["type": "object", "properties": [

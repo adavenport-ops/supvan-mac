@@ -109,6 +109,7 @@ struct Inspector: View {
                 HStack {
                     Button { m.editor.reorder(up: false) } label: { Image(systemName: "square.2.layers.3d.bottom.filled") }.help("Send backward")
                     Button { m.editor.reorder(up: true) } label: { Image(systemName: "square.2.layers.3d.top.filled") }.help("Bring forward")
+                    Button("Edit Selection…") { m.beginScopedEdit() }.help("Resize, move or align the selected layers")
                     Button { m.editor.duplicateSelection() } label: { Image(systemName: "plus.square.on.square") }.help("Duplicate (Command-D)")
                     Spacer()
                     Button(role: .destructive) { m.editor.deleteSelection() } label: { Image(systemName: "trash") }.help("Delete")

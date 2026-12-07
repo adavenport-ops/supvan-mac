@@ -24,20 +24,44 @@ final class DesignerModel: ObservableObject {
     private var rendered = Result<RenderResult, Error>.failure(LabelError.template("The label preview is unavailable."))
     @Published private(set) var originalProof: Bitmap?
     @Published var fileURL: URL?
+    @Published private(set) var personalTemplateSlug: String?
     private(set) var documentID = UUID()
     struct DraftRequest: Identifiable {
         let id: UUID
         let original: Template
         let profile: ProtocolProfile
     }
+    struct ScopedEditRequest: Identifiable {
+        let id: UUID
+        let original: Template
+        let selectedIndices: IndexSet
+        let previewRecord: [String: String]
+        let profile: ProtocolProfile
+        let dateContext: LabelDateContext
+    }
     @Published var draftRequest: DraftRequest?
+    @Published var scopedEditRequest: ScopedEditRequest?
 
     func beginDescription() {
         guard draftRequest == nil else { return }
         draftRequest = DraftRequest(id: documentID, original: template, profile: profile)
     }
 
+    func beginScopedEdit() {
+        guard scopedEditRequest == nil else { return }
+        scopedEditRequest = ScopedEditRequest(
+            id: documentID,
+            original: template,
+            selectedIndices: editor.selectedIndices,
+            previewRecord: previewRecord,
+            profile: profile,
+            dateContext: dateContext()
+        )
+    }
+
     private var baseline: Template?
+    let templateLibrary: PersonalTemplateLibrary
+    private let onLibraryChanged: @MainActor () -> Void
     private let confirmReplacement: @MainActor (String) -> DesignerSwitchChoice
     private let chooseSaveURL: @MainActor (String) -> URL?
     private let dateContext: @MainActor () -> LabelDateContext
@@ -65,7 +89,9 @@ final class DesignerModel: ObservableObject {
 
     var hasUnsavedChanges: Bool { documentToSave != baseline }
 
-    init(confirmReplacement: @escaping @MainActor (String) -> DesignerSwitchChoice = { DesignerSwitchChoice.ask(for: $0) },
+    init(templateLibrary: PersonalTemplateLibrary = .applicationDefault,
+         onLibraryChanged: @escaping @MainActor () -> Void = {},
+         confirmReplacement: @escaping @MainActor (String) -> DesignerSwitchChoice = { DesignerSwitchChoice.ask(for: $0) },
          chooseSaveURL: @escaping @MainActor (String) -> URL? = { name in
              let panel = NSSavePanel()
              panel.allowedContentTypes = [.json]
@@ -73,6 +99,8 @@ final class DesignerModel: ObservableObject {
              return panel.runModal() == .OK ? panel.url : nil
          },
          dateContext: @escaping @MainActor () -> LabelDateContext = { .init() }) {
+        self.templateLibrary = templateLibrary
+        self.onLibraryChanged = onLibraryChanged
         self.confirmReplacement = confirmReplacement
         self.chooseSaveURL = chooseSaveURL
         self.dateContext = dateContext
@@ -119,13 +147,14 @@ final class DesignerModel: ObservableObject {
     func renderedPreview() throws -> RenderResult { try rendered.get() }
 
     /// Install a validated document. Interactive entry points go through replace.
-    func load(_ t: Template, url: URL? = nil) {
+    func load(_ t: Template, url: URL? = nil, personalSlug: String? = nil) {
         baseline = t
         documentID = UUID()
         savedFieldEdits = [:]
         editor.load(t)
         values = [:]
         fileURL = url
+        personalTemplateSlug = personalSlug ?? url.flatMap { templateLibrary.slug(forFileURL: $0) }
         originalProof = try? renderedPreview().bitmap
     }
 
@@ -134,6 +163,17 @@ final class DesignerModel: ObservableObject {
             throw LabelError.template("The open label changed. Reopen Describe a Label to use its current size and layers.")
         }
         editor.edit { $0.elements = draft.elements }
+    }
+
+    /// Apply a non-destructive scoped edit as one undo step, preserving selection and unrelated layers.
+    func applyScopedEdit(_ edited: Template, replacing original: Template, document: UUID) throws {
+        guard documentID == document, template == original else {
+            throw LabelError.template("The open label changed. Reopen Scoped Draft Edit to use its current layers.")
+        }
+        editor.edit { current in
+            current.lengthMM = edited.lengthMM
+            current.elements = edited.elements
+        }
     }
 
     func add(_ kind: String, iconName: String? = nil) {
@@ -212,16 +252,21 @@ final class DesignerModel: ObservableObject {
         openTemplate(u.path)
     }
 
-    /// Resolve a file or starter before asking the user to leave their draft.
+    /// Resolve a personal id (`my:<slug>`), file or starter before asking the user to leave their draft.
     func openTemplate(_ reference: String) {
         do {
-            let template = try Template.load(reference)
+            if let personal = try templateLibrary.resolve(reference) {
+                replace(with: personal.template, url: personal.fileURL, personalSlug: personal.slug)
+                return
+            }
+            let template = try Template.load(reference, library: templateLibrary)
             let url = URL(fileURLWithPath: (reference as NSString).expandingTildeInPath)
-            replace(with: template, url: FileManager.default.fileExists(atPath: url.path) ? url : nil)
+            let resolvedURL = FileManager.default.fileExists(atPath: url.path) ? url : nil
+            replace(with: template, url: resolvedURL)
         } catch { problems = ["Could not open \(reference): \(error)"] }
     }
 
-    func replace(with destination: Template, url: URL? = nil) {
+    func replace(with destination: Template, url: URL? = nil, personalSlug: String? = nil) {
         if hasUnsavedChanges {
             let currentID = documentID
             let choice = confirmReplacement(fileURL?.lastPathComponent ?? template.name)
@@ -235,12 +280,12 @@ final class DesignerModel: ObservableObject {
                 // must use the document just written, not the pre-save file.
                 if let url, let fileURL, let baseline,
                    url.standardizedFileURL.resolvingSymlinksInPath() == fileURL.standardizedFileURL.resolvingSymlinksInPath() {
-                    load(baseline, url: url)
+                    load(baseline, url: url, personalSlug: personalSlug ?? personalTemplateSlug)
                     return
                 }
             }
         }
-        load(destination, url: url)
+        load(destination, url: url, personalSlug: personalSlug)
     }
 
     @discardableResult
@@ -255,11 +300,50 @@ final class DesignerModel: ObservableObject {
             baseline = saved
             originalProof = try? renderedPreview().bitmap
             fileURL = url
+            personalTemplateSlug = templateLibrary.slug(forFileURL: url)
+            if personalTemplateSlug != nil { onLibraryChanged() }
             return true
         } catch {
             problems = ["Could not save \(url.lastPathComponent): \(error)"]
             return false
         }
+    }
+
+    @discardableResult
+    func saveToPersonalLibrary(name: String? = nil, slug: String? = nil, tags: [String]? = nil,
+                               pinned: Bool? = nil, overwrite: Bool = true) throws -> PersonalTemplate {
+        var toSave = documentToSave
+        if let name {
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { throw LabelError.template("Template name cannot be empty.") }
+            toSave.name = trimmed
+        }
+        let saved = try templateLibrary.save(toSave, slug: slug, tags: tags, pinned: pinned, overwrite: overwrite)
+        if editor.template.name != saved.template.name {
+            editor.setTemplate { $0.name = saved.template.name }
+        }
+        savedFieldEdits.merge(values) { _, typed in typed }
+        baseline = saved.template
+        fileURL = saved.fileURL
+        personalTemplateSlug = saved.slug
+        onLibraryChanged()
+        return saved
+    }
+
+    func didRenamePersonalTemplate(from oldSlug: String, to renamed: PersonalTemplate) {
+        guard personalTemplateSlug == oldSlug else { return }
+        if editor.template.name != renamed.template.name {
+            editor.setTemplate { $0.name = renamed.template.name }
+        }
+        fileURL = renamed.fileURL
+        personalTemplateSlug = renamed.slug
+        if baseline != nil { baseline?.name = renamed.template.name }
+    }
+
+    func didDeletePersonalTemplate(slug: String) {
+        guard personalTemplateSlug == slug else { return }
+        personalTemplateSlug = nil
+        fileURL = nil
     }
 
     /// Stage the approved canvas render once all required fields have values.
@@ -302,6 +386,8 @@ struct DesignerView: View {
     @StateObject private var stamps = StampEditorModel()
     @State private var showRatingMarks = false
     @State private var showSeries = false
+    @State private var showTemplateLibrary = false
+    @State private var showSaveToLibrary = false
     @State private var spreadsheetReview: SpreadsheetReview?
     @FocusState private var canvasFocused: Bool
 
@@ -327,6 +413,12 @@ struct DesignerView: View {
             ToolbarItemGroup(placement: .navigation) {
                 Menu {
                     Button("New 50 mm label") { m.replace(with: Template(name: "Untitled", lengthMM: 50, elements: [])) }
+                    Divider()
+                    Button("Browse Template Library…") { showTemplateLibrary = true }
+                    Button("Save to My Templates…") { showSaveToLibrary = true }
+                    PersonalTemplatesMenuSection(store: app.personalTemplates) { slug in
+                        m.openTemplate(PersonalTemplate.namespacePrefix + slug)
+                    }
                     Divider()
                     ForEach(StarterTemplates.all, id: \.id) { s in
                         Button(s.template.name) { m.replace(with: s.template) }
@@ -368,6 +460,10 @@ struct DesignerView: View {
                     }
                 }
                 Divider()
+                Button { m.beginScopedEdit() } label: { Label("Edit Selection", systemImage: "slider.horizontal.3").labelStyle(.titleAndIcon) }
+                    .help("Edit selected layers non-destructively with preview and undo")
+                    .disabled(m.template.elements.isEmpty)
+                Divider()
                 Button { m.editor.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
                     .keyboardShortcut("z").disabled(!m.editor.canUndo)
                 Button { m.editor.redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward") }
@@ -393,6 +489,20 @@ struct DesignerView: View {
                 try m.applyDescription(draft, replacing: request.original, document: request.id)
                 canvasFocused = true
             }
+        }
+        .sheet(item: $m.scopedEditRequest) { request in
+            ScopedDraftEditView(original: request.original, selectedIndices: request.selectedIndices,
+                                previewRecord: request.previewRecord, profile: request.profile,
+                                dateContext: request.dateContext) { edited in
+                try m.applyScopedEdit(edited, replacing: request.original, document: request.id)
+                canvasFocused = true
+            }
+        }
+        .sheet(isPresented: $showTemplateLibrary) {
+            TemplateLibrarySheet(store: app.personalTemplates, designer: m)
+        }
+        .sheet(isPresented: $showSaveToLibrary) {
+            SavePersonalTemplateSheet(store: app.personalTemplates, designer: m)
         }
         .sheet(isPresented: $showStamps) {
             StampEditorView(model: stamps, insert: { dots in

@@ -91,7 +91,7 @@ Queued and printed labels retain the dated bitmap. Reprint from Queue, History o
 
 ## Files and printing
 
-Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The Templates menu starts from any bundled starter. Choose **Add to queue → This label** to stage the current label in Queue. Start printing when you are ready.
+Templates open and save as the JSON in docs/TEMPLATES.md, so the CLI and the MCP server print what you design. The **Templates** menu starts from any bundled starter, opens **Browse Template Library…** to search Starters and **My Templates** by name, tag (Kitchen, Cables, Kids, Workshop or custom tags) or pin state, and offers **Save to My Templates…** for atomic library saves. Pinning a personal template adds it to the menu bar extra and the Templates menu for quick reopen; renaming updates both the display name and `my:<slug>` ID atomically while preserving tags and pins. Standalone **Open** and **Save** continue working with loose `.json` files anywhere on your Mac. Choose **Add to queue → This label** to stage the current label in Queue. Start printing when you are ready.
 
 ### Tape preflight
 
@@ -124,6 +124,10 @@ Choose **Create Draft** to see the printer-dot preview at the current label dime
 **Use Draft** applies the design to a blank label. **Replace Layers** replaces an existing design in one undo step. The result is editable in the designer. Use **Add to Queue** when ready.
 
 All drafting happens on the Mac. On a compatible Mac, Apple’s on-device Foundation Models framework can identify verbatim text and QR data, and suggest a border and text alignment. The built-in layout interpreter also works on macOS 14 and when Apple Intelligence is unavailable.
+
+### Scoped draft editing (non-destructive)
+
+To adjust selected layers on an existing design without replacing unrelated layers (such as QR codes, icons, dates or embedded images), click **Scoped Edit** in the Designer toolbar or selected-layer inspector. Resize text, move or nudge layers in dots or millimetres, snap to printable edges, or enter a scoped instruction such as `resize text to 32 and move right 8 dots`. Review the live 1-bit preview and pending change list, then choose **Apply Changes** to commit in a single undoable step (Command-Z restores the prior layout and selection).
 
 To illustrate a draft, ask for `a cat icon` or `an icon of a turtle`. For example, `Make a label for Spare keys with a cat icon` works offline. **Choose Icon** searches the bundled Lucide catalogue. Select a different icon or choose **Remove** to update the preview. The designer creates a separate, editable icon layer at its native dot size and reserves clear space for any QR code.
 

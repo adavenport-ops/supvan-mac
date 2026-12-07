@@ -31,6 +31,8 @@ A template is a JSON layout in printer dots, with `{{field}}` placeholders. `Sup
 
 Sixteen layouts ship inside `SupvanLabels`. Use the id anywhere a template path goes: `e11print --template wifi-qr --field ssid=Studio-5G --field password=...`, or `template: "wifi-qr"` over MCP. `e11print templates` and the MCP tool `list_templates` list them with their fields.
 
+Personal templates saved from the Mac app's **My Templates** library live locally in `~/Library/Application Support/SupvanMac/Templates/` as standard version-1 template JSON files alongside a local metadata index (`library-index.json`) for tags and menu-bar pins. Reference them locally as `my:<slug>` in Designer, `supvanprint://designer?template=my:<slug>`, the CLI (`--template my:<slug>`) and local `supvan-mcp` (`list_templates`, `preview_label`, `print_labels`, `inspect_template`, `patch_template`). Slugs are strictly validated to stay inside the managed library directory.
+
 Each carries `sample` values. `e11print render --template <id>` and `preview_label` with no values show the sample; printing never falls back to it, so a missing field is an error. A starter marked `"tape": "die-cut"` selects die-cut tape unless you pass `--tape`.
 
 The previews below are the exact dots, rendered by `scripts/render-gallery.sh` at 2x.

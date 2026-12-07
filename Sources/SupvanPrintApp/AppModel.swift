@@ -717,9 +717,17 @@ final class AppModel: ObservableObject {
     /// What the Quick Label panel shows; set by the panel, a link or the Services menu.
     @Published var quickText = ""
     @Published var quickIcon: String?
+    var templateLibrary: PersonalTemplateLibrary {
+        PersonalTemplateLibrary(directory: store.directory.appendingPathComponent("Templates", isDirectory: true))
+    }
+    lazy var personalTemplates = PersonalTemplateStore(library: templateLibrary)
+
     // The document belongs to the application so switching pages or reopening
     // the main window retains typed fields, selection and undo history.
-    lazy var designer = DesignerModel()
+    lazy var designer = DesignerModel(
+        templateLibrary: templateLibrary,
+        onLibraryChanged: { [weak self] in self?.personalTemplates.refresh() }
+    )
     @Published var workspacePage: WorkspacePage = .queue
     @Published var pendingTemplate: String?
     @Published private(set) var windowRequest: WindowRequest?
@@ -732,6 +740,15 @@ final class AppModel: ObservableObject {
     func describeLabel() {
         showWorkspace(.designer)
         designer.beginDescription()
+    }
+
+    func openPersonalTemplate(_ slug: String) {
+        pendingTemplate = PersonalTemplate.namespacePrefix + slug
+        showWorkspace(.designer)
+    }
+
+    func refreshPersonalTemplates() {
+        personalTemplates.refresh()
     }
 
     func openPendingTemplate() {
