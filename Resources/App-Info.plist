@@ -113,6 +113,18 @@
 			<key>NSRequiredContext</key>
 			<dict/>
 		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict><key>default</key><string>Label Ideas</string></dict>
+			<key>NSMessage</key>
+			<string>labelIdeas</string>
+			<key>NSPortName</key>
+			<string>Supvan Print</string>
+			<key>NSSendTypes</key>
+			<array><string>public.utf8-plain-text</string></array>
+			<key>NSRequiredContext</key>
+			<dict/>
+		</dict>
 	</array>
 </dict>
 </plist>

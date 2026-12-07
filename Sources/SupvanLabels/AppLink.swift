@@ -5,6 +5,7 @@
 //   supvanprint://quick?text=Spare%20cables     Quick Label panel, filled in
 //   supvanprint://quick?text=Router&icon=router  ...with an icon (CLI names)
 //   supvanprint://designer?template=wifi-qr      designer with a starter or file
+//   supvanprint://describe?text=spare%20keys     Describe a Label, with ideas drawn
 //   supvanprint://setup                          Printer Setup
 //   supvanprint://item/<id>                      A household catalogue record
 
@@ -13,6 +14,8 @@ import Foundation
 public enum AppLink: Equatable, Sendable {
     case quick(text: String, icon: String?)
     case designer(template: String?)
+    /// Describe a Label, with ideas already drawn for the text. Empty text opens the sheet alone.
+    case describe(text: String)
     case setup
     /// A household catalogue label's QR. Carries the identifier text as scanned;
     /// the catalogue decides whether it is well formed, known, moved or removed.
@@ -38,6 +41,9 @@ public enum AppLink: Equatable, Sendable {
             self = .quick(text: text.split(separator: "\n", omittingEmptySubsequences: false).prefix(3).joined(separator: "\n"),
                           icon: value("icon"))
         case "designer": self = .designer(template: value("template"))
+        case "describe":
+            // Describe a Label reads one description of up to 500 characters (LabelIdeas, suggest_label_ideas).
+            self = .describe(text: String((value("text") ?? "").prefix(500)))
         case "import-ticket":
             guard c.user == nil, c.password == nil, c.port == nil, c.path.isEmpty, c.fragment == nil,
                   c.queryItems?.count == 2, q.count == 2, let digest = value("sha256"),
@@ -70,6 +76,9 @@ public enum AppLink: Equatable, Sendable {
         case .designer(let t):
             c.host = "designer"
             c.queryItems = t.map { [URLQueryItem(name: "template", value: $0)] }
+        case .describe(let text):
+            c.host = "describe"
+            c.queryItems = text.isEmpty ? nil : [URLQueryItem(name: "text", value: text)]
         case .importProof(let reference, let digest):
             c.host = "import-ticket"
             let item: URLQueryItem

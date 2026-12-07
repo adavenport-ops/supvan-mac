@@ -77,7 +77,7 @@ Earlier requests are kept under **Earlier requests**, newest first. The app reme
 
 ## Shortcuts
 
-The Mac app provides two Shortcuts actions. Neither queues or prints.
+The Mac app provides two request actions. Neither queues or prints. Two more, Suggest Label Ideas and Describe a Label, are in [Using Supvan Print from other apps](INTEGRATIONS.md#siri-and-shortcuts-actions).
 
 - **Preview Label** draws the proof and returns it as a PNG image you can show, save or send. It records nothing.
 - **Request a Label** adds a request to the review list and returns the proof. It takes the same fields as a request file, including **Request ID**, so running a shortcut twice with the same ID is one request. It uses the same checks and refuses the same things.
