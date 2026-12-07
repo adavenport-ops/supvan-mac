@@ -149,11 +149,39 @@ final class BatchOutcomeTests: XCTestCase {
         XCTAssertEqual(label, "Second.png")
         XCTAssertEqual(outcome.finished, 1)
         XCTAssertEqual(outcome.total, 2)
+        let interrupted = try XCTUnwrap(model.pending.first)
+        XCTAssertEqual(interrupted.copyReview, CopyReview(requested: 1, confirmed: 0))
+        let printsBeforeReview = starts(printer)
+        model.retry(interrupted.id)
+        model.printAll()
+        XCTAssertEqual(starts(printer), printsBeforeReview)
+        XCTAssertFalse(model.busy)
         XCTAssertTrue(outcome.detail?.contains("Check the last label and tape before retrying.") == true)
         XCTAssertEqual(model.pending.map(\.displayName), ["Second.png"])
         XCTAssertEqual(model.pending.first?.copies, 1)
         XCTAssertEqual(starts(printer), 2)
         XCTAssertNil(model.cutPrompt)
+        XCTAssertTrue(model.history.isEmpty)
+    }
+
+    func testUsableCountSurvivesRelaunchAndResumesOnlyTheRemainder() async throws {
+        let (model, printer, files) = try await setupBatch()
+        defer { model.disconnect() }
+        var saved = SavedLabel(path: files[0].path, name: "Pantry", dots: TestPattern.borderAndGrid(lengthMM: 45),
+                               lengthMM: 45, copies: 5)
+        saved.copyReview = CopyReview(requested: 10, confirmed: 5)
+        let store = QueueStore(directory: files[0].deletingLastPathComponent())
+        try store.saveQueue([saved])
+        let row = try XCTUnwrap(model.restore(store.loadQueue(), asDone: true).first)
+        model.reconcileCopies(row.id, usable: 11)
+        XCTAssertEqual(model.queue[0].copyReview, saved.copyReview)
+        model.reconcileCopies(row.id, usable: 6)
+        XCTAssertEqual(model.estimate.labels, 4)
+        XCTAssertEqual(starts(printer), 0)
+        try store.saveQueue(model.queue.map(model.saved))
+        let restored = try XCTUnwrap(store.loadQueue().first)
+        XCTAssertEqual(restored.copies, 4)
+        XCTAssertNil(restored.copyReview)
         XCTAssertTrue(model.history.isEmpty)
     }
 
