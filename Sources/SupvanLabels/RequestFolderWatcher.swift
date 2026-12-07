@@ -83,8 +83,8 @@ public final class RequestFolderWatcher: @unchecked Sendable {
     private let lock = NSLock()
     /// Last signature seen per file name, to tell "finished" from "still changing".
     private var observed: [String: FileSignature] = [:]
-    /// What a signature already produced, so an unchanged file is not read again every few seconds.
-    private var done: [String: (signature: FileSignature, digest: String)] = [:]
+    /// Remember evaluated bytes. Inodes and timestamps can be reused after a same-size edit.
+    private var done: [String: String] = [:]
     private var scanned: String?
 
     public init(inbox: RequestInbox, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -134,10 +134,6 @@ public final class RequestFolderWatcher: @unchecked Sendable {
                 report.skipped.append(.init(fileName: name, reason: LabelRequestError.tooLarge(bytes: meta.signature.size, limit: LabelRequest.maxBytes).description))
                 continue
             }
-            if let known = done[name], known.signature == meta.signature {
-                present[known.digest] = name
-                continue
-            }
             // Still being written? New or changed within the settle window: look again next scan.
             let age = current.timeIntervalSince(meta.signature.modified)
             let unchangedSinceLastScan = observed[name] == meta.signature
@@ -155,8 +151,9 @@ public final class RequestFolderWatcher: @unchecked Sendable {
                 report.skipped.append(.init(fileName: name, reason: reason)); examinedAll = false
             case .data(let data):
                 let digest = BridgeDigest.sha256Hex(data)
-                done[name] = (meta.signature, digest)
                 present[digest] = name
+                if done[name] == digest { continue }
+                done[name] = digest
                 do {
                     let request = try LabelRequest.parse(data)
                     intake.append(.request(request, try request.render(), fileName: name, fileDigest: digest))
