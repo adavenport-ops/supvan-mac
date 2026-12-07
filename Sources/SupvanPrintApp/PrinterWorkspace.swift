@@ -19,6 +19,7 @@ struct PrinterWorkspace: View {
                 BridgeApprovalsSection()
                 RollUsageView()
                 StockPresetsSection()
+                ScanBackPrinterSection()
                 if m.connected { PrinterDetailsView(m: m) }
                 Divider()
                 DisclosureGroup("Print defaults on this Mac", isExpanded: $showDefaults) {

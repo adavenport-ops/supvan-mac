@@ -400,6 +400,7 @@ struct DesignerView: View {
     @State private var showRatingMarks = false
     @State private var showSeries = false
     @State private var showScanProof = false
+    @State private var showScanBack = false
     @State private var showTemplateLibrary = false
     @State private var showSaveToLibrary = false
     @State private var showProof = false
@@ -491,6 +492,8 @@ struct DesignerView: View {
                     .popover(isPresented: $showScanProof) {
                         ScanProofView(template: m.template, record: m.previewRecord, profile: m.profile)
                     }
+                Button { showScanBack = true } label: { Label("Scan Back", systemImage: "doc.viewfinder") }
+                    .help("Compare a local photo of a printed label or reference strip against its reference dots")
                 Divider()
                 Button { showProof = true } label: { Label("Proof", systemImage: "ruler").labelStyle(.titleAndIcon) }
                     .keyboardShortcut("0")
@@ -547,6 +550,12 @@ struct DesignerView: View {
             }
         }
         .sheet(isPresented: $showProof) { DesignerProofView(m: m, substrate: $app.proofSubstrate) }
+        .sheet(isPresented: $showScanBack) {
+            let currentTarget = try? ScanBackTarget.fromTemplate(m.template, record: m.previewRecord,
+                                                                 dateContext: m.renderedContext, profile: m.profile)
+            ScanBackView(app: app, designerTarget: currentTarget,
+                         initialSource: currentTarget != nil ? .currentDesign : .guidedStrip)
+        }
         .sheet(isPresented: $showTextArtwork) {
             TextArtworkSheet { bitmap in
                 m.addTextArtwork(bitmap)

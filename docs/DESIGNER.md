@@ -179,6 +179,16 @@ To number your own design, use the same field (for example `{{number}}`) in any 
 
 Choose **Scan Proof** in the Designer toolbar to inspect QR codes and Code 128 barcodes on the exact post-layout printed dots for the active printer profile. The popover checks 4-module QR and 10-module Code 128 quiet zones (including rotated 90°, 180° and 270° codes), edge clipping, overlapping ink and 1-dot thermal risk, and runs Apple Vision on both the raw printed dots and a simulated thermal bloom copy. It reports expected versus decoded payloads alongside explicit limitations (bloom is an approximation; physical tape contrast, burn density and camera optics still affect real-world reads).
 
+## Scan back (local printed-strip check)
+
+Choose **Scan Back** in the Designer toolbar (or **Printer → Scan Back**) to compare a local photo of a printed label or calibration strip against its reference dots. File import works strictly from local PNG, JPEG, HEIC or TIFF images with no camera or background permissions required.
+
+1. Select the **55 mm Guided Reference Strip**, the **Current Design**, or **Load Target…** to open a previously exported Scan Back target (`.json`), Designer template (`.json`) or 1-bit reference `.png`.
+2. To print the 55 mm Guided Reference Strip (which includes 8-dot edge staircases on all four sides, interior registration fiducials, solid ink and clean paper contrast patches, 1-dot and 2-dot line-pair bars, a 20 mm physical scale bar and two synthetic QR codes), choose **Stage Strip in Queue**. The strip enters the normal print queue for explicit approval and never prints automatically.
+3. Choose **Import Photo…** (or drop an image file onto the photo pane). Apple Vision detects the strip and applies perspective correction automatically; switch to **Manual Corners** to drag the TL, TR, BR and BL handles whenever lighting, glare or background contrast prevents automatic detection.
+4. Review **Measured (From Photo)** results separately from **Suggested (Not Applied to Hardware)** guidance. Scan Back reports edge clipping, optical contrast, sharpness/blur, and decoded QR/Code 128 matches or payload mismatches with confidence levels and explicit limits. It never writes an uncalibrated density or alignment setting to printer hardware or stock presets.
+5. Export a **Portable Unit Report** (`.md` or `.json`) to share per-unit bring-up or comparison data. Portable reports exclude Bluetooth peripheral UUIDs, roll chip IDs, local file paths and non-synthetic label payloads.
+
 ## Batch contact sheet
 
 In Queue, choose **Contact Sheet…** below the pending list to preview a numbered contact sheet of all waiting labels with identifiers, copy counts, cut/die-cut boundaries, estimated tape and tracked roll usage. Large queues paginate automatically at up to 24 labels per page while keeping every pending label in the full manifest so none are silently omitted. You can export the active page as a 1-bit PNG.
