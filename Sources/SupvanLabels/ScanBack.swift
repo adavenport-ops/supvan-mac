@@ -262,8 +262,22 @@ public struct ScanBackTarget: Codable, Equatable, Sendable {
 
     public static func decodeJSON(_ data: Data) throws -> ScanBackTarget {
         let decoded = try JSONDecoder().decode(ScanBackTarget.self, from: data)
-        guard decoded.dots.bitmap != nil else {
+        guard decoded.schema == schemaVersion else {
+            throw LabelError.template("This Scan Back reference version is unsupported.")
+        }
+        guard (1...Template.maximumLengthMM * dotsPerMM).contains(decoded.dots.width),
+              (1...headDots).contains(decoded.dots.height),
+              decoded.lengthMM == LabelLayout.lengthMM(forWidth: decoded.dots.width) else {
+            throw LabelError.template("The reference dimensions do not fit a supported label.")
+        }
+        guard decoded.dots.decodedPackedBytes != nil else {
             throw LabelError.template("Scan Back target bitmap data is corrupt or empty.")
+        }
+        if decoded.kind == .guidedReferenceStrip {
+            let guided = ScanBackReference.GuidedStrip.target(profile: decoded.profile)
+            guard decoded.dots == guided.dots, decoded.expectedCodes == guided.expectedCodes else {
+                throw LabelError.template("This reference differs from the built-in guided strip. Choose the built-in strip or import ordinary artwork as a reference image.")
+            }
         }
         return decoded
     }

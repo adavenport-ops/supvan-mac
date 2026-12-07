@@ -16,6 +16,7 @@ public struct RenderedLabel: Sendable {
     /// What prints: end trim and unprintable rows removed, as the app's proof shows it.
     public let printed: Bitmap
     public let warnings: [String]
+    public let sensitive: Bool
 }
 
 public enum RenderInputError: Error, CustomStringConvertible {
@@ -38,9 +39,16 @@ struct LabelRendering {
     let gate: RenderGate
 
     /// Allowed keys for any call that renders. Anything else (`path`, `folder`, `url`, `data`...) is refused.
-    static let inputKeys: Set<String> = ["template_id", "template_json", "description", "fields", "records", "length_mm"]
+    static let inputKeys: Set<String> = ["template_id", "template_json", "description", "fields", "records", "length_mm", "sensitive"]
 
     func labels(from a: JSON, preview: Bool) throws -> [RenderedLabel] {
+        let sensitive: Bool
+        if let raw = a["sensitive"] {
+            guard let flag = raw.bool else { throw RenderInputError.invalid("sensitive must be true or false.") }
+            sensitive = flag
+        } else {
+            sensitive = false
+        }
         let sources = ["template_id", "template_json", "description"].filter { a[$0] != nil }
         guard sources.count == 1 else { throw RenderInputError.invalid("Pass exactly one of template_id, template_json or description.") }
         guard gate.enter() else { throw RenderInputError.invalid("The renderer is busy; try again in a moment.") }
@@ -51,10 +59,20 @@ struct LabelRendering {
                 throw RenderInputError.invalid("description is text of up to 2000 bytes, used on its own.")
             }
             let length = try a["length_mm"].map { try intIn($0, "length_mm", 5...Template.maximumLengthMM) } ?? 50
-            let draft = try DescriptionDraft.interpreting(text)
-            let base = Template(name: "Described label", lengthMM: length, elements: [])
-            let t = try draft.template(on: base, profile: .eSeries)
-            return [try render(t, record: [:], name: draft.title.isEmpty ? base.name : String(draft.title.prefix(80)))]
+            let draft: DescriptionDraft
+            let t: Template
+            do {
+                draft = try DescriptionDraft.interpreting(text)
+                let base = Template(name: "Described label", lengthMM: length, elements: [])
+                t = try draft.template(on: base, profile: .eSeries)
+            } catch {
+                if sensitive {
+                    throw RenderInputError.invalid("Could not interpret sensitive label description (details redacted).")
+                }
+                throw error
+            }
+            let name = sensitive ? SensitiveLabel.redactedDisplayName : (draft.title.isEmpty ? "Described label" : String(draft.title.prefix(80)))
+            return [try render(t, record: [:], name: name, sensitive: sensitive)]
         }
 
         let template: Template
@@ -81,11 +99,14 @@ struct LabelRendering {
             records = [preview && fields.isEmpty ? template.sample ?? [:] : fields]
         }
         return try records.enumerated().map { n, r in
-            try render(template, record: r, name: records.count == 1 ? template.name : "\(template.name) row \(n + 1)")
+            let name = sensitive
+                ? SensitiveLabel.redactedName(index: n + 1, total: records.count)
+                : (records.count == 1 ? template.name : "\(template.name) row \(n + 1)")
+            return try render(template, record: r, name: name, sensitive: sensitive)
         }
     }
 
-    private func render(_ t: Template, record: [String: String], name: String) throws -> RenderedLabel {
+    private func render(_ t: Template, record: [String: String], name: String, sensitive: Bool) throws -> RenderedLabel {
         var remaining = limits.maxTemplateTextBytes
         for element in t.elements {
             let content: String
@@ -102,7 +123,16 @@ struct LabelRendering {
             remaining -= bytes
         }
         let result: RenderResult
-        do { result = try Renderer.render(t, record: record) } catch { throw RenderInputError.invalid("\(error)") }
+        do { result = try Renderer.render(t, record: record, redactWarnings: sensitive) }
+        catch {
+            if sensitive {
+                if case LabelError.missingFields(let missing) = error {
+                    throw RenderInputError.invalid("\(LabelError.missingFields(missing))")
+                }
+                throw RenderInputError.invalid("Could not render sensitive label (details redacted).")
+            }
+            throw RenderInputError.invalid("\(error)")
+        }
         let bitmap = result.bitmap
         guard bitmap.width == t.lengthMM * dotsPerMM, (1...headDots).contains(bitmap.height) else {
             throw RenderInputError.invalid("The label did not render to a valid size.")
@@ -110,7 +140,8 @@ struct LabelRendering {
         let layout = LabelLayout(labelLengthMM: t.lengthMM, profile: .eSeries)
         return RenderedLabel(name: String(name.prefix(80)), lengthMM: t.lengthMM, tapeHint: t.tapeHint, bitmap: layout.page(for: bitmap),
                              printed: try layout.printedDots(for: bitmap),
-                             warnings: result.warnings + layout.warnings(for: bitmap))
+                             warnings: result.warnings + layout.warnings(for: bitmap),
+                             sensitive: sensitive)
     }
 
     /// Reject templates that would be expensive or enormous before any drawing happens.

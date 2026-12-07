@@ -41,19 +41,29 @@ public struct Ticket: Sendable {
     public let tape: TapeKind
     public let created: Date
     public let expiresAt: Date
-    public let dots: PackedBitmap
+    public internal(set) var dots: PackedBitmap
     /// Lowercase SHA-256 of the decoded packed bits.
     public let digest: String
-    public let proofPNG: Data
+    public internal(set) var proofPNG: Data
     public let warnings: [String]
+    public let sensitive: Bool
+    public let credentialID: String?
     public internal(set) var state: TicketState = .pending
     public internal(set) var receipt: (status: ReceiptStatus, completedCopies: Int)?
+    public internal(set) var receiptRecordedAt: Date?
     /// When the ticket reached a final state; drives retention.
     public internal(set) var ended: Date?
 
     public var byteCost: Int { dots.bits.utf8.count + proofPNG.count }
 
     func isExpired(at now: Date) -> Bool { now >= expiresAt }
+
+    /// Clear in-memory raster and proof PNG for sensitive tickets once they leave pending/claimed.
+    mutating func scrubSensitivePayload() {
+        guard sensitive else { return }
+        dots = PackedBitmap(width: 0, height: 0, bits: "")
+        proofPNG = Data()
+    }
 }
 
 public enum ShareKind: String, Sendable { case proof, handoff }
@@ -80,6 +90,7 @@ public enum StoreError: Error, Equatable, CustomStringConvertible {
 
 public final class PreviewStore: @unchecked Sendable {
     private let limits: PreviewLimits
+    public let quotaTracker = AgentQuotaTracker(directory: nil)
     private let lock = NSLock()
     private var tickets: [String: [UUID: Ticket]] = [:]
     private var links: [String: [UUID: ShareLink]] = [:]
@@ -172,6 +183,7 @@ public final class PreviewStore: @unchecked Sendable {
         default: return .conflict
         }
         t.receipt = (status, count)
+        t.receiptRecordedAt = now
         switch status {
         case .printed: t.state = .printed
         case .simulated: t.state = .simulated
@@ -179,6 +191,7 @@ public final class PreviewStore: @unchecked Sendable {
         case .declined: t.state = .declined
         }
         t.ended = now
+        t.scrubSensitivePayload()
         tickets[tenant]?[id] = t
         return .recorded
     }
@@ -191,6 +204,7 @@ public final class PreviewStore: @unchecked Sendable {
         case .pending:
             t.state = .revoked
             t.ended = now
+            t.scrubSensitivePayload()
             tickets[tenant]?[id] = t
             for (lid, var l) in links[tenant] ?? [:] where l.jobID == id && !l.revoked { l.revoked = true; links[tenant]?[lid] = l }
         case .revoked, .handedOff: break
@@ -205,6 +219,9 @@ public final class PreviewStore: @unchecked Sendable {
         purge(tenant: tenant, now: now)
         guard let t = tickets[tenant]?[jobID] else { throw StoreError.notFound }
         guard t.state == .pending, !t.isExpired(at: now) else { throw StoreError.conflict("Only a pending, unexpired job can be shared.") }
+        if t.sensitive && kind == .proof {
+            throw StoreError.invalid("Sensitive tickets cannot create unauthenticated proof share links; review directly on the paired Mac.")
+        }
         guard (links[tenant] ?? [:]).count < limits.maxLinksPerTenant else { throw StoreError.quota("This account has too many share links; revoke some.") }
         let ttl = min(max(ttl, 1), limits.maxShareLifetime)
         let token = PreviewCrypto.randomToken()
@@ -254,7 +271,10 @@ public final class PreviewStore: @unchecked Sendable {
         tickets[owner]?[original.id] = original
         let copy = Ticket(id: UUID(), name: original.name, lengthMM: original.lengthMM, copies: original.copies, tape: original.tape,
                           created: now, expiresAt: original.expiresAt, dots: original.dots, digest: original.digest,
-                          proofPNG: original.proofPNG, warnings: original.warnings)
+                          proofPNG: original.proofPNG, warnings: original.warnings,
+                          sensitive: original.sensitive, credentialID: original.credentialID)
+        original.scrubSensitivePayload()
+        tickets[owner]?[original.id] = original
         tickets[tenant, default: [:]][copy.id] = copy
         return copy
     }

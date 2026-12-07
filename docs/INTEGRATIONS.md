@@ -30,6 +30,14 @@ Text is cut to three lines and 200 characters. There is deliberately no link tha
 
 Drop PNG, BMP, GIF or TIFF files on the Dock icon, or use **Open With > Supvan Print**, and they join the print queue. A template `.json` opens in the designer.
 
+## Shortcuts actions
+
+The app provides two Shortcuts actions that run without opening a link: **Preview Label** (returns a PNG proof) and **Request a Label** (adds a request to a review list in the app). Neither queues or prints. [Label requests](LABEL-REQUESTS.md)
+
+## Request files and a request folder
+
+A `.supvanrequest` file opened from Finder joins the review list, and an optional folder you choose is checked for new ones. Both end in a review where you choose Add to Queue or Decline. [Label requests](LABEL-REQUESTS.md)
+
 ## Not yet
 
-The rest of #25 is a Share extension and App Intents (Shortcuts actions that run without opening a link). Both need an Xcode project target that this SwiftPM build doesn't have yet.
+A Share extension, which needs an Xcode project target that this SwiftPM build doesn't have.

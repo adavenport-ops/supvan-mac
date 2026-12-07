@@ -37,6 +37,21 @@ enum Snapshots {
         }
         try? m.stockPresets.save(StockPreset(name: "15 mm White", kind: .continuous, density: 5, widthMM: 15))
         try? m.stockPresets.save(StockPreset(name: "40 × 12 mm Die-cut", kind: .dieCut, density: 6, widthMM: 12, lengthMM: 40))
+        // Tape drawer: two untagged rolls of the same stock and one chip roll, with a price and a note.
+        var drawerIDs = [UUID]()
+        for (name, tag, amount, basis, price) in [("Studio white A", nil, 340, BalanceBasis.measured, RollPurchase(priceMinor: 699, currency: "GBP", rollAmount: 8000)),
+                                                  ("Studio white B", nil, 800, .estimated, nil),
+                                                  ("Clear chip roll", "AABBCCDDEEFF12", 1200, .counted, nil)] as [(String, String?, Int, BalanceBasis, RollPurchase?)] {
+            var draft = DrawerRollDraft()
+            draft.name = name; draft.widthMM = 15; draft.tag = tag; draft.startingAmount = amount; draft.basis = basis; draft.purchase = price
+            if let id = m.addDrawerRoll(draft) { drawerIDs.append(id) }
+        }
+        if drawerIDs.count == 3 {
+            m.loadDrawerRoll(drawerIDs[0], on: UUID())
+            m.addDrawerTest(MaterialTest(at: Date(), environment: .freezer, temperatureC: -18, durationHours: 72, surface: "glass jar",
+                                         result: .partial, note: "Corners lifted after two days."), to: drawerIDs[2])
+            m.drawerNotice = nil
+        }
         m.quickText = "Spare cables"
         m.quickIcon = "cable"
 
@@ -106,6 +121,12 @@ enum Snapshots {
         m.workspacePage = .designer
         await shot("designer-compact", CGSize(width: 900, height: 560)) { ContentView() }
         await shot("designer", CGSize(width: 1200, height: 640)) { ContentView() }
+        m.designer.values["ssid"] = "Guest-Sample"
+        m.designer.values["password"] = "sample-demo-pass"
+        m.designer.sensitiveMode = true
+        await shot("designer-private", CGSize(width: 1200, height: 640)) { ContentView() }
+        m.designer.sensitiveMode = false
+        m.designer.values = [:]
         if let original = m.designer.originalProof {
             let draft = m.designer
             draft.values["ssid"] = "Guest network"
@@ -125,9 +146,85 @@ enum Snapshots {
             }
         }
         await shot("contact-sheet", CGSize(width: 860, height: 600)) { BatchContactSheetView() }
+        await shot("stock-drawer", CGSize(width: 820, height: 330)) { StockDrawerSection().padding(20) }
+        if let id = drawerIDs.last {
+            await shot("stock-drawer-detail", CGSize(width: 600, height: 700)) { DrawerRollDetailView(rollID: id) }
+        }
+        if let id = drawerIDs.first {
+            await shot("stock-drawer-detail-cost", CGSize(width: 600, height: 700)) { DrawerRollDetailView(rollID: id) }
+        }
+        await shot("stock-drawer-add", CGSize(width: 520, height: 640)) { DrawerAddRollView() }
+        let microQR = (try? NestedStrip.microLabelBitmap(text: "10kR 1%", heightDots: 36, minWidthDots: 120, qrPayload: "R-10K"))
+            ?? Bitmap(width: 120, height: 36, data: [UInt8](repeating: 0, count: 120 * 36))
+        let microR2 = (try? NestedStrip.microLabelBitmap(text: "4.7kR 1%", heightDots: 36, minWidthDots: 120))
+            ?? Bitmap(width: 120, height: 36, data: [UInt8](repeating: 0, count: 120 * 36))
+        let microC1 = (try? NestedStrip.microLabelBitmap(text: "100nF", heightDots: 36, minWidthDots: 120))
+            ?? Bitmap(width: 120, height: 36, data: [UInt8](repeating: 0, count: 120 * 36))
+        let nestedItems: [NestedStrip.Item] = [
+            NestedStrip.Item(
+                id: "snap-r1",
+                name: "10kR 1% Drawer",
+                bitmap: microQR,
+                copies: 1,
+                separateLengthMM: 22,
+                contentKind: .barcode,
+                barcodes: MacNestedStripBuilder.detectBarcodeRequirements(in: microQR),
+                allowsTrimBlankMargin: false
+            ),
+            NestedStrip.Item(
+                id: "snap-r2",
+                name: "4.7kR 1% Drawer",
+                bitmap: microR2,
+                copies: 2,
+                separateLengthMM: 22,
+                allowsTrimBlankMargin: false
+            ),
+            NestedStrip.Item(
+                id: "snap-r3",
+                name: "100nF Ceramic",
+                bitmap: microC1,
+                copies: 1,
+                separateLengthMM: 22,
+                allowsTrimBlankMargin: false
+            ),
+            NestedStrip.Item(
+                id: "snap-photo",
+                name: "Studio photo (too tall)",
+                bitmap: Bitmap(width: 160, height: 72) { x, y in (x + y) % 3 == 0 },
+                copies: 1,
+                separateLengthMM: 25,
+                contentKind: .photo
+            ),
+        ]
+        await shot("nested-strip", CGSize(width: 900, height: 650)) {
+            NestedStripSheetView(source: .custom(title: "Parts Drawer", items: nestedItems) { _ in }, initialMode: .twoUp)
+        }
         await shot("household-kits", CGSize(width: 600, height: 590)) {
             HouseholdKitsView(profile: .eSeries, gapMM: 0) { _, _ in }
         }
+        let formFolder = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-form-snapshots-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: formFolder) }
+        let formLibrary = PersonalTemplateLibrary(directory: formFolder)
+        if let jar = StarterTemplates.named("pantry-jar") { _ = try? formLibrary.save(jar, pinned: true) }
+        let strip = try? PatchPanelStrip.template(for: .init(ports: 12, pitchHundredthsMM: 1450),
+                                                  labels: ["NAS-01", "NAS-02", "Switch 1", "Switch 2", "Mic 1", "Mic 2"])
+        if let strip { _ = try? formLibrary.save(strip, overwrite: false) }
+        let incomplete = FormStationModel(library: formLibrary, initial: "my:pantry-jar")
+        incomplete.values["item"] = "Plain flour"
+        await shot("form-station-incomplete", CGSize(width: 900, height: 640)) { FormStationView(model: incomplete) }
+        let ready = FormStationModel(library: formLibrary, initial: "radio-unit-tag")
+        ready.values = ["unit": "R-07", "channel": "Channel 4", "holder": "Front desk"]
+        ready.copiesText = "6"
+        await shot("form-station", CGSize(width: 900, height: 640)) { FormStationView(model: ready) }
+        let oversized = FormStationModel(library: formLibrary, initial: "radio-unit-tag")
+        oversized.values = ["unit": String(repeating: "R", count: 160), "channel": "Channel 4", "holder": ""]
+        await shot("form-station-blocked", CGSize(width: 900, height: 640)) { FormStationView(model: oversized) }
+        if let id = formLibrary.list().first(where: { $0.template.name.hasPrefix("Patch panel") })?.id {
+            let panel = FormStationModel(library: formLibrary, initial: id)
+            panel.values["port_03"] = "Switch 1"
+            await shot("form-station-patch-panel", CGSize(width: 900, height: 640)) { FormStationView(model: panel) }
+        }
+        await shot("patch-panel-strip", CGSize(width: 700, height: 640)) { PatchPanelStripView() }
         let stamp = StampEditorModel(store: StampStore(url: dir.appendingPathComponent("snapshot-stamps.json")))
         stamp.editor.beginStroke(.rectangle, at: 6, 6)
         stamp.editor.continueStroke(to: 25, 25)
@@ -261,6 +358,49 @@ enum Snapshots {
             }
         }
         await shot("quick-label", CGSize(width: 620, height: 340)) { QuickLabelView(close: {}) }
+        let captureDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-capture-snapshot-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: captureDirectory) }
+        await shot("phone-capture-start", CGSize(width: 664, height: 470)) {
+            PhoneCaptureView(model: PhoneCaptureModel(ledger: CaptureManifestLedger(directory: captureDirectory)), profile: .eSeries, gapMM: 0) { _, _ in }
+        }
+        let captureItems: [(String, Int, String?, String?)] = [("Smoked Paprika", 2, "2027-03-01", "Shelf 3"), ("007 Bond Spice Mix", 3, nil, nil),
+                                                              ("Ground Cumin", 1, "2027-06-01", nil), ("Café – 烧", 4, nil, "Pantry")]
+        if let walk = try? CaptureManifest(id: "5b7f3a1e-2c4d-4e6f-8a9b-0c1d2e3f4a5b", title: "Pantry walk", createdAt: "2026-12-06T18:30:00Z",
+                                        items: captureItems.enumerated().map { CaptureManifest.Item(id: String(format: "00000000-0000-4000-8000-%012d", $0.offset), name: $0.element.0, quantity: $0.element.1, date: $0.element.2, note: $0.element.3) }) {
+            await shot("phone-capture-review", CGSize(width: 664, height: 700)) {
+                let model = PhoneCaptureModel(ledger: CaptureManifestLedger(directory: captureDirectory))
+                model.load(data: walk.encoded(), fileName: "pantry-walk-2026-12-06.supvanmanifest.json")
+                return PhoneCaptureView(model: model, profile: .eSeries, gapMM: 0) { _, _ in }
+            }
+        }
+        m.quickText = "Guest Wi-Fi"
+        m.quickQR = "WIFI:T:WPA;S:Guest-Sample;P:sample-demo-pass;;"
+        m.quickSensitive = true
+        await shot("quick-label-private", CGSize(width: 640, height: 420)) { QuickLabelView(close: {}) }
+        m.quickSensitive = false
+        m.quickQR = nil
+        m.quickText = "Spare cables"
+        await requestSnapshots(into: dir, written: &written)
+        let captureChoices = CaptureImportModel.templateChoices(from: m)
+        if let sampleTemplate = StarterTemplates.named("asset-tag-qr"),
+           let renderedSample = try? Renderer.render(sampleTemplate, record: sampleTemplate.sample ?? [:]) {
+            let sampleNS = nsImage(renderedSample.bitmap, pixelsPerDot: 3)
+            if let sampleCG = sampleNS.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                let photoCapture = CaptureImportModel(initialTab: .photoScan, templateChoices: captureChoices, profile: .eSeries)
+                photoCapture.loadImage(sampleCG, displayName: "asset-tag-scan.png")
+                photoCapture.analyzeCurrentCropSynchronously()
+                photoCapture.showAllTextCrops = true
+                await shot("capture-photo", CGSize(width: 940, height: 640)) {
+                    CaptureTrayView(model: photoCapture)
+                }
+            }
+        }
+        let tsvCapture = CaptureImportModel(initialTab: .tablePaste, templateChoices: captureChoices,
+                                            selectedTemplateID: "food-date", profile: .eSeries)
+        tsvCapture.parseTSV("Item\tMade\tUse by\nChilli\t2026-12-06\t2027-03-06\nOat milk\t2026-12-06\t2026-12-13\n")
+        await shot("capture-tsv", CGSize(width: 940, height: 640)) {
+            CaptureTrayView(model: tsvCapture)
+        }
         await shot("menu-bar", CGSize(width: 280, height: 300)) {
             VStack(alignment: .leading, spacing: 6) { StatusMenu() }.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -269,6 +409,53 @@ enum Snapshots {
         }
         print("snapshots: \(written.count) files in \(dir.path)")
         for w in written { print("  \(w)") }
+    }
+
+    /// Label Requests over a throwaway folder of invented requests: empty, with requests waiting (and the Queue
+    /// banner), and after the folder has gone away. Nothing here reads or writes the real list or folder.
+    private static func requestSnapshots(into dir: URL, written: inout [String]) async {
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("supvan-request-snapshots-\(UUID().uuidString)", isDirectory: true)
+        let folder = work.appendingPathComponent("Label requests", isDirectory: true)
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return }
+        defer { try? FileManager.default.removeItem(at: work) }
+        func shoot(_ name: String, _ model: AppModel, _ size: CGSize, sheet: Bool) async {
+            for dark in [false, true] {
+                let file = dir.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png")
+                let ok: Bool
+                if sheet { ok = await render(LabelRequestsSheet(inbox: model.requestInbox).environmentObject(model), size: size, dark: dark, to: file) }
+                else { ok = await render(ContentView().environmentObject(model), size: size, dark: dark, to: file) }
+                if ok { written.append(file.lastPathComponent) }
+            }
+        }
+        let empty = AppModel(persist: false)
+        await shoot("label-requests-empty", empty, CGSize(width: 680, height: 420), sheet: true)
+
+        let m = AppModel(persist: false)
+        m.forceSimulator = true
+        let files: [(String, String)] = [
+            ("lentils.supvanrequest", #"{"version":1,"id":"pantry-0042","requester":"Sam","text":"Red lentils\nBest before 2027-03","icon":"wheat","copies":2}"#),
+            ("wifi.supvanrequest", #"{"version":1,"id":"guest-wifi","requester":"Alex","text":"Guest Wi-Fi","qr":"WIFI:T:WPA;S:Guest;P:welcome home;;","copies":1}"#),
+            ("broken.supvanrequest", #"{"version":1,"text":"Spare cables","copies":0}"#),
+        ]
+        for (name, body) in files {
+            let url = folder.appendingPathComponent(name)
+            try? Data(body.utf8).write(to: url)
+            try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-600)], ofItemAtPath: url.path)
+        }
+        m.requestInbox.use(folder: folder)
+        await m.requestInbox.scanNow()
+        _ = try? m.requestInbox.inbox.submit(LabelRequest(requester: "Sam", text: "Camping stove", icon: "flame", copies: 1), source: .shortcut)
+        m.requestInbox.reload()
+        if let done = m.requestInbox.pending.first(where: { $0.requestID == "guest-wifi" }) { m.requestInbox.decline(done) }
+        m.workspacePage = .queue
+        await shoot("label-requests", m, CGSize(width: 680, height: 820), sheet: true)
+        await shoot("queue-requests", m, CGSize(width: 1100, height: 640), sheet: false)
+
+        try? FileManager.default.removeItem(at: folder)
+        await m.requestInbox.scanNow()
+        await shoot("label-requests-unavailable", m, CGSize(width: 680, height: 820), sheet: true)
+        try? FileManager.default.removeItem(at: m.requestInboxStore.directory)
+        try? FileManager.default.removeItem(at: empty.requestInboxStore.directory)
     }
 
     /// A restore sheet over throwaway template and stamp stores: the backup holds three templates and three

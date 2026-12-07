@@ -30,7 +30,9 @@ struct QueueItem: Identifiable {
     /// Opt-in expiry reminder from a Date layer; scheduled once the print is confirmed.
     var reminder: ExpiryReminderRequest?
     var copyReview: CopyReview?
-    var displayName: String { batchName ?? url.lastPathComponent }
+    /// Opt-in private label: stays in memory only, never enters queue.json, history.json, reminders, or frame payload logs.
+    var sensitive = false
+    var displayName: String { sensitive ? SensitiveLabel.redactedDisplayName : (batchName ?? url.lastPathComponent) }
 
     /// Queue jobs send one laid-out page per row. Keep that page for later repeats.
     func historyLabel(page: Bitmap, lengthMM: Int, tape: TapeKind) -> SavedLabel {
@@ -166,6 +168,12 @@ final class AppModel: ObservableObject {
         didSet { if persist { printDefaults.set(proofSubstrate.rawValue, forKey: "proofSubstrate") } }
     }
     @Published var stockPresets = StockPresetBook()
+    // Tape drawer: named rolls, their balances, cost and notes. Logic lives in AppModel+StockDrawer.swift.
+    @Published var stockDrawer = StockDrawer()
+    @Published var drawerError: String?
+    @Published var drawerNotice: String?
+    @Published var drawerWarnings: [String] = []
+    @Published var drawerUnknownChip: String?
     @Published var activeStockPresetID: UUID?
     @Published var stockPresetNotice: String?
     @Published var stockPresetError: String?
@@ -225,9 +233,13 @@ final class AppModel: ObservableObject {
 
     /// Bind to the live transport. The remembered printer and Simulator setting may change.
     var usagePrinter: UUID? {
-        guard connected, !simulatedConnection else { return nil }
+        guard connected else { return nil }
+        // Tests stand a physical printer's Bluetooth identity in front of a simulated transport. Never set in the app.
+        if let usagePrinterForTesting { return usagePrinterForTesting }
+        guard !simulatedConnection else { return nil }
         return bluetoothDetails?.identifier
     }
+    var usagePrinterForTesting: UUID?
 
     private var alignments: PrinterAlignmentStore
 
@@ -245,12 +257,14 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func printJob(for bitmap: Bitmap, layout: LabelLayout, copies: Int, density: Int, tape: TapeKind) -> PrintJob {
+    private func printJob(for bitmap: Bitmap, layout: LabelLayout, copies: Int, density: Int, tape: TapeKind,
+                          sensitive: Bool = false) -> PrintJob {
         let adjustment = alignment
         return PrintJob(pages: [layout.page(for: bitmap)], copies: copies, density: density,
                         tape: tape, labelLengthMM: layout.labelLengthMM,
                         offsetX: adjustment.enabled ? adjustment.horizontal : 0,
-                        offsetY: adjustment.enabled ? adjustment.vertical : 0)
+                        offsetY: adjustment.enabled ? adjustment.vertical : 0,
+                        sensitive: sensitive)
     }
 
     var usageRoll: UsageRoll? {
@@ -260,7 +274,18 @@ final class AppModel: ObservableObject {
 
     func setRollRemaining(_ amount: Int) {
         guard persist, !busy, !servicingPrinter, let printer = usagePrinter, let roll = usageRoll else { return }
+        // A named drawer roll records the correction in its own history, in the same locked step.
+        if let named = stockDrawer.loadedRoll(on: printer), named.usageRoll == roll {
+            if !correctDrawerRoll(named.id, to: amount, basis: .unstated) { usageError = drawerError }
+            return
+        }
         saveUsage { $0.setRemaining(amount, for: roll, printer: printer) }
+    }
+
+    /// Take a ledger value written by a drawer transaction, which has just read the file under its lock.
+    func adoptUsage(_ usage: PrintUsage) {
+        if usage != printUsage { printUsage = usage }
+        if usageError != nil { usageError = nil }
     }
 
     private enum UsageRefreshError: LocalizedError {
@@ -316,6 +341,7 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var artworkRequest: ArtworkRequest?
+    @Published var captureTrayRequest: CaptureTrayRequest?
     @Published var found: [DiscoveredPrinter] = []
     @Published var connected = false
     @Published var connecting = false
@@ -413,7 +439,8 @@ final class AppModel: ObservableObject {
         let stock = self.stock
         for item in items {
             if let problem = stock.problem(for: item.requiredTape) {
-                return "\(item.url.lastPathComponent) — \(problem)"
+                let title = item.sensitive ? item.displayName : item.url.lastPathComponent
+                return "\(title) — \(problem)"
             }
         }
         return nil
@@ -434,6 +461,9 @@ final class AppModel: ObservableObject {
     let persist: Bool
     /// Use the simulated printer without touching the remembered Simulator setting.
     var forceSimulator = false
+    /// Whether this app's shared frame logging path can redact sensitive payloads at source.
+    /// Default true because `FrameChannel` redacts data frames before invoking `FrameLogFile`.
+    var canRedactFramePayloads = true
 
     init(persist: Bool = true, log: FrameLogFile = FrameLogFile(),
          store: QueueStore = QueueStore(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -466,6 +496,7 @@ final class AppModel: ObservableObject {
         refreshBluetoothState()
         if persist {
             refreshPrintUsage()
+            refreshStockDrawer()
             history = store.loadHistory()
             restore(store.loadQueue(), asDone: true)
             cachedTelemetry = self.handover.telemetryStore.load()
@@ -626,18 +657,34 @@ final class AppModel: ObservableObject {
     /// Labels rendered by the designer go straight into the print queue.
     /// `reminders` lines up with `bitmaps` by position; a shorter or empty list means no reminders.
     func add(designed bitmaps: [(name: String, bitmap: Bitmap, warnings: [String], copies: Int?)], requiredTape: TapeKind? = nil,
-             reminders: [ExpiryReminderRequest?] = []) {
-        queue.append(contentsOf: bitmaps.enumerated().map { index, b in
-            QueueItem(url: URL(fileURLWithPath: "/designer/\(b.name)"), image: b.bitmap, warnings: b.warnings,
-                      designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width), requiredTape: requiredTape, copies: b.copies,
-                      batchName: b.name, reminder: reminders.indices.contains(index) ? reminders[index] : nil)
-        })
+             reminders: [ExpiryReminderRequest?] = [], sensitive: Bool = false, skipping sourceIDs: Set<UUID> = []) {
+        let additions = bitmaps.enumerated().map { index, b in
+            let url = sensitive
+                ? URL(fileURLWithPath: "/private/\(UUID().uuidString.lowercased())")
+                : URL(fileURLWithPath: "/designer/\(b.name)")
+            return QueueItem(url: url, image: b.bitmap, warnings: b.warnings,
+                             designed: true, lengthMM: LabelLayout.lengthMM(forWidth: b.bitmap.width),
+                             requiredTape: requiredTape, copies: b.copies,
+                             batchName: sensitive ? SensitiveLabel.redactedDisplayName : b.name,
+                             reminder: sensitive ? nil : (reminders.indices.contains(index) ? reminders[index] : nil),
+                             sensitive: sensitive)
+        }
+        if sourceIDs.isEmpty {
+            queue.append(contentsOf: additions)
+        } else {
+            var updated = queue
+            for index in updated.indices where sourceIDs.contains(updated[index].id) {
+                updated[index].skip = true
+            }
+            updated.append(contentsOf: additions)
+            queue = updated
+        }
         selection = queue.last?.id
     }
 
-    func add(rendered labels: [LabelBatch.Label], requiredTape: TapeKind?) {
+    func add(rendered labels: [LabelBatch.Label], requiredTape: TapeKind?, sensitive: Bool = false, skipping sourceIDs: Set<UUID> = []) {
         add(designed: labels.map { ($0.name, $0.bitmap, $0.warnings, $0.copies) }, requiredTape: requiredTape,
-            reminders: labels.map(\.reminder))
+            reminders: labels.map(\.reminder), sensitive: sensitive, skipping: sourceIDs)
     }
 
     func addTestPattern() {
@@ -782,6 +829,7 @@ final class AppModel: ObservableObject {
         let startFrame = Frames.command(Cmd.startPrint)
         let replies = OSAllocatedUnfairLock(initialState: [UInt8: [UInt8]]())
         sessionReplies = replies
+        channel.canRedactPayloadsAtSource = canRedactFramePayloads
         channel.logger = { [writeLog = log.logger, printStarts] direction, bytes, label in
             if direction == .rx, bytes.count > 7 {
                 replies.withLock { $0[bytes[7]] = bytes }
@@ -803,6 +851,7 @@ final class AppModel: ObservableObject {
             if let tape { tapeKind = tape.kind }
             connected = true
             autoApplyStockPreset()
+            observeDrawerStock()
             clearDiagnosticErrorIfHealthy()
             message = nil
             refreshPrintUsage()
@@ -846,6 +895,8 @@ final class AppModel: ObservableObject {
         model = nil
         firmware = nil
         bluetoothDetails = nil
+        drawerWarnings = []
+        drawerUnknownChip = nil
         protocolReplies = [:]
         statusReadAt = nil
         sessionReplies = nil
@@ -981,6 +1032,7 @@ final class AppModel: ObservableObject {
         tapeNeedsRecheck = false
         updateStatus(status)
         autoApplyStockPreset()
+        observeDrawerStock()
     }
 
     func recheckTape(bluetooth scope: BluetoothReadScope? = nil) async {
@@ -1047,6 +1099,8 @@ final class AppModel: ObservableObject {
     @Published var quickText = ""
     @Published var quickIcon: String?
     @Published var quickQR: String?
+    /// Opt-in private label mode for Quick Label; off by default and reset after printing.
+    @Published var quickSensitive = false
     var templateLibrary: PersonalTemplateLibrary {
         PersonalTemplateLibrary(directory: store.directory.appendingPathComponent("Templates", isDirectory: true))
     }
@@ -1065,8 +1119,19 @@ final class AppModel: ObservableObject {
             self?.stageHouseholdLabel(name: name, bitmap: bitmap, warnings: warnings, tape: tape)
         },
         isQueued: { [weak self] id in self?.isPendingInQueue(id) ?? false })
+    /// Label requests from a chosen folder, Shortcuts and opened files (docs/LABEL-REQUESTS.md). Behaviour is in RequestInboxModel.swift.
+    lazy var requestInboxStore = RequestInboxStore(directory: persist ? store.directory
+        : FileManager.default.temporaryDirectory.appendingPathComponent("supvan-requests-\(UUID().uuidString)", isDirectory: true))
+    lazy var requestInbox = RequestInboxModel(
+        inbox: RequestInbox(store: requestInboxStore), defaults: persist ? printDefaults : nil,
+        stage: { [weak self] request, proof in self?.stageRequestedLabel(request, proof: proof) })
+    @Published var showingRequestReview = false
     @Published var workspacePage: WorkspacePage = .queue
     @Published var pendingTemplate: String?
+    /// The phone-capture sheet (docs/MOBILE-CAPTURE.md): open at its start page, or at a request file.
+    @Published var phoneCapture: PhoneCaptureSheet?
+    /// The Fill and Print Form or patch-strip sheet the workspace window is showing.
+    @Published var formStationRoute: FormStationRoute?
     @Published private(set) var windowRequest: WindowRequest?
 
     func showWorkspace(_ page: WorkspacePage) {
@@ -1079,9 +1144,42 @@ final class AppModel: ObservableObject {
         designer.beginDescription()
     }
 
+    /// The Label Requests sheet, over the Queue.
+    func showRequestReview() {
+        showWorkspace(.queue)
+        requestInbox.reload()
+        showingRequestReview = true
+    }
+
     func openHouseholdKits() {
         showWorkspace(.designer)
         designer.showHouseholdKits = true
+    }
+
+    /// Phone capture: the start page, or a request file chosen or dropped on the app. Never prints.
+    func openPhoneCapture(file: URL? = nil) {
+        showWorkspace(.queue)
+        phoneCapture = PhoneCaptureSheet(file: file)
+    }
+
+    /// A dropped `.json` is a label request, not a template, when it says so. Reads only the start of the file.
+    static func isCaptureManifestFile(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: CaptureManifest.Limits.maxFileBytes + 1) else { return false }
+        return CaptureManifest.looksLikeCaptureManifest(data)
+    }
+
+    var captureManifestLedger: CaptureManifestLedger { CaptureManifestLedger(directory: store.directory) }
+
+    func openCaptureTray(tab: CaptureTrayTab = .photoScan, fileURL: URL? = nil, initialTSV: String? = nil) {
+        windowRequest = WindowRequest(scene: .workspace)
+        captureTrayRequest = CaptureTrayRequest(tab: tab, initialFileURL: fileURL, initialTSV: initialTSV)
+    }
+
+    func openTablePasteFromClipboard(_ rawOverride: String? = nil) {
+        let clip = rawOverride ?? NSPasteboard.general.string(forType: .string)
+        openCaptureTray(tab: .tablePaste, initialTSV: clip)
     }
 
     func openPersonalTemplate(_ slug: String) {
@@ -1121,9 +1219,18 @@ final class AppModel: ObservableObject {
 
     /// Files from the Dock, Finder's Open With, or `open -a`: images join the queue; templates open in the designer.
     func open(_ urls: [URL]) {
-        let templates = urls.filter { $0.pathExtension.lowercased() == "json" }
-        add(urls: urls.filter { $0.pathExtension.lowercased() != "json" })
-        if let t = templates.first {
+        let inboxFiles = urls.filter { $0.pathExtension.lowercased() == LabelRequest.fileExtension }
+        for file in inboxFiles { requestInbox.open(requestFile: file) }
+        let otherFiles = urls.filter { $0.pathExtension.lowercased() != LabelRequest.fileExtension }
+        let json = otherFiles.filter { $0.pathExtension.lowercased() == "json" }
+        let manifests = json.filter(Self.isCaptureManifestFile)
+        let templates = json.filter { !manifests.contains($0) }
+        add(urls: otherFiles.filter { $0.pathExtension.lowercased() != "json" })
+        if let manifest = manifests.first {
+            openPhoneCapture(file: manifest)
+        } else if !inboxFiles.isEmpty {
+            showRequestReview()
+        } else if let t = templates.first {
             pendingTemplate = t.path
             showWorkspace(.designer)
         } else if !urls.isEmpty {
@@ -1145,13 +1252,16 @@ final class AppModel: ObservableObject {
 
     /// Print one label now, outside the queue: connects first if needed. Returns an error message or nil.
     func printNow(_ bitmap: Bitmap, lengthMM: Int, requiredTape: TapeKind? = nil,
-                  name: String = "Quick Label") async -> String? {
+                  name: String = "Quick Label", sensitive: Bool = false) async -> String? {
         guard !busy, !connecting, !servicingPrinter else { return "The printer is busy." }
         busy = true
         defer { busy = false }
         resetBatchFeedback()
         if !connected { await connect() }
         guard connected, let d = driver else { return message ?? "Not connected." }
+        if sensitive && !d.channel.supportsSensitivePayloadRedaction {
+            return SensitiveLabel.sourceRedactionUnavailableMessage
+        }
         let previousPoll = pollTask
         previousPoll?.cancel()
         defer {
@@ -1163,7 +1273,8 @@ final class AppModel: ObservableObject {
         await previousPoll?.value
         guard driver === d else { return "Printer disconnected." }
         let layout = LabelLayout(labelLengthMM: lengthMM, profile: profile)
-        let job = printJob(for: bitmap, layout: layout, copies: 1, density: density, tape: requiredTape ?? tapeKind)
+        let job = printJob(for: bitmap, layout: layout, copies: 1, density: density,
+                           tape: requiredTape ?? tapeKind, sensitive: sensitive)
         do {
             if let e = try await d.handshake().errors.first { return e }
             try await checkBatchStock(using: d, required: job.tape)
@@ -1173,10 +1284,12 @@ final class AppModel: ObservableObject {
             try await d.print(job)
             if needsStatus { try await confirmIdle(using: d) }
             recordUsage(printer: printer, roll: roll, run: UUID(), completed: 1, lengthMM: lengthMM)
-            let label = SavedLabel(path: "/quick-label", name: name, dots: job.pages[0], lengthMM: lengthMM,
-                                   requiredTape: job.tape, copies: 1, done: true)
-            sessionLastPrint = label
-            record(PrintBatch(labels: [label]), printer: printer)
+            if !sensitive {
+                let label = SavedLabel(path: "/quick-label", name: name, dots: job.pages[0], lengthMM: lengthMM,
+                                       requiredTape: job.tape, copies: 1, done: true)
+                sessionLastPrint = label
+                record(PrintBatch(labels: [label]), printer: printer)
+            }
             if !needsStatus, let s = try? await d.status(), driver === d { updateStatus(s) }
             return nil
         } catch {
@@ -1185,34 +1298,46 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func quickPrint(_ text: String) async -> String? {
+    func quickPrint(_ text: String, sensitive: Bool? = nil) async -> String? {
+        let isSensitive = sensitive ?? quickSensitive
         let t = QuickLabel.template(text, icon: quickIcon, qr: quickQR)
         let r: RenderResult
-        do { r = try Renderer.render(t) } catch { return "\(error)" }
-        let name = text.isEmpty ? (quickQR ?? "Quick QR") : text.replacingOccurrences(of: "\n", with: " / ")
-        let err = await printNow(r.bitmap, lengthMM: t.lengthMM, name: name)
-        if err == nil, !text.isEmpty {
-            recentQuick.removeAll { $0 == text }
-            recentQuick.insert(text, at: 0)
-            if recentQuick.count > 10 { recentQuick.removeLast(recentQuick.count - 10) }
+        do { r = try Renderer.render(t, redactWarnings: isSensitive) } catch { return "\(error)" }
+        let name = isSensitive
+            ? SensitiveLabel.redactedDisplayName
+            : (text.isEmpty ? (quickQR ?? "Quick QR") : text.replacingOccurrences(of: "\n", with: " / "))
+        let err = await printNow(r.bitmap, lengthMM: t.lengthMM, name: name, sensitive: isSensitive)
+        if err == nil {
+            if isSensitive {
+                quickSensitive = false
+            } else if !text.isEmpty {
+                recentQuick.removeAll { $0 == text }
+                recentQuick.insert(text, at: 0)
+                if recentQuick.count > 10 { recentQuick.removeLast(recentQuick.count - 10) }
+            }
         }
         return err
     }
 
     /// Stage a Quick Label into the normal print queue without printing.
-    func stageQuickLabel(_ text: String, icon: String? = nil, qr: String? = nil) -> String? {
+    func stageQuickLabel(_ text: String, icon: String? = nil, qr: String? = nil, sensitive: Bool? = nil) -> String? {
+        let isSensitive = sensitive ?? quickSensitive
         let normalized = QuickLabel.normalizedText(text, maxLines: QuickLabel.maxLines)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let activeQR = qr?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty || !(activeQR ?? "").isEmpty else { return "Enter text or a QR payload." }
         let t = QuickLabel.template(normalized, icon: icon, qr: activeQR)
         do {
-            let r = try Renderer.render(t)
-            let display = normalized.isEmpty ? (activeQR ?? "Quick QR") : normalized.replacingOccurrences(of: "\n", with: " / ")
+            let r = try Renderer.render(t, redactWarnings: isSensitive)
+            let display = isSensitive
+                ? SensitiveLabel.redactedDisplayName
+                : (normalized.isEmpty ? (activeQR ?? "Quick QR") : normalized.replacingOccurrences(of: "\n", with: " / "))
             add(designed: [(name: String(display.prefix(60)), bitmap: r.bitmap, warnings: r.warnings, copies: nil)],
-                requiredTape: t.tapeHint)
+                requiredTape: t.tapeHint, sensitive: isSensitive)
             showWorkspace(.queue)
-            if !normalized.isEmpty {
+            if isSensitive {
+                quickSensitive = false
+            } else if !normalized.isEmpty {
                 recentQuick.removeAll { $0 == normalized }
                 recentQuick.insert(normalized, at: 0)
                 if recentQuick.count > 10 { recentQuick.removeLast(recentQuick.count - 10) }
@@ -1313,7 +1438,8 @@ final class AppModel: ObservableObject {
     }
 
     private func saveQueue() {
-        do { try store.saveQueue(queue.map(saved)) } catch { message = "Could not save the queue: \(error)" }
+        let persistable = queue.filter { !$0.sensitive }.map(saved)
+        do { try store.saveQueue(persistable) } catch { message = "Could not save the queue: \(error)" }
     }
 
     /// Saved artwork keeps its approved dots. Older file-backed labels reload the
@@ -1508,6 +1634,10 @@ final class AppModel: ObservableObject {
             finish(.blocked(label: blocked.displayName, reason: problem))
             return
         }
+        if items.contains(where: \.sensitive), !d.channel.supportsSensitivePayloadRedaction {
+            finish(.blocked(label: SensitiveLabel.redactedDisplayName, reason: SensitiveLabel.sourceRedactionUnavailableMessage))
+            return
+        }
         busy = true
         pauseRequested = false
         cutBatchActive = waitsForCut
@@ -1565,7 +1695,7 @@ final class AppModel: ObservableObject {
                         }
                         let length = layout.labelLengthMM
                         let job = printJob(for: item.image, layout: layout, copies: perJob, density: density,
-                                           tape: item.requiredTape ?? tape)
+                                           tape: item.requiredTape ?? tape, sensitive: item.sensitive)
                         let start = Date()
                         let roll = UsageRoll(kind: job.tape, tag: self.tape?.uuid)
                         let needsStatus = waitsForCut || d.profile == .g15
@@ -1578,29 +1708,42 @@ final class AppModel: ObservableObject {
                         }
                         printed += perJob
                         progress = (progress.done + perJob, progress.total)
-                        if printed == perJob {
-                            batch.labels.append(item.historyLabel(page: job.pages[0], lengthMM: length, tape: job.tape))
-                        }
-                        if printed == perJob, let request = item.reminder, printer != nil || remindersIncludeSimulator {
-                            // The same label printed again finds the same reminder; see ReminderScheduler.
-                            scheduleReminder(request, history: printer == nil ? nil
-                                : ReminderHistoryTarget(batch: batch.id, position: batch.labels.count - 1))
-                        }
-                        let printedLabel = batch.labels[batch.labels.count - 1]
-                        sessionLastPrint = printedLabel
-                        update(item.id) {
-                            $0.copyReview = nil
+                        if item.sensitive {
                             let remaining = queuedCopies - printed
-                            $0.state = remaining == 0 ? .done : .ready
-                            $0.copies = remaining == 0 ? item.copies : remaining
-                            if remaining == 0, let dots = printedLabel.dots {
-                                $0.printedPage = PrintedPage(dots: dots, lengthMM: length, tape: job.tape)
+                            if remaining == 0 {
+                                queue.removeAll { $0.id == item.id }
+                            } else {
+                                update(item.id) {
+                                    $0.copyReview = nil
+                                    $0.state = .ready
+                                    $0.copies = remaining
+                                }
                             }
+                        } else {
+                            if printed == perJob {
+                                batch.labels.append(item.historyLabel(page: job.pages[0], lengthMM: length, tape: job.tape))
+                            }
+                            if printed == perJob, let request = item.reminder, printer != nil || remindersIncludeSimulator {
+                                // The same label printed again finds the same reminder; see ReminderScheduler.
+                                scheduleReminder(request, history: printer == nil ? nil
+                                    : ReminderHistoryTarget(batch: batch.id, position: batch.labels.count - 1))
+                            }
+                            let printedLabel = batch.labels[batch.labels.count - 1]
+                            sessionLastPrint = printedLabel
+                            update(item.id) {
+                                $0.copyReview = nil
+                                let remaining = queuedCopies - printed
+                                $0.state = remaining == 0 ? .done : .ready
+                                $0.copies = remaining == 0 ? item.copies : remaining
+                                if remaining == 0, let dots = printedLabel.dots {
+                                    $0.printedPage = PrintedPage(dots: dots, lengthMM: length, tape: job.tape)
+                                }
+                            }
+                            let i = batch.labels.count - 1
+                            batch.labels[i].copies = printed
+                            batch.labels[i].done = true
+                            if checksEachCopy { record(batch, printer: printer) }
                         }
-                        let i = batch.labels.count - 1
-                        batch.labels[i].copies = printed
-                        batch.labels[i].done = true
-                        if checksEachCopy { record(batch, printer: printer) }
                     } catch {
                         let reason = driver === d ? String(describing: error) : "Printer disconnected."
                         if driver === d { recordDiagnosticError(error) } else { recordDiagnosticErrorCategory(.disconnected) }
@@ -2000,6 +2143,9 @@ final class AppModel: ObservableObject {
                     guard self.connected, self.driver === d else {
                         throw E11Error.cancelled
                     }
+                    if ticket.sensitive && !d.channel.supportsSensitivePayloadRedaction {
+                        throw E11Error.device(SensitiveLabel.sourceRedactionUnavailableMessage)
+                    }
                     try await self.checkBatchStock(using: d, required: ticket.tape)
                 },
                 execute: { [self] approved in
@@ -2038,7 +2184,8 @@ final class AppModel: ObservableObject {
             copies: ticket.copies,
             density: density,
             tape: ticket.tape,
-            labelLengthMM: ticket.lengthMM
+            labelLengthMM: ticket.lengthMM,
+            sensitive: ticket.sensitive
         )
         let printer = usagePrinter
         let roll = UsageRoll(kind: ticket.tape, tag: tape?.uuid)
@@ -2057,19 +2204,21 @@ final class AppModel: ObservableObject {
             }
             if confirmed > 0 {
                 recordUsage(printer: printer, roll: roll, run: run, completed: confirmed, lengthMM: ticket.lengthMM)
-                let saved = SavedLabel(
-                    path: "/bridge/\(ticket.id.uuidString.lowercased())",
-                    name: ticket.name,
-                    dots: ticket.bitmap,
-                    lengthMM: ticket.lengthMM,
-                    requiredTape: ticket.tape,
-                    copies: confirmed,
-                    done: true
-                )
-                sessionLastPrint = saved
-                var batch = PrintBatch(date: bridgeNow(), labels: [saved])
-                batch.source = "Bridge"
-                record(batch, printer: printer)
+                if !ticket.sensitive {
+                    let saved = SavedLabel(
+                        path: "/bridge/\(ticket.id.uuidString.lowercased())",
+                        name: ticket.name,
+                        dots: ticket.bitmap,
+                        lengthMM: ticket.lengthMM,
+                        requiredTape: ticket.tape,
+                        copies: confirmed,
+                        done: true
+                    )
+                    sessionLastPrint = saved
+                    var batch = PrintBatch(date: bridgeNow(), labels: [saved])
+                    batch.source = "Bridge"
+                    record(batch, printer: printer)
+                }
             }
             if driver === d, let s = try? await d.status(), driver === d { updateStatus(s) }
             if confirmed == ticket.copies {
@@ -2079,19 +2228,21 @@ final class AppModel: ObservableObject {
         } catch {
             if confirmed > 0 {
                 recordUsage(printer: printer, roll: roll, run: run, completed: confirmed, lengthMM: ticket.lengthMM)
-                let saved = SavedLabel(
-                    path: "/bridge/\(ticket.id.uuidString.lowercased())",
-                    name: ticket.name,
-                    dots: ticket.bitmap,
-                    lengthMM: ticket.lengthMM,
-                    requiredTape: ticket.tape,
-                    copies: confirmed,
-                    done: true
-                )
-                sessionLastPrint = saved
-                var batch = PrintBatch(date: bridgeNow(), labels: [saved])
-                batch.source = "Bridge"
-                record(batch, printer: printer)
+                if !ticket.sensitive {
+                    let saved = SavedLabel(
+                        path: "/bridge/\(ticket.id.uuidString.lowercased())",
+                        name: ticket.name,
+                        dots: ticket.bitmap,
+                        lengthMM: ticket.lengthMM,
+                        requiredTape: ticket.tape,
+                        copies: confirmed,
+                        done: true
+                    )
+                    sessionLastPrint = saved
+                    var batch = PrintBatch(date: bridgeNow(), labels: [saved])
+                    batch.source = "Bridge"
+                    record(batch, printer: printer)
+                }
             }
             let started = printStarts.withLock { $0 } != previousStarts
             let detail = started

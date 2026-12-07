@@ -27,6 +27,9 @@ final class DesignerModel: ObservableObject {
     }
     /// Values for {{fields}}, for the preview and for "Add to queue".
     @Published var values: [String: String] = [:] { didSet { rerender() } }
+    /// Opt-in private label mode: keeps field values, raster and QR content out of
+    /// saved templates, queue, history, reminders and frame payload logs.
+    @Published var sensitiveMode = false { didSet { rerender() } }
     @Published private(set) var bitmap = Bitmap(width: 400, height: 96, data: [UInt8](repeating: 0, count: 400 * 96))
     @Published private(set) var problems: [String] = []
     private var rendered = Result<RenderResult, Error>.failure(LabelError.template("The label preview is unavailable."))
@@ -104,9 +107,30 @@ final class DesignerModel: ObservableObject {
         editor.template.updatingSavedValues(with: savedFieldEdits)
     }
 
-    private var documentToSave: Template { template.updatingSavedValues(with: values) }
+    private var documentToSave: Template {
+        sensitiveMode ? template : template.updatingSavedValues(with: values)
+    }
 
     var hasUnsavedChanges: Bool { documentToSave != baseline }
+
+    var sensitiveDetection: SensitiveLabel.Detection? {
+        guard !sensitiveMode else { return nil }
+        var texts: [String] = []
+        var qrData: [String] = []
+        for el in template.elements {
+            switch el {
+            case .text(let t) where t.dateField == nil: texts.append(t.text)
+            case .qr(let q): qrData.append(q.data)
+            default: break
+            }
+        }
+        return SensitiveLabel.detectSensitivePattern(
+            text: texts.joined(separator: "\n"),
+            qr: qrData.first,
+            fields: values,
+            templateName: template.name
+        )
+    }
 
     init(templateLibrary: PersonalTemplateLibrary = .applicationDefault,
          onLibraryChanged: @escaping @MainActor () -> Void = {},
@@ -148,7 +172,7 @@ final class DesignerModel: ObservableObject {
         let record = previewRecord
         do {
             let context = dateContext()
-            let r = try Renderer.render(template, record: record, dateContext: context)
+            let r = try Renderer.render(template, record: record, dateContext: context, redactWarnings: sensitiveMode)
             renderedContext = context
             rendered = .success(r)
             bitmap = r.bitmap
@@ -174,6 +198,7 @@ final class DesignerModel: ObservableObject {
         savedFieldEdits = [:]
         editor.load(t)
         values = [:]
+        sensitiveMode = false
         fileURL = url
         personalTemplateSlug = personalSlug ?? url.flatMap { templateLibrary.slug(forFileURL: $0) }
         originalProof = try? renderedPreview().bitmap
@@ -323,7 +348,9 @@ final class DesignerModel: ObservableObject {
         do {
             let saved = documentToSave
             try saved.encoded().write(to: url, options: .atomic)
-            savedFieldEdits.merge(values) { _, typed in typed }
+            if !sensitiveMode {
+                savedFieldEdits.merge(values) { _, typed in typed }
+            }
             baseline = saved
             originalProof = try? renderedPreview().bitmap
             fileURL = url
@@ -349,7 +376,9 @@ final class DesignerModel: ObservableObject {
         if editor.template.name != saved.template.name {
             editor.setTemplate { $0.name = saved.template.name }
         }
-        savedFieldEdits.merge(values) { _, typed in typed }
+        if !sensitiveMode {
+            savedFieldEdits.merge(values) { _, typed in typed }
+        }
         baseline = saved.template
         fileURL = saved.fileURL
         personalTemplateSlug = saved.slug
@@ -377,15 +406,35 @@ final class DesignerModel: ObservableObject {
     func addToQueue(_ app: AppModel) {
         let template = template
         let rec = designValues
+        let isSensitive = sensitiveMode
         do {
             let missing = template.fields.filter { rec[$0] == nil }
             guard missing.isEmpty else { throw LabelError.missingFields(missing) }
             let r = try renderedPreview()
-            let reminder = try template.expiryReminder(record: rec, dateContext: renderedContext)
-            app.add(designed: [(name: template.name, bitmap: r.bitmap, warnings: r.warnings, copies: nil)], requiredTape: template.tapeHint,
-                    reminders: [reminder])
+            let reminder = isSensitive ? nil : try template.expiryReminder(record: rec, dateContext: renderedContext)
+            let name = isSensitive ? SensitiveLabel.redactedDisplayName : template.name
+            app.add(designed: [(name: name, bitmap: r.bitmap, warnings: r.warnings, copies: nil)],
+                    requiredTape: template.tapeHint,
+                    reminders: [reminder],
+                    sensitive: isSensitive)
             app.workspacePage = .queue
         } catch { problems = ["\(error)"] }
+    }
+
+    /// Print the current Designer label directly in Private mode without touching the queue,
+    /// history, reminders, template saved values, or frame payload logs.
+    func printPrivately(using app: AppModel) async -> String? {
+        let template = template
+        let rec = designValues
+        do {
+            let missing = template.fields.filter { rec[$0] == nil }
+            guard missing.isEmpty else { throw LabelError.missingFields(missing) }
+            let r = try Renderer.render(template, record: rec, dateContext: renderedContext, redactWarnings: true)
+            return await app.printNow(r.bitmap, lengthMM: template.lengthMM, requiredTape: template.tapeHint,
+                                      name: SensitiveLabel.redactedDisplayName, sensitive: true)
+        } catch {
+            return "\(error)"
+        }
     }
 
     /// Saved column choices and spreadsheet jobs are keyed by the file, starter or document being designed.
@@ -435,6 +484,7 @@ struct DesignerView: View {
     @State private var showSeries = false
     @State private var showScanProof = false
     @State private var showScanBack = false
+    @State private var pendingFormReference: String?
     @State private var showTemplateLibrary = false
     @State private var libraryBackupAction: TemplateLibrarySheet.BackupAction?
     @State private var showSaveToLibrary = false
@@ -475,6 +525,8 @@ struct DesignerView: View {
                     Button("Save to My Templates…") { showSaveToLibrary = true }
                     Button("Export Library Backup…") { libraryBackupAction = .export; showTemplateLibrary = true }
                     Button("Restore from Backup…") { libraryBackupAction = .restore; showTemplateLibrary = true }
+                    Button("Fill and Print Form…") { app.openFormStation(template: m.personalTemplateSlug.map { PersonalTemplate.namespacePrefix + $0 }) }
+                    Button("Patch Panel Strip…") { app.openPatchPanelStrip() }
                     PersonalTemplatesMenuSection(store: app.personalTemplates) { slug in
                         m.openTemplate(PersonalTemplate.namespacePrefix + slug)
                     }
@@ -543,9 +595,10 @@ struct DesignerView: View {
                     .help("Check the label at actual size on this display and on simulated tape (Command-0)")
                 Divider()
                 Menu {
-                    Button("This label") { m.addToQueue(app) }
+                    Button(m.sensitiveMode ? "This label (Private, Session Only)" : "This label") { m.addToQueue(app) }
                     Button("Numbered series…") { showSeries = true }
                     Button("Household kits…") { m.showHouseholdKits = true }
+                    Button("From copied table (TSV)…") { app.openTablePasteFromClipboard() }
                     Button("One per row of a CSV or Excel file…") {
                         guard let file = m.chooseSpreadsheet() else { return }
                         spreadsheetReview = SpreadsheetReview(file: file, templateID: m.spreadsheetTemplateID, template: m.template,
@@ -554,7 +607,7 @@ struct DesignerView: View {
                     Button("Re-usable spreadsheet job…") {
                         jobRequest = SpreadsheetJobRequest(file: nil, templateID: m.spreadsheetTemplateID, template: m.template,
                                                            values: m.values, profile: m.profile)
-                    }
+                    }.disabled(m.sensitiveMode)
                 } label: { Label("Add to Queue", systemImage: "tray.and.arrow.down").labelStyle(.titleAndIcon) }
                 .accessibilityLabel("Add to Queue")
             }
@@ -574,8 +627,14 @@ struct DesignerView: View {
                 canvasFocused = true
             }
         }
-        .sheet(isPresented: $showTemplateLibrary, onDismiss: { libraryBackupAction = nil }) {
-            TemplateLibrarySheet(store: app.personalTemplates, designer: m, stamps: stamps, initialAction: libraryBackupAction)
+        .sheet(isPresented: $showTemplateLibrary, onDismiss: {
+            libraryBackupAction = nil
+            if let reference = pendingFormReference {
+                pendingFormReference = nil
+                app.openFormStation(template: reference)
+            }
+        }) {
+            TemplateLibrarySheet(store: app.personalTemplates, designer: m, stamps: stamps, initialAction: libraryBackupAction) { reference in pendingFormReference = reference }
         }
         .sheet(isPresented: $showSaveToLibrary) {
             SavePersonalTemplateSheet(store: app.personalTemplates, designer: m)
@@ -607,20 +666,20 @@ struct DesignerView: View {
         }
         .sheet(isPresented: $showSeries) {
             NumberedLabelsView(template: m.template, values: m.designValues, profile: m.profile, gapMM: app.estimatedGapMM) { labels in
-                app.add(rendered: labels, requiredTape: m.template.tapeHint)
+                app.add(rendered: labels, requiredTape: m.template.tapeHint, sensitive: m.sensitiveMode)
                 app.workspacePage = .queue
             }
         }
         .sheet(isPresented: $m.showHouseholdKits) {
             HouseholdKitsView(profile: m.profile, gapMM: app.estimatedGapMM) { labels, tape in
-                app.add(rendered: labels, requiredTape: tape)
+                app.add(rendered: labels, requiredTape: tape, sensitive: m.sensitiveMode)
                 app.workspacePage = .queue
             }
         }
         .sheet(item: $spreadsheetReview) { request in
             BatchImportView(url: request.file, templateID: request.templateID, template: request.template, values: request.values,
                             profile: request.profile, dateContext: request.dateContext, defaultCopies: app.copies, gapMM: app.estimatedGapMM,
-                            reuseAsJob: { file in
+                            reuseAsJob: m.sensitiveMode ? nil : { file in
                                 // One sheet at a time: close the one-off review, then open the job window on the same file.
                                 spreadsheetReview = nil
                                 DispatchQueue.main.async {
@@ -628,7 +687,7 @@ struct DesignerView: View {
                                                                        values: request.values, profile: request.profile)
                                 }
                             }) { labels in
-                app.add(rendered: labels, requiredTape: request.template.tapeHint)
+                app.add(rendered: labels, requiredTape: request.template.tapeHint, sensitive: m.sensitiveMode)
                 app.workspacePage = .queue
             }
         }
@@ -637,7 +696,7 @@ struct DesignerView: View {
                                               dateContext: request.dateContext, defaultCopies: app.copies, gapMM: app.estimatedGapMM),
                                profile: request.profile, history: { app.history }, initialFile: request.file,
                                chooseFile: { m.chooseSpreadsheet() }) { labels in
-                app.add(rendered: labels, requiredTape: request.template.tapeHint)
+                app.add(rendered: labels, requiredTape: request.template.tapeHint, sensitive: m.sensitiveMode)
                 app.workspacePage = .queue
             }
         }
@@ -700,6 +759,12 @@ struct DesignCanvas: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Spacer()
+                if m.sensitiveMode {
+                    Label("Private mode", systemImage: "lock.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .help(SensitiveLabel.scopeSummary)
+                }
                 Text(m.template.name).font(.headline).lineLimit(1)
             }
             .padding(.horizontal, 12).padding(.vertical, 7)

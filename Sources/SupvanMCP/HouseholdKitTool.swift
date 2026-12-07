@@ -11,6 +11,7 @@ extension PrinterTools {
                 "length_mm": ["type": "integer", "description": "Defaults to 70 for cables, 45 for spices or 50 for circuits."],
                 "copies": ["type": "integer", "minimum": 1, "maximum": 20],
                 "stage": ["type": "boolean", "default": false],
+                "sensitive": ["type": "boolean", "default": false, "description": "Opt-in private label mode. Keeps label text and raster out of history, frame payload logs and assistant diagnostics."],
              ]]) { [self] args in
             let settings = try settings(args)
             guard settings.tape == .continuous, let rows = args["items"]?.array, (1...200).contains(rows.count),
@@ -45,10 +46,16 @@ extension PrinterTools {
             }
             let labels = try plan.items.indices.map { index in
                 let label = try plan.render(at: index)
-                return try prepare(label.bitmap, name: label.name, extraWarnings: label.warnings, s: settings)
+                let displayName = settings.sensitive
+                    ? SensitiveLabel.redactedName(index: index + 1, total: plan.items.count)
+                    : label.name
+                let warnings = settings.sensitive
+                    ? label.warnings.map { $0.contains("\"") ? "Layout warning (redacted)." : $0 }
+                    : label.warnings
+                return try prepare(label.bitmap, name: displayName, extraWarnings: warnings, s: settings)
             }
             if args["stage"]?.bool == true { return try stage(labels, s: settings) }
-            return ToolResult([.text(describe(labels, s: settings))] + previews(labels))
+            return ToolResult([.text(describe(labels, s: settings))] + previews(labels, sensitive: settings.sensitive))
         }
     }
 }

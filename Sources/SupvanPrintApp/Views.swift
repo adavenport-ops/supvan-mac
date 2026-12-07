@@ -94,6 +94,10 @@ struct ContentView: View {
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 .accessibilityLabel("Workspace")
                 Spacer()
+                Button { m.openCaptureTray() } label: {
+                    Label("Capture & Import…", systemImage: "viewfinder")
+                }
+                .help("Scan a photo, PDF or copied table on-device before staging")
                 Button { m.describeLabel() } label: {
                     Label("Describe a Label…", systemImage: "text.bubble")
                 }
@@ -127,6 +131,34 @@ struct ContentView: View {
             m.historyFocus = nil
         }
         .sheet(item: $m.artworkRequest) { ArtworkSheet(request: $0).environmentObject(m) }
+        .sheet(item: $m.phoneCapture) { sheet in
+            PhoneCaptureView(model: PhoneCaptureModel(ledger: m.captureManifestLedger), initialFile: sheet.file,
+                             profile: m.profile, gapMM: m.estimatedGapMM) { labels, tape in
+                m.add(rendered: labels, requiredTape: tape)
+                m.workspacePage = .queue
+            }
+        }
+        .sheet(isPresented: $m.showingRequestReview) { LabelRequestsSheet(inbox: m.requestInbox).environmentObject(m) }
+        .sheet(item: $m.formStationRoute) { route in
+            switch route.kind {
+            case .fill(let reference): FormStationView(reference: reference, library: m.templateLibrary).environmentObject(m)
+            case .patchStrip: PatchPanelStripView().environmentObject(m)
+            }
+        }
+        .sheet(item: $m.captureTrayRequest) { request in
+            let choices = CaptureImportModel.templateChoices(from: m)
+            let captureModel = CaptureImportModel(
+                initialTab: request.tab,
+                templateChoices: choices,
+                selectedTemplateID: choices.first?.id,
+                profile: m.profile,
+                defaultCopies: m.copies,
+                gapMM: m.estimatedGapMM,
+                dateContext: m.designer.renderedContext
+            )
+            CaptureTrayView(model: captureModel, initialFileURL: request.initialFileURL, initialTSV: request.initialTSV)
+                .environmentObject(m)
+        }
         .alert(item: $m.croppedReprint) { item in
             let copies = m.copies(for: item)
             return Alert(title: Text("Reprint cropped artwork?"),
@@ -162,6 +194,7 @@ private struct QueueWorkspace: View {
             VStack(spacing: 0) {
                 PrinterBar()
                 BridgeQueueNoticeBanner()
+                RequestQueueNoticeBanner(inbox: m.requestInbox)
                 Divider()
                 PreviewPane()
                 Divider()
@@ -184,7 +217,11 @@ private struct QueueWorkspace: View {
                 Button { m.openPanel() } label: { Label("Add Images", systemImage: "photo.badge.plus") }
                     .help("Add images to the queue")
                 Menu {
+                    Button("Capture & Import…") { m.openCaptureTray() }
+                    Button("Paste Table (TSV)…") { m.openTablePasteFromClipboard() }
+                    Divider()
                     Button("Prepare Artwork…") { m.openArtworkPanel() }
+                    Button("Label Requests…") { m.showRequestReview() }
                     Button("Paste") { m.paste() }
                     Button("Paste URL as QR") { m.pasteURLAsQR() }
                     Divider()
@@ -204,6 +241,7 @@ struct QueueList: View {
     @State private var confirmClear = false
     @State private var croppedSample: QueueItem?
     @State private var showContactSheet = false
+    @State private var showNestedStrip = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -262,8 +300,15 @@ struct QueueList: View {
             }
             .overlay {
                 if rows.isEmpty {
-                    Text(m.showingPrinted ? "No printed labels in this queue" : "No labels waiting")
-                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                    VStack(spacing: 10) {
+                        Text(m.showingPrinted ? "No printed labels in this queue" : "No labels waiting")
+                            .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        if !m.showingPrinted {
+                            Button("Import a List from Your Phone…") { m.openPhoneCapture() }
+                                .help("Save the offline capture page for your phone, or open a request it made")
+                        }
+                    }
+                    .padding()
                 }
             }
             Divider()
@@ -287,12 +332,20 @@ struct QueueList: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(e.labels) label\(e.labels == 1 ? "" : "s") · \(e.tapeMM) mm\(e.seconds.map { " · about \(QueuePlan.duration($0))" } ?? "")")
                         .foregroundStyle(.secondary)
-                    Button("Contact Sheet…") { showContactSheet = true }
-                        .font(.body)
-                        .help("Preview a numbered contact sheet for all pending labels in the batch.")
-                        .sheet(isPresented: $showContactSheet) {
-                            BatchContactSheetView()
-                        }
+                    HStack(spacing: 8) {
+                        Button("Contact Sheet…") { showContactSheet = true }
+                            .font(.body)
+                            .help("Preview a numbered contact sheet for all pending labels in the batch.")
+                            .sheet(isPresented: $showContactSheet) {
+                                BatchContactSheetView()
+                            }
+                        Button("Nested Strip…") { showNestedStrip = true }
+                            .font(.body)
+                            .help("Opt-in physical strip layout with cut marks, two-up rows where native dots fit, and exact tape comparison.")
+                            .sheet(isPresented: $showNestedStrip) {
+                                NestedStripSheetView(source: .queue)
+                            }
+                    }
                     if e.labels > 1, let first = m.pending.first {
                         Button("Print One Sample") {
                             if m.cropsImportedImage(first) { croppedSample = first }
@@ -317,8 +370,14 @@ struct QueueList: View {
                                 Label("Estimated roll shortage · \(needed - remaining) \(roll.kind == .continuous ? "mm" : "labels")", systemImage: "exclamationmark.triangle")
                             }
                             .buttonStyle(.link)
-                            .help("Open Printer to check the remaining stock")
+                            .help(m.loadedDrawerRoll.flatMap { $0.usageRoll == roll ? "“\($0.name)” has \(remaining) \(roll.kind == .continuous ? "mm" : "labels") recorded. Open Printer to check it." : nil }
+                                  ?? "Open Printer to check the remaining stock")
                         }
+                    }
+                    if let cost = m.queueTapeCost {
+                        Text("Tape cost about \(DrawerFormat.money(minorUnits: cost.minorUnits, currency: cost.currency)) · \(cost.rollName)")
+                            .foregroundStyle(.secondary)
+                            .help("From the price and roll length you entered for “\(cost.rollName)”")
                     }
                 }
                 .font(.caption).monospacedDigit()
@@ -375,7 +434,19 @@ struct QueueRow: View {
         let tape = receipt?.tape ?? item.requiredTape
         HStack {
             VStack(alignment: .leading) {
-                Text(item.displayName).lineLimit(1).strikethrough(item.skip)
+                HStack(spacing: 4) {
+                    if item.sensitive {
+                        Image(systemName: "lock.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Private")
+                    }
+                    Text(item.displayName).lineLimit(1).strikethrough(item.skip)
+                }
+                if item.sensitive {
+                    Text("Session only · not saved to queue, history or logs")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 if let review = item.copyReview, !m.busy {
                     UsableCopyControls(itemID: item.id, review: review)
                 }
@@ -528,6 +599,11 @@ struct PreviewPane: View {
                 let page = layout.page(for: image)
                 let printed = try? layout.printedDots(for: image)
                 HStack(spacing: 12) {
+                    if item.sensitive {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Private label")
+                    }
                     Text(item.displayName)
                         .font(.title3.weight(.semibold))
                         .lineLimit(1).truncationMode(.middle).help(item.displayName)
@@ -568,6 +644,12 @@ struct PreviewPane: View {
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
+                if item.sensitive {
+                    Label(SensitiveLabel.scopeSummary, systemImage: "lock.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !item.designed && item.state != .done {
                     EditsBar(item: item)
                         .disabled(m.cutBatchActive)
@@ -605,7 +687,10 @@ struct PreviewPane: View {
                     if m.showingPrinted {
                         Button("Browse Print History") { m.workspacePage = .history }
                     } else {
-                        Button("Add Images…") { m.openPanel() }
+                        HStack(spacing: 8) {
+                            Button("Add Images…") { m.openPanel() }
+                            Button("Capture & Import…") { m.openCaptureTray() }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
