@@ -29,6 +29,7 @@ struct QueueItem: Identifiable {
     var printedPage: PrintedPage?
     /// Opt-in expiry reminder from a Date layer; scheduled once the print is confirmed.
     var reminder: ExpiryReminderRequest?
+    var copyReview: CopyReview?
     var displayName: String { batchName ?? url.lastPathComponent }
 
     /// Queue jobs send one laid-out page per row. Keep that page for later repeats.
@@ -1243,9 +1244,10 @@ final class AppModel: ObservableObject {
     // MARK: Saved queue and history
 
     func saved(_ i: QueueItem) -> SavedLabel {
-        var label = SavedLabel(path: i.url.path, name: i.displayName, dots: i.designed ? i.image : nil, lengthMM: i.lengthMM,
+        var label = SavedLabel(path: i.url.path, name: i.displayName, dots: i.designed || i.copyReview != nil ? i.image : nil, lengthMM: i.lengthMM,
                                requiredTape: i.requiredTape, edits: i.edits, copies: i.copies, skip: i.skip, done: i.state == .done,
                                reminder: i.reminder)
+        label.copyReview = i.copyReview
         if label.done { label.printedPage = i.printedPage }
         return label
     }
@@ -1260,21 +1262,23 @@ final class AppModel: ObservableObject {
     func restore(_ labels: [SavedLabel], asDone: Bool, selectIfEmpty: Bool = true) -> [QueueItem] {
         let items: [QueueItem] = labels.compactMap { label in
             let url = URL(fileURLWithPath: label.path)
-            let state: QueueItem.State = asDone && label.done ? .done : .ready
+            let review = asDone && label.copyReview?.valid == true ? label.copyReview : nil
+            let state: QueueItem.State = review == nil ? (asDone && label.done ? .done : .ready)
+                : .failed("Check how many complete labels came out.")
             if let bitmap = label.dots?.bitmap {
                 return QueueItem(url: url, image: bitmap, warnings: [], state: state, designed: true,
                                  lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder)
+                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder, copyReview: review)
             }
             guard let loaded = try? ImageLoader.load(url, threshold: UInt8(clamping: threshold)) else {
                 guard state == .done, let page = label.printedPage, let bitmap = page.dots.bitmap else { return nil }
                 return QueueItem(url: url, image: bitmap, warnings: [], state: state, designed: true,
                                  lengthMM: page.lengthMM, requiredTape: page.tape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: page, reminder: label.reminder)
+                                 skip: label.skip, batchName: label.name, printedPage: page, reminder: label.reminder, copyReview: review)
             }
             var item = QueueItem(url: url, image: loaded.bitmap, warnings: loaded.warnings, state: state,
                                  lengthMM: label.lengthMM, requiredTape: label.requiredTape, copies: label.copies,
-                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder)
+                                 skip: label.skip, batchName: label.name, printedPage: label.printedPage, reminder: label.reminder, copyReview: review)
             if !label.edits.isIdentity {
                 item.original = loaded.bitmap
                 item.edits = label.edits
@@ -1414,6 +1418,11 @@ final class AppModel: ObservableObject {
 
     private func startBatch(_ items: [QueueItem], cutMode: CutMode, cutIntervalSeconds: Int, singleSample: Bool = false) {
         guard let d = driver, connected, !busy, !servicingPrinter, !items.isEmpty else { return }
+        if let review = items.first(where: { $0.copyReview != nil }) {
+            selection = review.id
+            message = "Count the usable copies of “\(review.displayName)” before continuing."
+            return
+        }
         resetBatchFeedback()
         let cueToken = UUID()
         cueBatch = cueToken
@@ -1490,7 +1499,10 @@ final class AppModel: ObservableObject {
                             try await checkBatchStock(using: d, required: item.requiredTape ?? tape)
                         }
                         guard driver === d, !Task.isCancelled, !pauseRequested else { break batchLoop }
-                        set(item.id, .printing)
+                        update(item.id) {
+                            $0.state = .printing
+                            $0.copyReview = CopyReview(requested: queuedCopies, confirmed: printed)
+                        }
                         let length = layout.labelLengthMM
                         let job = printJob(for: item.image, layout: layout, copies: perJob, density: density,
                                            tape: item.requiredTape ?? tape)
@@ -1517,6 +1529,7 @@ final class AppModel: ObservableObject {
                         let printedLabel = batch.labels[batch.labels.count - 1]
                         sessionLastPrint = printedLabel
                         update(item.id) {
+                            $0.copyReview = nil
                             let remaining = queuedCopies - printed
                             $0.state = remaining == 0 ? .done : .ready
                             $0.copies = remaining == 0 ? item.copies : remaining
@@ -1530,8 +1543,12 @@ final class AppModel: ObservableObject {
                         if checksEachCopy { record(batch, printer: printer) }
                     } catch {
                         let reason = driver === d ? String(describing: error) : "Printer disconnected."
-                        set(item.id, .failed(reason))
-                        if printStarts.withLock({ $0 }) != previousStarts {
+                        let uncertain = printStarts.withLock({ $0 }) != previousStarts
+                        update(item.id) {
+                            $0.state = .failed(reason)
+                            if !uncertain { $0.copyReview = nil }
+                        }
+                        if uncertain {
                             finish(.unconfirmed(label: item.displayName, reason: reason))
                         } else {
                             finish(.blocked(label: item.displayName, reason: reason))
@@ -1656,8 +1673,21 @@ final class AppModel: ObservableObject {
         finishCutConfirmation(false)
     }
 
+    /// A person counts usable output. Hardware receipts and roll usage keep their original evidence.
+    func reconcileCopies(_ id: QueueItem.ID, usable: Int) {
+        guard !busy, let item = queue.first(where: { $0.id == id }),
+              let review = item.copyReview, review.valid, (0...review.requested).contains(usable) else { return }
+        let remaining = review.requested - usable
+        update(id) {
+            $0.copyReview = nil
+            $0.copies = remaining > 0 ? remaining : review.requested
+            $0.state = remaining > 0 ? .ready : .done
+        }
+        message = remaining == 0 ? "All copies accounted for." : "\(remaining) remaining for “\(item.displayName)”."
+    }
+
     func retry(_ id: QueueItem.ID) {
-        guard !busy, queue.contains(where: { $0.id == id }) else { return }
+        guard !busy, queue.contains(where: { $0.id == id && $0.copyReview == nil }) else { return }
         update(id) {
             $0.skip = false
             $0.state = .ready

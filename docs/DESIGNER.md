@@ -196,3 +196,7 @@ Open **File → Household Kits…**, the menu bar extra, or **Add to Queue → H
 Use the **Label** inspector for stock, dimensions and field values. **Layers** lists the stack from front to back and shows controls for the selection. With the canvas focused, press **]** for the next layer or **[** for the previous one. Arrow keys move the selection by one dot, or one millimetre with Shift. Layer rows expose their type, contents, position and size to VoiceOver. Hatched bands mark the printer’s unprintable area.
 
 Switch the canvas to **Compare** to inspect the original and current artwork at the same scale. Separate added-ink and removed-ink proofs include changes beyond the end of a shortened label. Saving establishes the new comparison baseline. When the most recent physical print in History includes a complete stored page, choose **Compare with → Last print** to compare the current layout with the dots sent for that label. Short artwork is centred on its full tape page for this comparison.
+
+## Recover a stopped batch
+
+If a copy starts and the printer stops responding, the Queue row asks you to count the usable copies from that run. Enter the count and choose **Keep … in queue** or **Mark complete**. A restart preserves the review and the remaining quantity. Resuming is a separate print action. The roll ledger and History retain the printer-confirmed counts.
