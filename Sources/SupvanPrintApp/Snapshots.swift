@@ -49,6 +49,21 @@ enum Snapshots {
         await shot("main-compact", CGSize(width: 900, height: 560)) { ContentView() }
         m.workspacePage = .printer
         await shot("printer", CGSize(width: 900, height: 650)) { ContentView() }
+        let doctorModel = AppModel(persist: false)
+        doctorModel.bluetoothPermissionOverride = .allowed
+        doctorModel.bluetoothPowerOverride = .poweredOn
+        doctorModel.hasScannedForPrinters = true
+        doctorModel.rejectedHardware = ObservedHardware.unsupported(model: "E12", family: .e12)
+        doctorModel.recordDiagnosticErrorCategory(.unsupportedHardware)
+        for dark in [false, true] {
+            let file = dir.appendingPathComponent("printer-doctor-\(dark ? "dark" : "light").png")
+            let view = PrinterDoctorView(showSupportedPrinters: .constant(false), initiallyExpandSupportBundle: true)
+                .padding(20)
+                .environmentObject(doctorModel)
+            if await render(view, size: CGSize(width: 720, height: 590), dark: dark, to: file) {
+                written.append(file.lastPathComponent)
+            }
+        }
         m.workspacePage = .history
         await shot("history", CGSize(width: 900, height: 560)) { ContentView() }
         m.designer.openTemplate("wifi-qr")
