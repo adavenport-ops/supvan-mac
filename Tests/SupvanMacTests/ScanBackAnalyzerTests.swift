@@ -154,6 +154,16 @@ final class ScanBackAnalyzerTests: XCTestCase {
         XCTAssertTrue(result.analysis.suggestions.contains { $0.category == .alignment })
     }
 
+    func testTemplateImportUsesNormalVersionValidation() throws {
+        let url = tempDir.appendingPathComponent("template.json")
+        var template = try XCTUnwrap(StarterTemplates.named("asset-tag-qr"))
+        try template.encoded().write(to: url)
+        XCTAssertEqual(try ScanBackAnalyzer.loadReferenceTarget(from: url).kind, .designerLabel)
+        template.version += 1
+        try template.encoded().write(to: url)
+        XCTAssertThrowsError(try ScanBackAnalyzer.loadReferenceTarget(from: url))
+    }
+
     func testExportedReferenceTargetImportAndDecodedQRMismatch() throws {
         let template = try XCTUnwrap(StarterTemplates.named("asset-tag-qr"))
         let expectedRecord = ["name": "Studio Mic", "asset": "A-0042", "owner": "Bench"]

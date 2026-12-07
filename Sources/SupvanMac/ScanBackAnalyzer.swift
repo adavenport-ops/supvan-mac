@@ -75,24 +75,27 @@ public enum ScanBackAnalyzer {
     public static func loadReferenceTarget(from url: URL, profile: ProtocolProfile = .eSeries) throws -> ScanBackTarget {
         let ext = url.pathExtension.lowercased()
         if ext == "json" {
-            let data: Data
+            struct Header: Decodable { let schema: String? }
+            let limit = 32 * 1024 * 1024
             do {
-                data = try Data(contentsOf: url)
-            } catch {
-                throw ScanBackAnalyzerError.unreadableReference(error.localizedDescription)
-            }
-            if let target = try? ScanBackTarget.decodeJSON(data) {
-                return target
-            }
-            if let template = try? JSONDecoder().decode(Template.self, from: data) {
-                let record = (template.sample ?? [:]).merging(template.savedValues ?? [:]) { _, saved in saved }
-                do {
-                    return try ScanBackTarget.fromTemplate(template, record: record, profile: profile)
-                } catch {
-                    throw ScanBackAnalyzerError.unreadableReference(String(describing: error))
+                let file = url.resolvingSymlinksInPath()
+                let info = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard info.isRegularFile == true, (info.fileSize ?? 0) <= limit else {
+                    throw LabelError.template("Choose a reference file of 32 MB or less.")
                 }
+                let handle = try FileHandle(forReadingFrom: file)
+                defer { try? handle.close() }
+                let data = try handle.read(upToCount: limit + 1) ?? Data()
+                guard data.count <= limit else { throw LabelError.template("The reference exceeds 32 MB.") }
+                if try JSONDecoder().decode(Header.self, from: data).schema != nil {
+                    return try ScanBackTarget.decodeJSON(data)
+                }
+                let template = try Template.decode(data)
+                let record = (template.sample ?? [:]).merging(template.savedValues ?? [:]) { _, saved in saved }
+                return try ScanBackTarget.fromTemplate(template, record: record, profile: profile)
+            } catch {
+                throw ScanBackAnalyzerError.unreadableReference(String(describing: error))
             }
-            throw ScanBackAnalyzerError.unreadableReference("\"\(url.lastPathComponent)\" is not a Scan Back target or label template JSON.")
         }
 
         if ImageLoader.imageExtensions.contains(ext) {
