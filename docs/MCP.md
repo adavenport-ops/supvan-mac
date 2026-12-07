@@ -50,7 +50,8 @@ macOS asks for Bluetooth permission the first time the server connects. Close th
 | `list_templates` | No | Starter templates with their fields and sample values |
 | `search_icons` | No | Icons by name or tag, with a preview sheet |
 | `printer_status` | No | Model, firmware, battery, loaded tape, errors |
-| `preview_label` | No | PNG(s) rendered exactly as they would print, with warnings |
+| `preview_label` | No | PNG(s) rendered exactly as they would print, with scan preflight and warnings |
+| `batch_contact_sheet` | No | Paginated numbered contact-sheet PNG proof (up to 24 labels/page), full batch manifest, tape total and optional roll usage |
 | `print_labels` | Stages only | Same as preview, plus a `job_id` |
 | `test_pattern` | Preview, or stages with `print: true` | The 50 mm bring-up pattern |
 | `confirm_print` | **Yes** | Prints a staged job; needs `job_id` and `confirm: true` |
@@ -76,6 +77,12 @@ Use a template with a `series` argument to number up to 200 labels. Pass the sam
 ```
 
 The result lists every identifier and the estimated tape and shows the first three proofs. For equipment tags, select `asset-tag-qr`, number its `asset` field and provide `name` and `owner` in `fields`. The identifier changes in both text and QR artwork. Stage and confirm the job as usual.
+
+### Batch contact sheet and scan preflight
+
+Call `batch_contact_sheet` with any `preview_label` input (such as a `series`, `records` or CSV/XLSX `data` batch) to get one bounded 1-bit contact-sheet PNG (up to 24 labels per page) plus a complete numbered manifest listing every identifier, copy count and total tape estimate. For batches larger than 24 labels, pass `page` (`1..N`) and optional `page_size` (`1..24`); no labels are silently omitted. Pass `remaining_roll` (or `printer_id` and optional `roll_tag` to read `PrintUsageStore`) to include tracked roll usage percentage and shortage warnings.
+
+`preview_label` and `print_labels` automatically run scan preflight on rendered printer dots for QR and Code 128 layers, checking quiet zones (4 modules for QR, 10 for Code 128), rotated codes, edge clipping and 1-dot thermal risk, plus on-device Apple Vision raw and simulated-bloom decoding on macOS.
 
 ## Browse icon collections
 

@@ -111,3 +111,11 @@ To illustrate a draft, ask for `a cat icon` or `an icon of a turtle`. For exampl
 Choose **Numbered storage** in the template gallery for a 45 mm bin or box label. In the Designer, open **Add to Queue → Numbered series…**, choose the field to number, enter the first value and select a count from 1 to 200. Starting at `BIN-001` with a count of six produces `BIN-001` through `BIN-006` and estimates 270 mm of continuous tape. Use **Last** to check the longest identifier before queueing.
 
 To number your own design, use the same field (for example `{{number}}`) in any text, QR or barcode layers that should change together. The trailing digits increment and keep their original minimum width. Every other field keeps its Designer value. The queue receives one copy of each identifier, in order, ready for the usual cut and print controls.
+
+## Scan proof
+
+Choose **Scan Proof** in the Designer toolbar to inspect QR codes and Code 128 barcodes on the exact post-layout printed dots for the active printer profile. The popover checks 4-module QR and 10-module Code 128 quiet zones (including rotated 90°, 180° and 270° codes), edge clipping, overlapping ink and 1-dot thermal risk, and runs Apple Vision on both the raw printed dots and a simulated thermal bloom copy. It reports expected versus decoded payloads alongside explicit limitations (bloom is an approximation; physical tape contrast, burn density and camera optics still affect real-world reads).
+
+## Batch contact sheet
+
+In Queue, choose **Contact Sheet…** below the pending list to preview a numbered contact sheet of all waiting labels with identifiers, copy counts, cut/die-cut boundaries, estimated tape and tracked roll usage. Large queues paginate automatically at up to 24 labels per page while keeping every pending label in the full manifest so none are silently omitted. You can export the active page as a 1-bit PNG.

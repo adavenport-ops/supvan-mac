@@ -261,6 +261,7 @@ struct DesignerView: View {
     @ObservedObject var m: DesignerModel
     @State private var showIcons = false
     @State private var showSeries = false
+    @State private var showScanProof = false
     @State private var spreadsheetReview: SpreadsheetReview?
     @FocusState private var canvasFocused: Bool
 
@@ -324,6 +325,11 @@ struct DesignerView: View {
                     .keyboardShortcut("z").disabled(!m.editor.canUndo)
                 Button { m.editor.redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward") }
                     .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!m.editor.canRedo)
+                Button { showScanProof = true } label: { Label("Scan Proof", systemImage: "qrcode.viewfinder") }
+                    .help("Check QR and barcode scanability on rendered printer dots")
+                    .popover(isPresented: $showScanProof) {
+                        ScanProofView(template: m.template, record: m.previewRecord, profile: m.profile)
+                    }
                 Divider()
                 Menu {
                     Button("This label") { m.addToQueue(app) }
