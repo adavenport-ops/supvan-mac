@@ -100,7 +100,7 @@ async function preview() {
       row.notes.textContent = notes.concat(result.warnings).join(' · ');
     }
     find('style').textContent = value.style + ' · ' + value.length_mm + ' mm each';
-    find('estimate').textContent = value.label_count + (value.label_count === 1 ? ' label · ' : ' labels · ') + value.tape_mm + ' mm of continuous tape';
+    find('estimate').textContent = value.label_count + (value.label_count === 1 ? ' label · ' : ' labels · ') + value.tape_mm + ' mm estimated tape';
     find('notice').textContent = value.problems.join(' · ');
     reviewID = value.review_id;
     find('send').disabled = !reviewID;

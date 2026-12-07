@@ -17,6 +17,7 @@ struct PhoneProjectView: View {
     @State private var submission: PhoneProjectSession.Submission?
     @State private var problem: String?
     @State private var approving = false
+    @State private var accepted: PhoneProjectSession.Submission?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -111,6 +112,7 @@ struct PhoneProjectView: View {
     }
 
     private func start() {
+        let selectedHost = host
         let queued = app.pending.filter { !$0.sensitive }.map(\.displayName)
         let printed = app.history.flatMap(\.labels).filter(\.done).map(\.name)
         let service = PhoneProjectSession(profile: app.profile, existing: queued + printed)
@@ -118,7 +120,7 @@ struct PhoneProjectView: View {
         problem = nil
         Task {
             do {
-                let started = try await service.start(host: host)
+                let started = try await service.start(host: selectedHost)
                 let code = try QRCode.encode(text: started.absoluteString)
                 qr = Bitmap(width: code.size + 8, height: code.size + 8) { code.module($0 - 4, $1 - 4) }
                 link = started
@@ -135,12 +137,20 @@ struct PhoneProjectView: View {
         approving = true
         Task {
             defer { approving = false }
-            guard let received = await session.take(id: submission.id, profile: app.profile) else {
+            let received: PhoneProjectSession.Submission
+            if let accepted {
+                received = accepted
+            } else if let pending = await session.take(id: submission.id, profile: app.profile) {
+                accepted = pending
+                received = pending
+            } else {
                 problem = "The phone proof is no longer available."
                 return
             }
-            app.add(rendered: received.rows.map(\.label), requiredTape: .continuous)
-            app.showWorkspace(.queue)
+            guard app.stagePhoneProject(received) else {
+                problem = "Finish any active print and restore the original printer profile before approving."
+                return
+            }
             dismiss()
         }
     }
@@ -169,6 +179,16 @@ struct PhoneProjectView: View {
         if !addresses.contains(host) { host = addresses.first ?? "" }
         if addresses.isEmpty { problem = "No Wi-Fi or Ethernet address found for a private local network." }
         else { problem = nil }
+    }
+}
+
+extension AppModel {
+    /// Stage the original label bitmaps after approval in the phone review sheet.
+    func stagePhoneProject(_ submission: PhoneProjectSession.Submission) -> Bool {
+        guard !busy, profile == submission.profile, !submission.rows.isEmpty else { return false }
+        add(rendered: submission.rows.map(\.label), requiredTape: .continuous)
+        showWorkspace(.queue)
+        return true
     }
 }
 #endif
