@@ -329,6 +329,14 @@ enum Snapshots {
         await shot("describe", CGSize(width: 600, height: 360)) {
             DescribeLabelView(original: m.designer.template, profile: m.profile) { _ in }
         }
+        await shot("describe-ideas", CGSize(width: 680, height: 720)) {
+            DescribeLabelView(
+                original: Template(name: "Pantry jar", lengthMM: 50, elements: [], tape: "continuous"),
+                profile: m.profile,
+                dateContext: LabelDateContext(instant: Date(timeIntervalSince1970: 1_796_600_000), timeZone: TimeZone(secondsFromGMT: 0)!),
+                initialIdeasRequest: "smoked paprika, opened today"
+            ) { _ in }
+        }
         let bilingualDraft = DescriptionDraft(
             title: "Red lentils",
             subtitle: "Lentejas rojas",
