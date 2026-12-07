@@ -16,7 +16,7 @@ let package = Package(
         // Pure Swift: protocol, LZMA, encoders, print flows. Builds and tests on Linux.
         .target(name: "SupvanCore"),
         // CoreBluetooth transport, PNG loading, frame log, settings. macOS only (guarded).
-        .target(name: "SupvanMac", dependencies: ["SupvanCore"]),
+        .target(name: "SupvanMac", dependencies: ["SupvanCore", "SupvanLabels"]),
         .executableTarget(
             name: "e11print",
             dependencies: ["SupvanCore", "SupvanLabels", "SupvanMac"],
@@ -43,7 +43,7 @@ let package = Package(
         .testTarget(name: "SupvanMacTests", dependencies: ["SupvanMac", "SupvanCore"]),
         .testTarget(name: "SupvanPrintAppTests", dependencies: [
             .target(name: "SupvanPrintApp", condition: .when(platforms: [.macOS])),
-            "SupvanCore", "SupvanLabels", "SupvanMac",
+            "SupvanCore", "SupvanLabels", "SupvanMac", "SupvanMCP",
         ]),
         .testTarget(name: "SupvanLabelsTests", dependencies: ["SupvanLabels", "SupvanCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "SupvanMCPTests", dependencies: ["SupvanMCP", "SupvanCore", "SupvanLabels"]),

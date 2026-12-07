@@ -10,6 +10,7 @@
 
 import Foundation
 import SupvanCore
+import SupvanLabels
 import SupvanMCP
 #if os(macOS)
 import SupvanMac
@@ -20,6 +21,7 @@ func log(_ s: String) { FileHandle.standardError.write(Data("supvan-mcp: \(s)\n"
 var simulate = false
 var printerID: UUID?
 var logPath: String?
+var handoverDir: String?
 var args = Array(CommandLine.arguments.dropFirst())
 while !args.isEmpty {
     let a = args.removeFirst()
@@ -27,8 +29,9 @@ while !args.isEmpty {
     case "--simulate": simulate = true
     case "--printer": printerID = args.isEmpty ? nil : UUID(uuidString: args.removeFirst())
     case "--log": logPath = args.isEmpty ? nil : args.removeFirst()
+    case "--handover-dir": handoverDir = args.isEmpty ? nil : args.removeFirst()
     case "-h", "--help":
-        log("usage: supvan-mcp [--simulate] [--printer <uuid>] [--log <path>]"); exit(0)
+        log("usage: supvan-mcp [--simulate] [--printer <uuid>] [--log <path>] [--handover-dir <dir>]"); exit(0)
     default: log("unknown option \(a)"); exit(2)
     }
 }
@@ -132,7 +135,9 @@ final class Backend: PrinterBackend, @unchecked Sendable {
     }
 }
 
-let tools = PrinterTools(backend: Backend(simulated: simulate, printer: printerID, logPath: logPath))
+let handoverCoordinator = handoverDir.map { PrinterHandoverCoordinator(directory: URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true)) }
+let tools = PrinterTools(backend: Backend(simulated: simulate, printer: printerID, logPath: logPath),
+                         handover: handoverCoordinator)
 let server = MCPServer(
     name: "supvan-mcp", version: "0.1.0",
     instructions: "Prints 1:1 labels on a Supvan/Katasymbol E11. Printing uses tape: stage with print_labels or test_pattern(print: true), show the user the preview, and call confirm_print only after they agree.",

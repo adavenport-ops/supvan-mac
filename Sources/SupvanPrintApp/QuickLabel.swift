@@ -206,6 +206,12 @@ struct StatusMenu: View {
         Button(app.lastPrinted.map { "Reprint Last: \($0.name)" } ?? "Reprint Last") { app.reprintLast() }
             .disabled(app.reprintLastProblem != nil)
         Button("Feed") { app.feed() }.disabled(app.printerName == nil || app.busy || app.servicingPrinter)
+        if !app.bridgeTickets.isEmpty {
+            Divider()
+            Button("\(app.bridgeTickets.count) Remote \(app.bridgeTickets.count == 1 ? "Proof" : "Proofs") Awaiting Approval…") {
+                app.showWorkspace(.printer)
+            }
+        }
         Divider()
         Button("Describe a Label…") { app.describeLabel() }
         Button("Label Designer") { app.showWorkspace(.designer) }

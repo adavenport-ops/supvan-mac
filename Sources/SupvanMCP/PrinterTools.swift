@@ -62,10 +62,23 @@ public final class PrinterTools: @unchecked Sendable {
     private var pending: [String: PendingJob] = [:]
     private let lock = NSLock()
     private let usageStore: PrintUsageStore
+    private let explicitHandover: PrinterHandoverCoordinator?
 
-    public init(backend: PrinterBackend, usageStore: PrintUsageStore = .applicationDefault) {
+    public init(backend: PrinterBackend,
+                usageStore: PrintUsageStore = .applicationDefault,
+                handover: PrinterHandoverCoordinator? = nil) {
         self.backend = backend
         self.usageStore = usageStore
+        self.explicitHandover = handover
+    }
+
+    private var activeHandover: PrinterHandoverCoordinator? {
+        if let explicitHandover { return explicitHandover }
+        return backend.simulated ? nil : PrinterHandoverCoordinator(directory: usageStore.directory)
+    }
+
+    private var telemetryStore: PrinterTelemetryStore {
+        activeHandover?.telemetryStore ?? PrinterTelemetryStore(directory: usageStore.directory)
     }
 
     // MARK: Arguments
@@ -322,12 +335,50 @@ public final class PrinterTools: @unchecked Sendable {
                 return ToolResult([.text(list), .image(data: PNG.encode(sheet, scale: 2), mimeType: "image/png")])
             },
             Tool(name: "printer_status",
-                 description: "Connect to the label printer and report model, battery, loaded tape and any errors. Does not print.",
-                 inputSchema: ["type": "object", "properties": ["profile": common["profile"]!]]) { [self] a in
+                 description: "Connect to the label printer and report model, battery, loaded tape and any errors. Pass cached: true to read the latest cached read-only telemetry without waking Bluetooth. Does not print.",
+                 inputSchema: ["type": "object", "properties": [
+                    "profile": common["profile"]!,
+                    "cached": ["type": "boolean", "description": "Read cached read-only telemetry without opening Bluetooth. Default false."],
+                 ]]) { [self] a in
+                if a["cached"]?.bool == true {
+                    guard let cached = telemetryStore.load() else {
+                        return .text("No cached printer telemetry is available yet. Connect the printer in Supvan Print or call printer_status without cached: true.")
+                    }
+                    return .text(cached.formattedSummary(now: now()))
+                }
                 let s = try settings(a)
-                defer { backend.releaseConnection() }
+                let lease: PrinterLease?
+                if let handover = activeHandover {
+                    do {
+                        lease = try await handover.acquire(owner: "supvan-mcp", reason: "printer_status")
+                    } catch let error as PrinterHandoverError {
+                        if let cached = telemetryStore.load() {
+                            return .error("\(error.description)\n\n\(cached.formattedSummary(now: now()))")
+                        }
+                        return .error(error.description)
+                    }
+                } else {
+                    lease = nil
+                }
+                defer {
+                    backend.releaseConnection()
+                    lease?.release()
+                }
                 let d = try await backend.driver(profile: s.profile)
                 let info = try await d.info()
+                if activeHandover != nil {
+                    let telemetry = PrinterTelemetry.from(
+                        printerName: info.deviceName,
+                        info: info,
+                        status: info.status,
+                        tape: info.tape,
+                        connected: false,
+                        owner: nil,
+                        source: backend.simulated ? "supvan-mcp (simulator)" : "supvan-mcp",
+                        observedAt: now()
+                    )
+                    try? telemetryStore.save(telemetry)
+                }
                 var lines = ["Model: \(info.deviceName ?? "unknown"), firmware \(info.firmware.map(String.init) ?? "unknown")"]
                 if let t = info.tape { lines.append("Tape: \(t.kind.rawValue) \(t.widthMM) x \(t.lengthMM) mm, gap \(t.gapMM) mm, id \(t.labelId)") }
                 else { lines.append("Tape: not reported") }
@@ -371,7 +422,20 @@ public final class PrinterTools: @unchecked Sendable {
                 guard let id = a["job_id"]?.string else { return .error("job_id is required") }
                 guard let job = take(id) else { return .error("No staged job \(id). It may have expired or already printed; stage it again.") }
                 guard now().timeIntervalSince(job.created) < Self.jobLifetime else { return .error("Job \(id) expired; stage it again.") }
-                defer { backend.releaseConnection() }
+                let lease: PrinterLease?
+                if let handover = activeHandover {
+                    do {
+                        lease = try await handover.acquire(owner: "supvan-mcp", reason: "confirm_print")
+                    } catch let error as PrinterHandoverError {
+                        return .error("Not printed: \(error.description)")
+                    }
+                } else {
+                    lease = nil
+                }
+                defer {
+                    backend.releaseConnection()
+                    lease?.release()
+                }
                 let d = try await backend.driver(profile: job.profile)
                 let st = try await d.handshake()
                 if let e = st.errors.first { return .error("Not printed: \(e)") }
@@ -392,6 +456,19 @@ public final class PrinterTools: @unchecked Sendable {
                 do {
                     let count = try await AccountedPrint.send(job.job, using: d, printer: printer, store: usageStore, warning: { warnings.append($0) })
                     recordConfirmed(count)
+                    if activeHandover != nil, let postInfo = try? await d.info() {
+                        let telemetry = PrinterTelemetry.from(
+                            printerName: postInfo.deviceName,
+                            info: postInfo,
+                            status: postInfo.status,
+                            tape: postInfo.tape,
+                            connected: false,
+                            owner: nil,
+                            source: backend.simulated ? "supvan-mcp (simulator)" : "supvan-mcp",
+                            observedAt: now()
+                        )
+                        try? telemetryStore.save(telemetry)
+                    }
                 } catch {
                     if let failure = error as? AccountedPrintFailure { recordConfirmed(failure.confirmed) }
                     return .error(([String(describing: error)] + warnings).joined(separator: "\n"))
