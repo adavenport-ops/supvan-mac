@@ -8,7 +8,10 @@ import XCTest
 final class PrintComposerTests: XCTestCase {
     @MainActor
     func testPreviewDoesNotTouchQueueAndStagePreservesProof() async throws {
-        let app = AppModel(persist: false)
+        let suite = "PrintComposerTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = AppModel(persist: false, printDefaults: defaults)
         let composer = PrintComposer()
         composer.description = "A label reading “Spare cables”"
         composer.preview(on: app)
@@ -27,7 +30,10 @@ final class PrintComposerTests: XCTestCase {
 
     @MainActor
     func testEditingOrChangingStockContextInvalidatesPreview() async throws {
-        let app = AppModel(persist: false)
+        let suite = "PrintComposerTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = AppModel(persist: false, printDefaults: defaults)
         let composer = PrintComposer()
         composer.description = "A label reading “Spare cables”"
         composer.preview(on: app)
@@ -46,7 +52,10 @@ final class PrintComposerTests: XCTestCase {
 
     @MainActor
     func testEveryFamilyHelpRouteLandsOnPublishedSection() throws {
-        let app = AppModel(persist: false)
+        let suite = "PrintComposerTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = AppModel(persist: false, printDefaults: defaults)
         let library = HelpLibrary.bundled
         for family in Family.allCases {
             app.showPrinterHelp(family: family)
