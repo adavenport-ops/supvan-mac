@@ -304,6 +304,24 @@ final class HouseholdCatalogueAppTests: XCTestCase {
         XCTAssertTrue(app.household.notice?.contains("Recorded renewal") == true, app.household.notice ?? "")
     }
 
+    func testAttentionCountFollowsRoomAndSearchWithoutDiscardingDraft() throws {
+        let app = app(try rig())
+        let home = app.household
+        try add(app, "Air filter", room: "Garage", next: home.todayString)
+        try add(app, "Spice jar", room: "Kitchen")
+        home.draft?.fields.notes = "Keep this edit"
+        home.attentionOnly = true
+        home.roomFilter = "Kitchen"
+        XCTAssertEqual(home.attentionCount, 0)
+        XCTAssertTrue(home.visibleItems.isEmpty)
+        home.roomFilter = nil
+        home.query = "filter"
+        XCTAssertEqual(home.attentionCount, 1)
+        home.clearFilters()
+        XCTAssertEqual(home.visibleItems.count, 2)
+        XCTAssertEqual(home.draft?.fields.notes, "Keep this edit")
+    }
+
     func testAttentionFilterShowsOnlyDueItems() throws {
         let app = app(try rig())
         let today = app.household.todayString
