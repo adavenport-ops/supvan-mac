@@ -45,7 +45,7 @@ public enum AccessibleLabel {
     }
 
     /// Build a high-contrast accessible large-print label with optional inverted pill
-    /// styling and optional QR-linked inventory payload + tactile left edge bar.
+    /// styling and optional QR-linked inventory payload + printed orientation bar.
     public static func largePrintTemplate(_ label: String,
                                           detail: String? = nil,
                                           qr: String? = nil,
@@ -66,7 +66,7 @@ public enum AccessibleLabel {
         let textWidth = max(titleWidth, detailWidth)
 
         if hasQR, let qrPayload = trimmedQR {
-            // Tactile edge bar (x=4..13) + 86-dot QR (x=22..107) + text starting at x=118.
+            // Printed orientation bar (x=4..13) + 72-dot QR (x=29..100) + text starting at x=118.
             let textX = 118
             let rightPad = 12
             let needed = textX + textWidth + rightPad
@@ -76,7 +76,7 @@ public enum AccessibleLabel {
 
             var elements: [Template.Element] = [
                 .box(.init(x: 4, y: 4, w: 10, h: 88, fill: true)),
-                .qr(.init(x: 22, y: 5, size: 86, data: qrPayload, ecc: "L")),
+                .qr(.init(x: 29, y: 12, size: 72, data: qrPayload, ecc: "L")),
             ]
             if hasDetail, let detailText = trimmedDetail {
                 elements.append(.text(.init(x: textX, y: 4, w: textW, h: 60, text: title,
@@ -92,7 +92,7 @@ public enum AccessibleLabel {
             return Template(name: "Large print, QR inventory",
                             lengthMM: mm,
                             elements: elements,
-                            summary: "High-contrast large print with QR inventory link and tactile left edge bar",
+                            summary: "High-contrast large print with QR inventory link and printed orientation bar",
                             tape: "continuous")
         }
 

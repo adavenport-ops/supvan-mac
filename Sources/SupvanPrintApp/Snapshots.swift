@@ -60,6 +60,20 @@ enum Snapshots {
                 DesignerComparisonView(original: original, current: draft.bitmap, originalTitle: "Original design")
             }
         }
+        await shot("scan-proof", CGSize(width: 440, height: 420)) {
+            ScanProofView(template: m.designer.template, record: m.designer.previewRecord, profile: m.profile)
+        }
+        await shot("contact-sheet", CGSize(width: 860, height: 600)) { BatchContactSheetView() }
+        await shot("household-kits", CGSize(width: 600, height: 590)) {
+            HouseholdKitsView(profile: .eSeries, gapMM: 0) { _, _ in }
+        }
+        let stamp = StampEditorModel(store: StampStore(url: dir.appendingPathComponent("snapshot-stamps.json")))
+        stamp.editor.beginStroke(.rectangle, at: 6, 6)
+        stamp.editor.continueStroke(to: 25, 25)
+        stamp.editor.endStroke()
+        await shot("stamp-editor", CGSize(width: 760, height: 580)) {
+            StampEditorView(model: stamp, insert: { _ in }, close: {})
+        }
         await shot("describe", CGSize(width: 600, height: 360)) {
             DescribeLabelView(original: m.designer.template, profile: m.profile) { _ in }
         }

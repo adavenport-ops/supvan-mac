@@ -33,8 +33,8 @@ final class QuickKitsAndAccessibleTests: XCTestCase {
         XCTAssertEqual(LabelLayout(labelLengthMM: template.lengthMM, profile: .eSeries).warnings(for: rendered.bitmap), [])
         XCTAssertEqual(try AccessibleLabel.legibilityWarnings(for: template, record: sample), [])
 
-        // Verify tactile left bar and QR layer exist inside eSeries printable margins.
-        let hasTactileBar = template.elements.contains { element in
+        // Verify printed orientation bar and QR layer exist inside eSeries printable margins.
+        let hasOrientationBar = template.elements.contains { element in
             if case .box(let b) = element { return b.fill == true && b.x >= 2 && b.y >= 2 && b.h >= 80 }
             return false
         }
@@ -42,7 +42,7 @@ final class QuickKitsAndAccessibleTests: XCTestCase {
             if case .qr(let q) = element { return q.size >= 80 && q.y >= 2 }
             return false
         }
-        XCTAssertTrue(hasTactileBar)
+        XCTAssertTrue(hasOrientationBar)
         XCTAssertTrue(hasQR)
     }
 

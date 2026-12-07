@@ -133,7 +133,7 @@ final class ScanProofAndContactSheetTests: XCTestCase {
     }
 
     func testAllBarcodeStarterTemplatesDecodeWithVisionRawAndBloom() throws {
-        for id in ["asset-tag-qr", "asset-tag-barcode", "url-qr", "wifi-qr", "contact-qr"] {
+        for id in ["asset-tag-qr", "asset-tag-barcode", "url-qr", "wifi-qr", "contact-qr", "large-print-qr"] {
             let template = try XCTUnwrap(StarterTemplates.named(id))
             let record = template.sample ?? [:]
             let report = try MacScanPreflight.evaluate(template: template, record: record, profile: .eSeries).get()
@@ -141,7 +141,7 @@ final class ScanProofAndContactSheetTests: XCTestCase {
             let finding = try XCTUnwrap(report.findings.first)
             XCTAssertEqual(finding.rawDecodedPayload, finding.expectedPayload, "Starter \(id) raw decode mismatch")
             XCTAssertEqual(finding.bloomDecodedPayload, finding.expectedPayload, "Starter \(id) bloom decode mismatch")
-            XCTAssertNotEqual(report.status, .fail, "Starter \(id) unexpectedly failed: \(report.warnings)")
+            XCTAssertEqual(report.status, .pass, "Starter \(id) unexpectedly failed: \(report.warnings)")
         }
     }
 

@@ -105,7 +105,7 @@ Accessible 64 px bold print in a clear frame for low-vision household labels. Fi
 
 ### `large-print-qr`, 80 mm
 
-High-contrast large print paired with a scannable inventory link or spoken-note QR and a tactile left edge bar. Fields: `qr`, `item`, `detail`.
+High-contrast large print paired with a scannable inventory link or spoken-note QR and a printed orientation bar. Fields: `qr`, `item`, `detail`.
 
 ![Large print, QR inventory](templates/large-print-qr.png)
 

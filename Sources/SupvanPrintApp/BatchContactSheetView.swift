@@ -51,7 +51,7 @@ struct BatchContactSheetView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var page = 1
-    @State private var zoom: CGFloat = 1.0
+    @State private var zoom: CGFloat = 0
     @State private var saveError: String?
 
     var body: some View {
@@ -72,11 +72,12 @@ struct BatchContactSheetView: View {
                 }
                 Spacer()
                 Picker("Zoom", selection: $zoom) {
+                    Text("Fit").tag(CGFloat(0))
                     Text("0.5×").tag(CGFloat(0.5))
                     Text("1×").tag(CGFloat(1.0))
                     Text("2×").tag(CGFloat(2.0))
                 }
-                .pickerStyle(.segmented).frame(width: 140).labelsHidden()
+                .pickerStyle(.segmented).frame(width: 175).labelsHidden()
                 .accessibilityLabel("Contact sheet zoom")
             }
             .padding(16)
@@ -111,13 +112,16 @@ struct BatchContactSheetView: View {
                 }
 
                 HSplitView {
-                    ScrollView([.horizontal, .vertical]) {
-                        DotsImage(bitmap: sheet.bitmap, pointsPerDot: zoom)
-                            .padding(16)
-                            .background(Color.white)
-                            .cornerRadius(6)
-                            .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
-                            .padding(16)
+                    GeometryReader { viewport in
+                        let fit = max(0.05, min(1, (viewport.size.width - 64) / CGFloat(sheet.bitmap.width)))
+                        ScrollView([.horizontal, .vertical]) {
+                            DotsImage(bitmap: sheet.bitmap, pointsPerDot: zoom == 0 ? fit : zoom)
+                                .padding(16)
+                                .background(Color.white)
+                                .cornerRadius(6)
+                                .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                                .padding(16)
+                        }
                     }
                     .background(Color(nsColor: .underPageBackgroundColor))
                     .frame(minWidth: 420)

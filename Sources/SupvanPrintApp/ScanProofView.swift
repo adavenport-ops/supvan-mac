@@ -40,8 +40,11 @@ struct ScanProofView: View {
     @State private var result: Result<ScanPreflight.Report, Error>?
     @State private var revision = 0
 
-    private var evaluationKey: String {
-        "\(revision)-\(profile.rawValue)-\(template.lengthMM)-\(template.elements.count)-\(record.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&"))"
+    private struct ProofInput: Equatable {
+        let template: Template
+        let record: [String: String]
+        let profile: ProtocolProfile
+        let revision: Int
     }
 
     var body: some View {
@@ -94,7 +97,7 @@ struct ScanProofView: View {
         }
         .padding(14)
         .frame(width: 440, height: 420)
-        .task(id: evaluationKey) {
+        .task(id: ProofInput(template: template, record: record, profile: profile, revision: revision)) {
             let t = template
             let r = record
             let p = profile
