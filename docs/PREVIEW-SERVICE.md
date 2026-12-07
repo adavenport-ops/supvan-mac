@@ -21,6 +21,8 @@ swift run supvan-preview serve --ephemeral --credentials-out /tmp/supvan-preview
 # url, preview_token and bridge_token are in that file
 ```
 
+The installed app includes the same executable at `"$HOME/Applications/Supvan Print.app/Contents/MacOS/supvan-preview"`. Use an unused credentials filename for each ephemeral session.
+
 A persistent setup uses hashes in a config file. Create each token yourself, hash it, and store the token in your own password manager:
 
 ```sh
@@ -71,7 +73,7 @@ The Mac sends `Authorization: Bearer <bridge credential>`. The tenant comes from
 | `POST /bridge/v1/jobs/{id}/receipt` `{"status","completedCopies"}` | `printed` (1…copies, default all), `uncertain` (0…copies), `declined` (0). Same body again is `200`; a different outcome is `409`. Only `declined` is accepted before a claim. `422` out-of-range count, `410` withdrawn |
 | `POST /bridge/v1/handoff` `{"token"}` | Redeem a handoff link into the caller's tenant; returns the new job in the list shape. `404` for a used, expired or revoked token, `429` over quota |
 
-`dots` is `SupvanLabels.PackedBitmap`: `width` is exactly `8 × lengthMM`, `height` at most 96, `bits` base64 of one bit per dot, row-major, MSB first. `digest` is the lowercase SHA-256 of the decoded bytes. Dimensions, tape, copies and expiry never change after staging.
+`dots` is `SupvanLabels.PackedBitmap`: `width` is exactly `8 × lengthMM`, `height` exactly 96, `bits` base64 of one bit per dot, row-major, MSB first. `digest` is the lowercase SHA-256 of the decoded bytes. Dimensions, tape, copies and expiry never change after staging.
 
 A job reaches the printer only through this order on the Mac: show the proof, wait for explicit approval, claim, print, receipt. If a claim response is lost the job is never offered again; report it `uncertain` rather than retrying the print. Polling, viewing and link opening never claim or print.
 

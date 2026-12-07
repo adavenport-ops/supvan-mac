@@ -23,6 +23,7 @@ extension Template.Element {
         case .qr: return "QR code"
         case .icon: return "Icon"
         case .image: return "Image"
+        case .frame: return "Frame"
         }
     }
 
@@ -38,6 +39,7 @@ extension Template.Element {
             i.x += Int(Int32(clamping: dx))
             i.y += Int(Int32(clamping: dy))
             return .image(i)
+        case .frame(var f): f.x += dx; f.y += dy; return .frame(f)
         }
     }
 
@@ -51,6 +53,7 @@ extension Template.Element {
         case "barcode": return .barcode(.init(x: x, y: y, h: 40, data: "12345678"))
         case "qr": return .qr(.init(x: x, y: y, size: 80, data: "https://example.com"))
         case "icon": return .icon(.init(x: x, y: y, size: 48, name: "star"))
+        case "frame": return .frame(.init(x: x, y: y, w: 160, h: 80, style: .rounded))
         default: return nil
         }
     }
@@ -162,7 +165,14 @@ public struct TemplateEditor: Sendable {
     public func hit(x: Int, y: Int, record: [String: String] = [:]) -> Int? {
         template.elements.indices.reversed().first { i in
             let b = bounds(at: i, record: record)
-            return b.contains(x, y, slop: min(b.w, b.h) < 6 ? 3 : 0)
+            guard b.contains(x, y, slop: min(b.w, b.h) < 6 ? 3 : 0) else { return false }
+            // A frame is hit on its border only, so the layers inside it stay selectable.
+            if case .frame(let f) = template.elements[i] {
+                let dot = ElementTransform(frame: f.unrotatedFrame, rotation: f.rotation ?? .upright)
+                    .sourceRect(for: DotRect(x: x, y: y, w: 1, h: 1))
+                return !f.interior.contains(dot.x, dot.y)
+            }
+            return true
         }
     }
 
@@ -211,6 +221,57 @@ public struct TemplateEditor: Sendable {
         next.template.elements.append(contentsOf: elements)
         next.selection = IndexSet(integersIn: start..<next.template.elements.count)
         commit(next)
+    }
+
+    /// Insert a horizontal row of monochrome icon marks in one undoable edit and select them together.
+    public mutating func insertMonochromeMarks(_ icons: [String], size: Int = 24, spacing: Int = 4,
+                                               x: Int = 8, y: Int = 8, invert: Bool = false) {
+        let elements = MonochromeMarks.rowElements(icons: icons, size: size, spacing: spacing, x: x, y: y, invert: invert)
+        guard !elements.isEmpty else { return }
+        add(elements)
+    }
+
+    /// Translate supported emoji in the selected text layer into editable monochrome icon layers
+    /// as a single undoable edit, preserving selection across undo and redo.
+    @discardableResult
+    public mutating func convertEmojiInSelectedText(spacing: Int = 4) -> MonochromeMarks.Translation? {
+        guard let index = selection, case .text(let original) = template.elements[index],
+              original.dateField == nil else { return nil }
+        let font = BitmapFont.named(original.weight ?? .bold)
+        let translation = MonochromeMarks.translate(original.text, font: font)
+        guard !translation.marks.isEmpty else { return translation }
+
+        let safeSpacing = max(0, min(MonochromeMarks.allowedSpacing.upperBound, spacing))
+        let iconSize = MonochromeMarks.allowedSizes.last(where: { $0 <= min(original.h, 48) }) ?? 16
+        let row = MonochromeMarks.rowDimensions(count: translation.marks.count, size: iconSize, spacing: safeSpacing)
+        let iconY = original.y + max(0, (original.h - iconSize) / 2)
+        var next = snapshot
+
+        if translation.cleanedText.isEmpty {
+            let icons = MonochromeMarks.rowElements(icons: translation.marks, size: iconSize, spacing: safeSpacing,
+                                                    x: original.x, y: iconY, invert: original.invert == true)
+            next.template.elements.remove(at: index)
+            next.template.elements.insert(contentsOf: icons, at: index)
+            next.selection = IndexSet(integersIn: index..<(index + icons.count))
+        } else {
+            var updated = original
+            updated.text = translation.cleanedText
+            let iconX: Int
+            if original.w > row.width + safeSpacing + 24 {
+                updated.w = original.w - row.width - safeSpacing
+                iconX = updated.x + updated.w + safeSpacing
+            } else {
+                iconX = original.x + original.w + safeSpacing
+            }
+            let icons = MonochromeMarks.rowElements(icons: translation.marks, size: iconSize, spacing: safeSpacing,
+                                                    x: iconX, y: iconY, invert: original.invert == true)
+            let start = next.template.elements.count
+            next.template.elements[index] = .text(updated)
+            next.template.elements.append(contentsOf: icons)
+            next.selection = IndexSet(integersIn: start..<(start + icons.count))
+        }
+        commit(next)
+        return translation
     }
 
     public mutating func deleteSelection() {

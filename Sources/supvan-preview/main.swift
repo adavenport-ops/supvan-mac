@@ -8,6 +8,24 @@
 
 import Foundation
 import SupvanPreview
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
+
+func writeNewCredentials(_ data: Data, to path: String) throws {
+    let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+    guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    do {
+        try handle.write(contentsOf: data)
+        try handle.close()
+    } catch {
+        unlink(path)
+        throw error
+    }
+}
 
 func log(_ s: String) { FileHandle.standardError.write(Data("supvan-preview: \(s)\n".utf8)) }
 func die(_ s: String) -> Never { log(s); exit(2) }
@@ -66,8 +84,8 @@ case "serve":
     if let (p, b) = generated, let out = credentialsOut {
         let json = ["url": service.baseURL, "preview_token": p, "bridge_token": b]
         let data = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
-        FileManager.default.createFile(atPath: out, contents: nil, attributes: [.posixPermissions: 0o600])
-        try data.write(to: URL(fileURLWithPath: out))
+        do { try writeNewCredentials(data, to: out) }
+        catch { die("Could not create a new private credentials file. Choose an unused path.") }
     }
     log("listening on \(service.baseURL) (loopback only, preview only, port \(bound))")
     signal(SIGINT) { _ in exit(0) }

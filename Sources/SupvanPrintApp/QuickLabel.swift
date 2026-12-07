@@ -6,8 +6,9 @@ import SupvanLabels
 import SwiftUI
 
 // Quick Label (#23): a Spotlight-style panel on a global hotkey (Option-Command-L)
-// and in the menu bar. Type, see the true dots, press Return to print. Up and
-// Down walk the last ten labels; Escape closes.
+// and in the menu bar. Type up to 3 lines (Shift-Return for newline), type :word
+// for inline icons, toggle QR or paste a URL as QR, see the true dots, press
+// Return to print or Command-Return to stage in Queue. Escape closes.
 
 /// System-wide hotkey through Carbon's RegisterEventHotKey: no Accessibility
 /// permission needed, unlike an NSEvent global monitor.
@@ -55,7 +56,7 @@ final class QuickLabelController {
     func show() {
         guard let app else { return }
         if panel == nil {
-            let p = QuickPanel(contentRect: NSRect(x: 0, y: 0, width: 620, height: 360),
+            let p = QuickPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 420),
                                styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
             p.titleVisibility = .hidden
             p.titlebarAppearsTransparent = true
@@ -70,7 +71,7 @@ final class QuickLabelController {
         guard let p = panel else { return }
         if let screen = NSScreen.main {
             let f = screen.visibleFrame
-            p.setFrameOrigin(NSPoint(x: f.midX - p.frame.width / 2, y: f.minY + f.height * 0.62))
+            p.setFrameOrigin(NSPoint(x: f.midX - p.frame.width / 2, y: f.minY + f.height * 0.58))
         }
         NSApp.activate(ignoringOtherApps: true)
         p.makeKeyAndOrderFront(nil)
@@ -88,27 +89,133 @@ struct QuickLabelView: View {
     @State private var state: PrintState = .idle
     @FocusState private var focused: Bool
 
-    enum PrintState: Equatable { case idle, printing, done, failed(String) }
+    enum PrintState: Equatable { case idle, printing, done, staged, failed(String) }
+
+    private var hasContent: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !(app.quickQR ?? "").isEmpty
+    }
+
+    private var currentTemplate: Template {
+        let renderedText = text.isEmpty && app.quickQR == nil ? " " : text
+        return QuickLabel.template(renderedText, icon: app.quickIcon, qr: app.quickQR)
+    }
+
+    private var iconSuggestion: (token: QuickLabel.IconToken, matches: [IconMatch])? {
+        QuickLabel.iconSuggestions(for: text, limit: 5)
+    }
+
+    private var pasteSuggestion: QuickLabel.PasteSuggestion? {
+        guard app.quickQR == nil else { return nil }
+        let suggestion = QuickLabel.classifyPaste(text)
+        switch suggestion.kind {
+        case .url, .wifi: return suggestion
+        case .multiline, .plainText: return nil
+        }
+    }
 
     var body: some View {
-        let t = QuickLabel.template(text.isEmpty ? " " : text, icon: app.quickIcon)
-        let bitmap = (try? Renderer.render(t))?.bitmap
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: "tag").font(.title2).foregroundStyle(.secondary)
-                TextField("Type a label, press Return to print", text: $app.quickText)
+        let t = currentTemplate
+        let rendered = hasContent ? (try? Renderer.render(t)) : nil
+        let bitmap = rendered?.bitmap
+        let linesCount = QuickLabel.normalizedLines(text, maxLines: 10).count
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: app.quickQR == nil ? "tag" : "qrcode")
+                    .font(.title2).foregroundStyle(.secondary)
+                    .padding(.top, 4)
+                TextField("Type 1–3 lines (Shift-Return for new line, :icon, Return to print)", text: $app.quickText, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 24, weight: .medium))
+                    .lineLimit(1...QuickLabel.maxLines)
+                    .font(.system(size: linesCount > 1 ? 18 : 22, weight: .medium))
                     .focused($focused)
-                    .onSubmit(print)
-                    .onKeyPress(.upArrow) { step(1) }
-                    .onKeyPress(.downArrow) { step(-1) }
-                    .onChange(of: app.quickText) { if state != .printing { state = .idle } }
+                    .onKeyPress(.return, phases: .down) { press in
+                        if press.modifiers.contains(.shift) {
+                            return insertNewline()
+                        }
+                        if press.modifiers.contains(.command) {
+                            stageToQueue()
+                            return .handled
+                        }
+                        print()
+                        return .handled
+                    }
+                    .onKeyPress(.tab, phases: .down) { _ in
+                        guard let suggestion = iconSuggestion, let first = suggestion.matches.first else { return .ignored }
+                        applyIcon(first.identifier, removing: suggestion.token)
+                        return .handled
+                    }
+                    .onKeyPress(.upArrow, phases: .down) { press in
+                        if text.contains("\n") && !press.modifiers.contains(.option) { return .ignored }
+                        return step(1)
+                    }
+                    .onKeyPress(.downArrow, phases: .down) { press in
+                        if text.contains("\n") && !press.modifiers.contains(.option) { return .ignored }
+                        return step(-1)
+                    }
+                    .onChange(of: app.quickText) { _, newValue in
+                        if newValue.contains("\r") {
+                            app.quickText = QuickLabel.normalizedText(newValue, maxLines: QuickLabel.maxLines)
+                        }
+                        if state != .printing { state = .idle }
+                    }
             }
+
+            if let suggestion = iconSuggestion {
+                HStack(spacing: 6) {
+                    Text("Icons (Tab):").font(.caption).foregroundStyle(.secondary)
+                    ForEach(suggestion.matches, id: \.identifier) { match in
+                        Button {
+                            applyIcon(match.identifier, removing: suggestion.token)
+                        } label: {
+                            HStack(spacing: 4) {
+                                if let b = iconBitmap(match.identifier, size: 16) {
+                                    DotsImage(bitmap: b, pointsPerDot: 1)
+                                }
+                                Text(match.name).font(.caption)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+            }
+
+            if let suggestion = pasteSuggestion {
+                HStack(spacing: 8) {
+                    switch suggestion.kind {
+                    case .url(let url):
+                        Button {
+                            app.quickQR = suggestion.qrPayload
+                            app.quickText = suggestion.suggestedTitle
+                            focused = true
+                        } label: {
+                            Label("Make QR for \(url.host ?? "URL")", systemImage: "qrcode")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        Text("or keep as regular text").font(.caption).foregroundStyle(.secondary)
+                    case .wifi(let ssid, _):
+                        Button {
+                            app.quickQR = suggestion.qrPayload
+                            app.quickText = suggestion.suggestedTitle
+                            focused = true
+                        } label: {
+                            Label("Make Wi-Fi QR (\(ssid))", systemImage: "wifi")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        Text("or keep as regular text").font(.caption).foregroundStyle(.secondary)
+                    default:
+                        EmptyView()
+                    }
+                }
+            }
+
             ZStack {
                 RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .underPageBackgroundColor))
-                if let bitmap, !text.isEmpty {
-                    let scale = min(3, 560 / CGFloat(max(1, bitmap.width)))
+                if let bitmap, hasContent {
+                    let scale = min(3, 580 / CGFloat(max(1, bitmap.width)))
                     DotsImage(bitmap: bitmap, pointsPerDot: scale)
                         .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
                         .accessibilityLabel("Preview of the label: \(text)")
@@ -117,7 +224,19 @@ struct QuickLabelView: View {
                 }
             }
             .frame(height: 150)
-            HStack {
+
+            if let warnings = rendered?.warnings, !warnings.isEmpty {
+                Label(warnings.joined(separator: " "), systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+            } else if linesCount > QuickLabel.maxLines {
+                Label("Only the first \(QuickLabel.maxLines) lines are printed.", systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 8) {
                 statusLine
                 Spacer()
                 if let icon = app.quickIcon {
@@ -125,25 +244,78 @@ struct QuickLabelView: View {
                         .buttonStyle(.borderless)
                         .help("Remove the icon")
                 }
-                if !text.isEmpty { Text("\(t.lengthMM) mm").monospacedDigit().foregroundStyle(.secondary) }
+                if app.quickQR != nil {
+                    Button { app.quickQR = nil } label: { Label("QR", systemImage: "xmark.circle.fill") }
+                        .buttonStyle(.borderless)
+                        .help("Remove companion QR")
+                }
+                if hasContent {
+                    Text("\(t.lengthMM) mm").monospacedDigit().foregroundStyle(.secondary)
+                }
             }
             .font(.callout)
+
+            HStack(spacing: 8) {
+                Button {
+                    toggleQR()
+                } label: {
+                    Label(app.quickQR == nil ? "Add QR" : "Remove QR", systemImage: "qrcode")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .keyboardShortcut("q", modifiers: [.command, .option])
+                .disabled(!hasContent && app.quickQR == nil)
+                .help("Toggle companion QR code (Option-Command-Q)")
+
+                Button {
+                    pasteURLAsQR()
+                } label: {
+                    Label("Paste URL as QR", systemImage: "link.badge.plus")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Paste an http or https URL from the clipboard as a QR code without printing")
+
+                Spacer()
+
+                Button("Add to Queue") {
+                    stageToQueue()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(!hasContent || state == .printing)
+                .help("Stage this label in the print queue (Command-Return)")
+
+                Button("Print") {
+                    print()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(!hasContent || state == .printing)
+            }
+
             if !app.recentQuick.isEmpty {
                 Divider()
-                Text("Recent (Up and Down)").font(.caption).foregroundStyle(.secondary)
+                Text("Recent (Up and Down; Option-Up/Down on multiline)").font(.caption).foregroundStyle(.secondary)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         ForEach(Array(app.recentQuick.enumerated()), id: \.offset) { i, r in
-                            Button(r) { text = r; recentIndex = i; focused = true }
-                                .buttonStyle(.bordered)
-                                .tint(recentIndex == i ? .accentColor : nil)
+                            Button(r.replacingOccurrences(of: "\n", with: " / ")) {
+                                text = r
+                                app.quickQR = nil
+                                recentIndex = i
+                                focused = true
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .tint(recentIndex == i ? .accentColor : nil)
                         }
                     }
                 }
             }
         }
         .padding(18)
-        .frame(width: 620)
+        .frame(width: 640)
         .background(.regularMaterial)
         .onAppear { focused = true; state = .idle }
         .onExitCommand(perform: close)
@@ -154,10 +326,69 @@ struct QuickLabelView: View {
         case .idle:
             if app.busy { Label("Printer busy", systemImage: "hourglass") }
             else if app.printerName != nil { Label("\(app.printerName ?? "Printer") ready", systemImage: "printer").foregroundStyle(.secondary) }
-            else { Label("Return connects and prints", systemImage: "antenna.radiowaves.left.and.right").foregroundStyle(.secondary) }
+            else { Label("Return prints · Cmd-Return queues", systemImage: "antenna.radiowaves.left.and.right").foregroundStyle(.secondary) }
         case .printing: Label("Printing…", systemImage: "printer.dotmatrix")
         case .done: Label("Printed", systemImage: "checkmark.circle").foregroundStyle(.green)
+        case .staged: Label("Added to Queue", systemImage: "tray.and.arrow.down").foregroundStyle(.green)
         case .failed(let e): Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).lineLimit(2)
+        }
+    }
+
+    private func insertNewline() -> KeyPress.Result {
+        let lines = QuickLabel.normalizedLines(text, maxLines: 10)
+        guard lines.count < QuickLabel.maxLines else { return .handled }
+        text += "\n"
+        return .handled
+    }
+
+    private func applyIcon(_ identifier: String, removing token: QuickLabel.IconToken) {
+        app.quickIcon = identifier
+        text = QuickLabel.removingIconToken(token, from: text)
+        focused = true
+    }
+
+    private func toggleQR() {
+        if app.quickQR != nil {
+            app.quickQR = nil
+        } else {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            let suggestion = QuickLabel.classifyPaste(trimmed)
+            if let payload = suggestion.qrPayload {
+                app.quickQR = payload
+                app.quickText = suggestion.suggestedTitle
+            } else {
+                app.quickQR = trimmed
+            }
+        }
+        focused = true
+    }
+
+    private func pasteURLAsQR() {
+        guard let clip = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              QuickLabel.urlQRTemplate(for: clip) != nil else {
+            state = .failed("Clipboard does not contain an http or https URL.")
+            return
+        }
+        app.quickQR = clip
+        app.quickText = QuickLabel.classifyPaste(clip).suggestedTitle
+        state = .idle
+        focused = true
+    }
+
+    private func stageToQueue() {
+        let normalized = QuickLabel.normalizedText(text, maxLines: QuickLabel.maxLines)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty || !(app.quickQR ?? "").isEmpty, state != .printing else { return }
+        if let err = app.stageQuickLabel(normalized, icon: app.quickIcon, qr: app.quickQR) {
+            state = .failed(err)
+        } else {
+            state = .staged
+            text = ""
+            app.quickIcon = nil
+            app.quickQR = nil
+            recentIndex = nil
+            close()
         }
     }
 
@@ -166,12 +397,14 @@ struct QuickLabelView: View {
         let n = min(app.recentQuick.count - 1, max(0, (recentIndex ?? -1) + d))
         recentIndex = n
         text = app.recentQuick[n]
+        app.quickQR = nil
         return .handled
     }
 
     func print() {
-        let s = text.trimmingCharacters(in: .whitespaces)
-        guard !s.isEmpty, state != .printing else { return }
+        let s = QuickLabel.normalizedText(text, maxLines: QuickLabel.maxLines)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (!s.isEmpty || !(app.quickQR ?? "").isEmpty), state != .printing else { return }
         state = .printing
         Task {
             if let e = await app.quickPrint(s) { state = .failed(e) }
@@ -179,6 +412,7 @@ struct QuickLabelView: View {
                 state = .done
                 text = ""
                 app.quickIcon = nil
+                app.quickQR = nil
                 recentIndex = nil
             }
         }
@@ -206,7 +440,12 @@ struct StatusMenu: View {
         Button(app.lastPrinted.map { "Reprint Last: \($0.name)" } ?? "Reprint Last") { app.reprintLast() }
             .disabled(app.reprintLastProblem != nil)
         Button("Feed") { app.feed() }.disabled(app.printerName == nil || app.busy || app.servicingPrinter)
+        StockPresetMenu()
+        PinnedTemplatesMenuSection(store: app.personalTemplates) { slug in
+            app.openPersonalTemplate(slug)
+        }
         Divider()
+        Button("Household Kits…") { app.openHouseholdKits() }
         Button("Describe a Label…") { app.describeLabel() }
         Button("Label Designer") { app.showWorkspace(.designer) }
         Button("Open Supvan Print") { app.showWorkspace(app.workspacePage) }

@@ -6,7 +6,7 @@
 //   e11print [print] <file.png | folder/> [options]
 //   e11print [print] --template <t.json> [--data rows.csv|.xlsx | --field name=value ...] [options]
 //   e11print quick "Line one" ["Line two"] [--icon name] [--length mm] [options]
-//   e11print prepare <image|folder> --out <new-folder> [--mode illustration|photo] [--height-mm 11]
+//   e11print prepare <image|folder> --out <new-folder> [--mode illustration|photo|silhouette] [--height-mm 11]
 //   e11print templates
 //   e11print icons <search words>
 //   e11print render --template <t.json> [--data rows.csv|.xlsx | --field ...] --out <folder> [--scale 1]
@@ -134,7 +134,7 @@ func parse(_ args: [String]) -> Options {
 
 let usage = """
 usage: e11print scan | status | test-pattern [options] | [print] <file.png|folder> [options]
-       e11print prepare <image|folder> --out <new-folder> [--height-mm 1-12] [--mode illustration|photo]
+       e11print prepare <image|folder> --out <new-folder> [--height-mm 1-12] [--mode illustration|photo|silhouette]
        e11print quick "line one" ["line two"] [--icon name] [options]
        e11print templates | icons <search words>
        e11print [print|render] --template t.json [--data rows.csv|.xlsx | --field k=v ...] [options]
@@ -155,6 +155,22 @@ func render(_ b: Bitmap, maxWidth: Int = 110) -> String {
 }
 
 struct Label { let name: String; let page: Bitmap; let lengthMM: Int; let warnings: [String] }
+
+func cliBarcodeDecoder() -> BarcodeDecoder? {
+    #if os(macOS)
+    return ClosureBarcodeDecoder(engineName: "Apple Vision") { bitmap in
+        try VisionBarcodeScanner.decode(bitmap).map {
+            ScanPreflight.DecodedCode(
+                kind: $0.symbology == .qr ? .qr : .code128,
+                payload: $0.payload,
+                boundingBox: DotRect(x: $0.x, y: $0.y, w: $0.width, h: $0.height)
+            )
+        }
+    }
+    #else
+    return nil
+    #endif
+}
 
 func labels(_ o: Options) throws -> [Label] {
     if o.command == "test-pattern" {
@@ -184,10 +200,15 @@ func labels(_ o: Options) throws -> [Label] {
         }
         let layout = LabelLayout(labelLengthMM: t.lengthMM, profile: o.profile)
         let dateContext = LabelDateContext()
+        let decoder = cliBarcodeDecoder()
         return try records.enumerated().map { n, rec in
-            let r = try Renderer.render(t, record: rec, dateContext: dateContext)
+            let filled = try t.filled(with: rec, dateContext: dateContext)
+            let r = try Renderer.render(filled)
+            let printed = try layout.printedDots(for: r.bitmap)
+            let scan = try ScanPreflight.evaluate(filledTemplate: filled, printedDots: printed, layout: layout, decoder: decoder)
             let name = records.count == 1 ? t.name : "\(t.name) row \(n + 1)"
-            return Label(name: name, page: layout.page(for: r.bitmap), lengthMM: t.lengthMM, warnings: r.warnings + layout.warnings(for: r.bitmap))
+            return Label(name: name, page: layout.page(for: r.bitmap), lengthMM: t.lengthMM,
+                         warnings: r.warnings + layout.warnings(for: r.bitmap) + scan.warnings)
         }
     }
     #if os(macOS)

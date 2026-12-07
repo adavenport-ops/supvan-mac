@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 APP="dist/Supvan Print.app"
 swift build -c release --product SupvanPrintApp
 swift build -c release --product supvan-mcp
+swift build -c release --product supvan-preview
 BIN="$(swift build -c release --show-bin-path)/SupvanPrintApp"
 
 rm -rf "$APP"
@@ -14,6 +15,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/SupvanPrint"
 cp "$(dirname "$BIN")/supvan-mcp" "$APP/Contents/MacOS/supvan-mcp"
 codesign --force --sign - "$APP/Contents/MacOS/supvan-mcp"
+cp "$(dirname "$BIN")/supvan-preview" "$APP/Contents/MacOS/supvan-preview"
+codesign --force --sign - "$APP/Contents/MacOS/supvan-preview"
 # SwiftPM resource bundles (fonts, templates, icons). They go in
 # Contents/Resources, not the bundle root: codesign rejects files at the root,
 # and SupvanLabels looks in Contents/Resources first (LabelResources.swift).

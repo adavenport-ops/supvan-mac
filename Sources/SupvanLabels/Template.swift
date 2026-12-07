@@ -32,9 +32,14 @@ public struct Template: Codable, Equatable, Sendable {
     public var version: Int
     public var name: String
     /// Label length along the tape, in mm (width = lengthMM * 8 dots).
-    public var lengthMM: Int
+    /// Changing it stretches or shrinks frames that follow the label.
+    public var lengthMM: Int {
+        didSet { followLabelSize(growingBy: (lengthMM - oldValue) * dotsPerMM, 0) }
+    }
     /// Rows across the tape. 96 for 12 and 15 mm tape on the E11.
-    public var heightDots: Int
+    public var heightDots: Int {
+        didSet { followLabelSize(growingBy: 0, heightDots - oldValue) }
+    }
     public var elements: [Element]
     /// One line on what the label is for. Optional.
     public var summary: String?
@@ -74,6 +79,8 @@ public struct Template: Codable, Equatable, Sendable {
         case qr(QR)
         case icon(Icon)
         case image(Image)
+        /// Decorative border or corner ornaments (see Frames.swift).
+        case frame(Frame)
 
         /// Clockwise rotation in whole quarter turns, stored as degrees in templates.
         public enum Rotation: Int, Codable, Sendable {
@@ -157,8 +164,12 @@ public struct Template: Codable, Equatable, Sendable {
             public var data: String
             /// L, M (default), Q or H. Nayuki's encoder raises it when that costs no extra size.
             public var ecc: String?
-            public init(x: Int, y: Int, size: Int, data: String, ecc: String? = nil, rotation: Rotation? = nil) {
+            /// Reserve four clear modules on every side inside the layer's square.
+            public var includesQuietZone: Bool?
+            func moduleDots(for modules: Int) -> Int { size / (modules + (includesQuietZone == true ? 8 : 0)) }
+            public init(x: Int, y: Int, size: Int, data: String, ecc: String? = nil, rotation: Rotation? = nil, includesQuietZone: Bool? = nil) {
                 self.x = x; self.y = y; self.size = size; self.data = data; self.ecc = ecc
+                self.includesQuietZone = includesQuietZone
                 self.rotation = rotation
             }
         }
@@ -222,6 +233,7 @@ public struct Template: Codable, Equatable, Sendable {
             case .qr(let value): return value.rotation ?? .upright
             case .icon(let value): return value.rotation ?? .upright
             case .image(let value): return value.rotation ?? .upright
+            case .frame(let value): return value.rotation ?? .upright
             }
         }
 
@@ -235,10 +247,11 @@ public struct Template: Codable, Equatable, Sendable {
             case .qr(var value): value.rotation = stored; return .qr(value)
             case .icon(var value): value.rotation = stored; return .icon(value)
             case .image(var value): value.rotation = stored; return .image(value)
+            case .frame(var value): value.rotation = stored; return .frame(value)
             }
         }
 
-        enum Kind: String, Codable { case text, box, line, barcode, qr, icon, image }
+        enum Kind: String, Codable { case text, box, line, barcode, qr, icon, image, frame }
         enum K: String, CodingKey { case type }
 
         public init(from decoder: Decoder) throws {
@@ -259,6 +272,7 @@ public struct Template: Codable, Equatable, Sendable {
                     throw LabelError.template("Invalid image bitmap (maximum \(Image.maximumWidth) × \(Image.maximumHeight) dots)")
                 }
                 self = .image(image)
+            case .frame: self = .frame(try Frame(from: decoder))
             }
         }
 
@@ -272,6 +286,7 @@ public struct Template: Codable, Equatable, Sendable {
             case .qr(let v): try c.encode(Kind.qr, forKey: .type); try v.encode(to: encoder)
             case .icon(let v): try c.encode(Kind.icon, forKey: .type); try v.encode(to: encoder)
             case .image(let v): try c.encode(Kind.image, forKey: .type); try v.encode(to: encoder)
+            case .frame(let v): try c.encode(Kind.frame, forKey: .type); try v.encode(to: encoder)
             }
         }
     }

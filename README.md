@@ -22,7 +22,7 @@ First target: the **Katasymbol E11**.
 |---|---|
 | E11 print flows | Two wire profiles (ADR 0001), both encoded byte for byte against their references |
 | Vendor parity | 30/30 golden E11 scenarios match the vendor app's own print code, LZMA streams included |
-| App | Queue, drag and drop, true-dot preview (unprintable ink in red), tape, length, density, copies, threshold, battery and errors, remembered settings, debug panel with live frame log |
+| App | Queue, drag and drop, true-dot preview (unprintable ink in red), tape, length, density, copies, threshold, battery and errors, remembered settings, per-roll stock presets, opt-in sound cues and expiry reminders, debug panel with live frame log |
 | CLI | `e11print scan`, `status`, `test-pattern`, print a file or folder, `--simulate` |
 | Hardware | macOS CLI verified over BLE on one E11 with 15 mm continuous tape. Mac app and die-cut hardware validation are pending. [ADR 0004](docs/adr/0004-e11-bring-up-results.md) |
 

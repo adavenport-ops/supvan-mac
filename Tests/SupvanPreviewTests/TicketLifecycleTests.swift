@@ -348,6 +348,8 @@ final class TicketLifecycleTests: XCTestCase {
         // Redeeming needs a bridge credential; the preview credential cannot.
         let denied = await env.request("POST", "/bridge/v1/handoff", token: Env.partnerPreview, json: ["token": .string(l.token)])
         XCTAssertEqual(denied.status, 403)
+        let wrongDigest = await env.request("POST", "/bridge/v1/handoff", token: Env.partnerBridge, json: ["token": .string(l.token), "digest": "mismatch"])
+        XCTAssertEqual(wrongDigest.status, 404)
         let redeemed = await env.request("POST", "/bridge/v1/handoff", token: Env.partnerBridge, json: ["token": .string(l.token)])
         XCTAssertEqual(redeemed.status, 200)
         let copy = try XCTUnwrap(redeemed.body)

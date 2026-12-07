@@ -219,7 +219,8 @@ public final class PreviewService: @unchecked Sendable {
         case ("POST", ["handoff"]):
             guard let body = jsonBody(req), let token = body["token"]?.string else { return .error(400, "bad_request", "Send {\"token\": ...}.") }
             do {
-                guard let t = try store.redeemHandoff(token: token, into: tenant, now: now) else {
+                guard body["digest"] == nil || body["digest"]?.string != nil else { return .error(400, "bad_request", "digest must be a string.") }
+                guard let t = try store.redeemHandoff(token: token, expectedDigest: body["digest"]?.string, into: tenant, now: now) else {
                     return .error(404, "not_found", "This link was already used, has expired or was revoked.")
                 }
                 return .json(200, bridgeJSON(t))

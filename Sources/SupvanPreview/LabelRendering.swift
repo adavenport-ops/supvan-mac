@@ -11,7 +11,7 @@ public struct RenderedLabel: Sendable {
     public let name: String
     public let lengthMM: Int
     public let tapeHint: TapeKind?
-    /// The design bitmap: exactly `lengthMM * 8` wide and at most 96 high.
+    /// The design bitmap: exactly `lengthMM * 8` wide and 96 high with the design vertically centred.
     public let bitmap: Bitmap
     /// What prints: end trim and unprintable rows removed, as the app's proof shows it.
     public let printed: Bitmap
@@ -86,6 +86,21 @@ struct LabelRendering {
     }
 
     private func render(_ t: Template, record: [String: String], name: String) throws -> RenderedLabel {
+        var remaining = limits.maxTemplateTextBytes
+        for element in t.elements {
+            let content: String
+            switch element {
+            case .text(let value) where value.dateField == nil: content = value.text
+            case .qr(let value): content = value.data
+            case .barcode(let value): content = value.data
+            case .icon(let value): content = value.name
+            default: continue
+            }
+            guard let bytes = Template.resolvedUTF8Count(of: content, upTo: remaining, fieldUTF8Count: { record[$0]?.utf8.count ?? 0 }) else {
+                throw RenderInputError.invalid("The label exceeds the text limit after fields are filled.")
+            }
+            remaining -= bytes
+        }
         let result: RenderResult
         do { result = try Renderer.render(t, record: record) } catch { throw RenderInputError.invalid("\(error)") }
         let bitmap = result.bitmap
@@ -93,7 +108,7 @@ struct LabelRendering {
             throw RenderInputError.invalid("The label did not render to a valid size.")
         }
         let layout = LabelLayout(labelLengthMM: t.lengthMM, profile: .eSeries)
-        return RenderedLabel(name: String(name.prefix(80)), lengthMM: t.lengthMM, tapeHint: t.tapeHint, bitmap: bitmap,
+        return RenderedLabel(name: String(name.prefix(80)), lengthMM: t.lengthMM, tapeHint: t.tapeHint, bitmap: layout.page(for: bitmap),
                              printed: try layout.printedDots(for: bitmap),
                              warnings: result.warnings + layout.warnings(for: bitmap))
     }

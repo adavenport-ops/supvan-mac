@@ -47,10 +47,13 @@ macOS asks for Bluetooth permission the first time the server connects. Close th
 
 | Tool | Prints? | What it does |
 |---|---|---|
-| `list_templates` | No | Starter templates with their fields and sample values |
+| `list_templates` | No | Built-in starter templates and local personal templates (`my:<slug>`) with tags, pins, fields and samples |
+| `inspect_template` | No | Layer IDs, dot bounds, unused printable regions, warnings and 1-bit proof for a template |
+| `patch_template` | No | Atomic edits (`resize_text`, `move`, `nudge`, `place_edge`, `align`, `swap_icon`, `border`, `resize_length`, etc.) via `TemplateEditor`, returning updated `template_json` and 1-bit proof |
 | `search_icons` | No | Icons by name or tag, with a preview sheet |
 | `printer_status` | No | Model, firmware, battery, loaded tape, errors |
-| `preview_label` | No | PNG(s) rendered exactly as they would print, with warnings |
+| `preview_label` | No | PNG(s) rendered exactly as they would print, with scan preflight and warnings |
+| `batch_contact_sheet` | No | Paginated numbered contact-sheet PNG proof (up to 24 labels/page), full batch manifest, tape total and optional roll usage |
 | `print_labels` | Stages only | Same as preview, plus a `job_id` |
 | `test_pattern` | Preview, or stages with `print: true` | The 50 mm bring-up pattern |
 | `confirm_print` | **Yes** | Prints a staged job; needs `job_id` and `confirm: true` |
@@ -77,9 +80,21 @@ Use a template with a `series` argument to number up to 200 labels. Pass the sam
 
 The result lists every identifier and the estimated tape and shows the first three proofs. For equipment tags, select `asset-tag-qr`, number its `asset` field and provide `name` and `owner` in `fields`. The identifier changes in both text and QR artwork. Stage and confirm the job as usual.
 
+### Batch contact sheet and scan preflight
+
+Call `batch_contact_sheet` with any `preview_label` input (such as a `series`, `records` or CSV/XLSX `data` batch) to get one bounded 1-bit contact-sheet PNG (up to 24 labels per page) plus a complete numbered manifest listing every identifier, copy count and total tape estimate. For batches larger than 24 labels, pass `page` (`1..N`) and optional `page_size` (`1..24`); no labels are silently omitted. Pass `remaining_roll` (or `printer_id` and optional `roll_tag` to read `PrintUsageStore`) to include tracked roll usage percentage and shortage warnings.
+
+`preview_label` and `print_labels` automatically run scan preflight on rendered printer dots for QR and Code 128 layers, checking quiet zones (4 modules for QR, 10 for Code 128), rotated codes, edge clipping and 1-dot thermal risk, plus on-device Apple Vision raw and simulated-bloom decoding on macOS.
+
 ## Browse icon collections
 
-Call `search_icons` with `{"set":"home"}` for all six household pictograms and their preview sheet. Add `"query":"pantry"` to narrow the results or `"preview":false` to receive only names and tags. Use the returned qualified ID in a template to reproduce the exact artwork in the proof.
+Call `search_icons` with `{"set":"home"}` for all 13 household storage and care pictograms and their preview sheet. Add `"query":"care"` or `"query":"pantry"` to narrow the results, or `"preview":false` to receive only names and tags. Use the returned qualified ID in a template to reproduce the exact artwork in the proof.
+
+## Personal templates and interactive patching
+
+Templates saved in **My Templates** on the Mac (`~/Library/Application Support/SupvanMac/Templates/`) appear in local `list_templates` under the `my:<slug>` namespace (for example `my:lunchbox-nut-free`), with their tags and pin state and without exposing filesystem paths. Filter `list_templates` with `query`, `tag`, `source` (`starter` or `personal`) or `pinned_only: true`, and pass `my:<slug>` as `template` to `preview_label`, `print_labels`, `inspect_template` or `patch_template`.
+
+Use `inspect_template` to read layer indices/IDs (`el-0`, `el-1`, …), dot bounds, unused printable regions and clipping warnings. Use `patch_template` with a `patches` array (`resize_text`, `move`, `nudge`, `place_edge`, `update_field`, `resize_length`, `align`, `swap_icon`, `border`, `rotate`, `add`, `delete`, `reorder`) to adjust specific layers via `TemplateEditor` while leaving unrelated layers intact. `patch_template` never prints and never modifies files on disk; it returns the updated `template_json`, change summary, warnings and 1-bit PNG proof ready for `preview_label` or `print_labels`.
 
 ## Proposed hosted service
 
@@ -92,3 +107,6 @@ Use authenticated Streamable HTTP with an explicit origin policy and scoped acce
 ## Reaching it from a web or phone assistant
 
 `supvan-mcp` is stdio only. For assistants that need HTTP, the separate [local preview service](PREVIEW-SERVICE.md) offers preview and stage-only tools on loopback, with no printer access.
+## Household kits
+
+Call `build_household_kit` with `{"kit":"cable_pairs","items":[{"end_a":"Desk","end_b":"Switch"}],"copies":3}` to preview six 70 mm flags and their 420 mm tape estimate. Choose `spice_rack` with a list of names or `breaker_panel` with numbered circuit titles. A preview is the default. Pass `stage: true` to create a job for the existing confirmation step.

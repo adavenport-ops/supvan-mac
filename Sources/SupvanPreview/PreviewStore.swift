@@ -230,11 +230,12 @@ public final class PreviewStore: @unchecked Sendable {
 
     /// Redeem a handoff link into `tenant`'s own queue. The original ticket leaves its owner, so one design
     /// can only ever be printed from one place. Returns nil for any bad, used, expired or revoked token.
-    public func redeemHandoff(token: String, into tenant: String, now: Date) throws -> Ticket? {
+    public func redeemHandoff(token: String, expectedDigest: String? = nil, into tenant: String, now: Date) throws -> Ticket? {
         lock.lock(); defer { lock.unlock() }
         purge(tenant: tenant, now: now)
         guard let (owner, lid, link) = lookup(token: token, kind: .handoff, now: now),
-              var original = tickets[owner]?[link.jobID], original.state == .pending, !original.isExpired(at: now) else { return nil }
+              var original = tickets[owner]?[link.jobID], expectedDigest == nil || expectedDigest == original.digest,
+              original.state == .pending, !original.isExpired(at: now) else { return nil }
         let mine = tickets[tenant] ?? [:]
         guard mine.count < limits.maxRetainedJobsPerTenant,
               mine.values.filter({ $0.state == .pending && !$0.isExpired(at: now) }).count < limits.maxActiveJobsPerTenant else {

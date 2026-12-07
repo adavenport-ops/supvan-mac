@@ -35,6 +35,8 @@ public enum Renderer {
                 warnings += try drawQR(q, on: &c, index: n)
             case .icon(let i):
                 warnings += try drawIcon(i, on: &c, index: n)
+            case .frame(let f):
+                warnings += drawFrame(f, on: &c, index: n)
             case .image(let i):
                 guard i.hasValidDimensions, let bitmap = i.bitmap.bitmap else {
                     throw LabelError.template("Image \(n + 1) has an invalid bitmap")
@@ -82,6 +84,12 @@ public enum Renderer {
             }
         }
         var warnings: [String] = []
+        let unsupported = face.unsupportedCharacters(in: t.text)
+        if !unsupported.isEmpty {
+            let list = unsupported.prefix(6).map(String.init).joined(separator: " ")
+            let plural = unsupported.count == 1 ? "" : "s"
+            warnings.append("Text \(index + 1) contains unsupported glyph\(plural) (\(list)) that will print as ?")
+        }
         if !fits(face, lines) {
             warnings.append("Text \(index + 1) (\"\(t.text.prefix(24))\") does not fit its \(t.w) x \(t.h) dot box at \(face.pixelSize) px; it is clipped")
         }
@@ -111,8 +119,8 @@ public enum Renderer {
     static func drawQR(_ q: Template.Element.QR, on c: inout Canvas, index: Int) throws -> [String] {
         guard let ecc = QRCode.Ecc(letter: q.ecc ?? "M") else { throw LabelError.barcode("QR \(index + 1): ecc is L, M, Q or H") }
         let code = try QRCode.encode(text: q.data, ecc: ecc)
-        let m = q.size / code.size
-        guard m >= 1 else { throw LabelError.barcode("QR \(index + 1) needs at least \(code.size) dots; it has \(q.size)") }
+        let m = q.moduleDots(for: code.size)
+        guard m >= 1 else { throw LabelError.barcode("QR \(index + 1) needs at least \(code.size + (q.includesQuietZone == true ? 8 : 0)) dots; it has \(q.size)") }
         let off = (q.size - m * code.size) / 2
         for y in 0..<code.size { for x in 0..<code.size where code.module(x, y) { c.fill(x: q.x + off + x * m, y: q.y + off + y * m, w: m, h: m) } }
         var warnings: [String] = []

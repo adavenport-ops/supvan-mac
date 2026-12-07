@@ -61,7 +61,11 @@ struct Inspector: View {
     @ViewBuilder private var selectionControls: some View {
         if let e = m.editor.selected {
             Section(e.kindName) {
-                ElementInspector(element: e, apply: { m.editor.update($0) }, refreshDate: m.rerender)
+                ElementInspector(element: e, apply: { m.editor.update($0) }, refreshDate: m.rerender,
+                                 convertEmoji: {
+                                     m.editor.convertEmojiInSelectedText()
+                                     focusCanvas()
+                                 })
             }
         } else if !m.editor.selectedIndices.isEmpty {
             Section("\(m.editor.selectedIndices.count) layers selected") {
@@ -105,6 +109,7 @@ struct Inspector: View {
                 HStack {
                     Button { m.editor.reorder(up: false) } label: { Image(systemName: "square.2.layers.3d.bottom.filled") }.help("Send backward")
                     Button { m.editor.reorder(up: true) } label: { Image(systemName: "square.2.layers.3d.top.filled") }.help("Bring forward")
+                    Button("Edit Selection…") { m.beginScopedEdit() }.help("Resize, move or align the selected layers")
                     Button { m.editor.duplicateSelection() } label: { Image(systemName: "plus.square.on.square") }.help("Duplicate (Command-D)")
                     Spacer()
                     Button(role: .destructive) { m.editor.deleteSelection() } label: { Image(systemName: "trash") }.help("Delete")
@@ -150,6 +155,7 @@ struct Inspector: View {
         case .box: return "rectangle"
         case .line: return "line.diagonal"
         case .image: return "photo"
+        case .frame: return "square.dashed"
         }
     }
 
@@ -167,6 +173,7 @@ struct Inspector: View {
         case .box(let b): return "\(b.w) x \(b.h)"
         case .line(let l): return "\(l.x1),\(l.y1) to \(l.x2),\(l.y2)"
         case .image(let i): return "\(i.bitmap.width) × \(i.bitmap.height) dots"
+        case .frame(let f): return "\(f.style.displayName), \(f.w) x \(f.h)"
         }
     }
 }
@@ -187,6 +194,7 @@ struct ElementInspector: View {
     let element: Template.Element
     let apply: (Template.Element) -> Void
     let refreshDate: () -> Void
+    let convertEmoji: () -> Void
     @State private var showIcons = false
 
     var body: some View {
@@ -206,10 +214,38 @@ struct ElementInspector: View {
                 }
                 Stepper("Offset: \(date.daysOffset) days", value: dateBinding[\.daysOffset], in: LabelDateField.allowedDayOffsets)
                     .help("Add or subtract calendar days, for example +7 for a use-by date")
+                Toggle("Remind before expiry", isOn: Binding(
+                    get: { date.remindDaysBefore != nil },
+                    set: { on in
+                        var value = date
+                        value.remindDaysBefore = on ? (date.remindDaysBefore ?? 2) : nil
+                        var text = t
+                        text.dateField = value
+                        apply(.text(text))
+                    }))
+                    .help("Schedule one notification on this Mac when the label prints")
+                if let lead = date.remindDaysBefore {
+                    Stepper(lead == 0 ? "Remind on the day" : "Remind \(lead) \(lead == 1 ? "day" : "days") before",
+                            value: dateBinding[\.remindDaysBefore, default: lead],
+                            in: LabelDateField.allowedReminderLeads)
+                    Text("Set when the label prints, at 09:00. Reprints never add another reminder.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Button("Refresh Date", action: refreshDate)
                     .help("Update all date fields in this preview to the Mac’s current date and time")
             } else {
                 TextField("Text", text: b[\.text], axis: .vertical).lineLimit(1...4)
+                let translation = MonochromeMarks.translate(t.text, font: BitmapFont.named(t.weight ?? .bold))
+                if !translation.marks.isEmpty {
+                    Button("Convert Emoji to Monochrome Marks", action: convertEmoji)
+                        .help("Replace supported emoji with \(translation.marks.count) editable monochrome icon layer\(translation.marks.count == 1 ? "" : "s")")
+                        .accessibilityHint("Replaces supported emoji with editable monochrome icon layers in one undoable step")
+                }
+                if !translation.warnings.isEmpty {
+                    Label(translation.warnings.joined(separator: " "), systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             }
             BoundsFields(x: b[\.x], y: b[\.y], w: b[\.w], h: b[\.h])
             Picker("Text size", selection: b[\.size]) { ForEach(BitmapFont.bold.sizes, id: \.self) { Text("\($0) px").tag($0) } }
@@ -241,6 +277,8 @@ struct ElementInspector: View {
             TextField("Data", text: b[\.data], axis: .vertical).lineLimit(1...4)
             PositionFields(x: b[\.x], y: b[\.y])
             Stepper("Size \(v.size) dots", value: b[\.size], in: 21...96)
+            Toggle("Reserve QR quiet zone", isOn: b[\.includesQuietZone, default: false])
+                .help("Fit four clear modules around the code inside this layer")
             Picker("Error correction", selection: b[\.ecc, default: "M"]) { ForEach(["L", "M", "Q", "H"], id: \.self) { Text($0).tag($0) } }
                 .pickerStyle(.segmented)
         case .icon(let v):
@@ -264,6 +302,8 @@ struct ElementInspector: View {
             let b = Bind(v) { apply(.image($0)) }
             PositionFields(x: b[\.x], y: b[\.y])
             LabeledContent("Size", value: "\(element.bounds.w) × \(element.bounds.h) dots")
+        case .frame(let v):
+            FrameInspectorFields(frame: v) { apply(.frame($0)) }
         }
     }
 }

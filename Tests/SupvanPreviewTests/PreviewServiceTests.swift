@@ -68,6 +68,19 @@ final class PreviewServiceTests: XCTestCase {
         XCTAssertTrue(r.text.contains("\"printed\":false"))
     }
 
+    func testShortArtworkIsCentredOnTheCompletePrinterPage() async throws {
+        let env = try Env()
+        let template: JSON = ["version": 1, "name": "Short artwork", "lengthMM": 45, "heightDots": 32,
+                              "elements": [["type": "box", "x": 24, "y": 0, "w": 8, "h": 8, "fill": true]]]
+        _ = try await env.stage(["template_json": template])
+        let list = await env.request("GET", "/bridge/v1/jobs", token: Env.homeBridge)
+        let job = try XCTUnwrap(list.body?["jobs"]?.array?.first)
+        let page = try bitmap(of: job["dots"])
+        XCTAssertEqual(page.height, 96)
+        XCTAssertFalse(page[24, 0])
+        XCTAssertTrue(page[24, 32])
+    }
+
     func testDescribedLabelStagesWithExactLength() async throws {
         let env = try Env()
         let jobs = try await env.stage(["description": "A framed label reading “Red lentils” with “Dry goods” below.", "length_mm": 45, "copies": 2])

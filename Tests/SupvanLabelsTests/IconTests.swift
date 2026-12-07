@@ -12,7 +12,11 @@ final class IconTests: XCTestCase {
 
     func testHouseholdPictogramsRenderAtEveryCatalogueSize() throws {
         let set = try XCTUnwrap(Icons.sets.first { $0.id == "home" })
-        let names = ["cable-bin", "freezer-bag", "linen-stack", "pantry-jar", "parts-drawer", "seed-packet"]
+        let names = [
+            "cable-bin", "chili-pepper", "dishwasher-top-rack", "freezer-bag",
+            "freezer-safe", "hand-wash", "linen-stack", "microwave-safe",
+            "no-tumble-dry", "nut-free", "pantry-jar", "parts-drawer", "seed-packet",
+        ]
         XCTAssertEqual(Icons.search("", setID: "home").map(\.name), names)
         XCTAssertTrue(Icons.search("", setID: "brands", includeBrands: false).isEmpty)
         for size in [16, 24, 32, 48, 64, 88] {
@@ -24,6 +28,35 @@ final class IconTests: XCTestCase {
                 patterns.insert(try art("home:" + name, size))
             }
             XCTAssertEqual(patterns.count, names.count)
+        }
+    }
+
+    func testHouseholdCareSymbolsHaveNoIsolatedSpursAndMatchCareSearch() throws {
+        let careNames = [
+            "chili-pepper", "dishwasher-top-rack", "freezer-safe",
+            "hand-wash", "microwave-safe", "no-tumble-dry", "nut-free",
+        ]
+        let set = try XCTUnwrap(Icons.sets.first { $0.id == "home" })
+        let careHits = Set(Icons.search("care", setID: "home").map(\.name))
+        XCTAssertEqual(careHits, Set(careNames))
+        XCTAssertTrue(Icons.search("allergy", setID: "home").contains { $0.name == "nut-free" })
+        XCTAssertTrue(Icons.search("dishwasher", setID: "home").contains { $0.name == "dishwasher-top-rack" })
+        XCTAssertTrue(Icons.search("dryer", setID: "home").contains { $0.name == "no-tumble-dry" })
+        XCTAssertTrue(Icons.search("pepper", setID: "home").contains { $0.name == "chili-pepper" })
+
+        for name in careNames {
+            for size in [16, 24, 32] {
+                let bm = try XCTUnwrap(set.bitmap(name, atMost: size))
+                for y in 0..<bm.size {
+                    for x in 0..<bm.size where bm.ink[y][x] {
+                        let neighbours = [(-1, 0), (1, 0), (0, -1), (0, 1)].filter { dx, dy in
+                            let nx = x + dx, ny = y + dy
+                            return (0..<bm.size).contains(nx) && (0..<bm.size).contains(ny) && bm.ink[ny][nx]
+                        }.count
+                        XCTAssertGreaterThan(neighbours, 0, "home:\(name)@\(size) has an isolated 1-dot spur at (\(x),\(y))")
+                    }
+                }
+            }
         }
     }
 

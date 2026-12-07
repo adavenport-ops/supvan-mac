@@ -1,13 +1,14 @@
 #if os(macOS)
 import AppKit
 import SupvanLabels
+import UserNotifications
 
 // Ways in from the rest of macOS (#25): the Services menu ("Print as Label"
 // on selected text), supvanprint:// links (Shortcuts "Open URLs"), and files
 // opened from Finder, the Dock icon or `open -a`. Every path lands in a
 // preview; nothing prints without Return or Print.
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     // Closing the workspace leaves the menu bar extra and global shortcut available.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
@@ -20,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         QuickLabelController.shared.app?.refreshPrintUsage()
         QuickLabelController.shared.app?.refreshHistory()
+        QuickLabelController.shared.app?.refreshPersonalTemplates()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -27,6 +29,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                            name: QueueStore.historyChanged, object: nil, suspensionBehavior: .deliverImmediately)
         NSApp.servicesProvider = ServiceProvider()
         NSUpdateDynamicServices()
+        if !RuntimeEnvironment.isTesting, Bundle.main.bundleIdentifier != nil {
+            UNUserNotificationCenter.current().delegate = self
+        }
+    }
+
+    /// An expiry reminder that arrives while the app is frontmost still shows.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
+        -> UNNotificationPresentationOptions { [.banner, .sound] }
+
+    /// Clicking a reminder opens that label in History.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let target = SystemReminderClient.target(from: response.notification.request.content.userInfo)
+        await MainActor.run { QuickLabelController.shared.app?.openHistory(target) }
     }
 
     @objc private func historyDidChange(_ notification: Notification) {
