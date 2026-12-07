@@ -119,8 +119,8 @@ public enum Renderer {
     static func drawQR(_ q: Template.Element.QR, on c: inout Canvas, index: Int) throws -> [String] {
         guard let ecc = QRCode.Ecc(letter: q.ecc ?? "M") else { throw LabelError.barcode("QR \(index + 1): ecc is L, M, Q or H") }
         let code = try QRCode.encode(text: q.data, ecc: ecc)
-        let m = q.size / code.size
-        guard m >= 1 else { throw LabelError.barcode("QR \(index + 1) needs at least \(code.size) dots; it has \(q.size)") }
+        let m = q.moduleDots(for: code.size)
+        guard m >= 1 else { throw LabelError.barcode("QR \(index + 1) needs at least \(code.size + (q.includesQuietZone == true ? 8 : 0)) dots; it has \(q.size)") }
         let off = (q.size - m * code.size) / 2
         for y in 0..<code.size { for x in 0..<code.size where code.module(x, y) { c.fill(x: q.x + off + x * m, y: q.y + off + y * m, w: m, h: m) } }
         var warnings: [String] = []

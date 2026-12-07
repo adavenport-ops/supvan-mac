@@ -7,7 +7,7 @@
   "tape": "continuous",
   "sample": { "ssid": "Studio-5G", "password": "loud-amps-42" },
   "elements": [
-    { "type": "qr", "x": 12, "y": 12, "size": 72, "data": "WIFI:T:WPA;S:{{ssid}};P:{{password}};;", "ecc": "L" },
+    { "type": "qr", "x": 4, "y": 4, "size": 88, "includesQuietZone": true, "data": "WIFI:T:WPA;S:{{ssid}};P:{{password}};;", "ecc": "L" },
     { "type": "text", "x": 102, "y": 2, "w": 372, "h": 20, "text": "Wi-Fi", "size": 16, "weight": "regular", "fit": true },
     { "type": "text", "x": 102, "y": 22, "w": 372, "h": 38, "text": "{{ssid}}", "size": 32, "fit": true },
     { "type": "text", "x": 102, "y": 62, "w": 372, "h": 30, "text": "{{password}}", "size": 24, "weight": "regular", "fit": true }
