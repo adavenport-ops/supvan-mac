@@ -60,17 +60,16 @@ All four QR codes on the card decoded, including the 2-dot `SV-2DOT`. The
 20 mm scale bar measured 20.59 mm (+3.0%) and the fiducials 50.34 and 50.49 mm
 against 49.13 and 49.25 mm along the tape (+2.5%), against +0.3% across it.
 
-Decision:
+Decision (owner, 2026-12-07):
 
-1. e-series `edgeLoss.top` becomes 3. The top count moved by one row on the
-   same unit between two days, so it tracks tape position as well as the
-   head; the larger count is the safe one. `PatchPanelStrip.topMarginDots`
-   follows it; strips saved with 2 clear rows still read back.
-2. Leading stays 2. The scan says 1, but that column is on the cut edge, and
-   2 keeps ink off it.
-3. Trailing stays 1, now confirmed.
+1. e-series `edgeLoss.top` stays 2. The same unit lost 2 rows on 2026-12-06
+   and 3 on 2026-12-07, so the top tracks tape position as well as the head.
+   Moving every starter, kit, frame and the patch panel down a row for one
+   sample was judged not worth it; on a bad day, ink on row 2 (0.125 mm) may
+   not print.
+2. Leading stays 2. The scan says 1, but that column is on the cut edge.
+3. Trailing stays 1, now confirmed. Bottom stays 0.
 4. The +2.5% feed-direction length is recorded, not corrected. It comes from
-   one strip and may be tape stretch or roller slip rather than the protocol;
-   the bytes do not change. A second scan, ideally on another roll, decides
+   one strip and may be tape stretch or roller slip; the bytes do not change.
+   A second scan, ideally on another roll, decides both the top row and
    whether a length correction belongs in the layout.
-

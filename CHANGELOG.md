@@ -7,7 +7,7 @@ Versioning: [SemVer](https://semver.org/).
 
 ### Changed
 
-- E11 printable area from a 600 dpi scan of the reference strip: the top 3 rows do not print (was 2), so labels warn one row lower and patch panel dividers start at row 3. Leading 2, trailing 1 and bottom 0 are unchanged. Prints measured about 2.5% long along the tape; recorded, not corrected. [ADR 0004](docs/adr/0004-e11-bring-up-results.md#addendum-2026-12-07-600-dpi-scan-of-the-reference-strip)
+- E11 printable area checked against a 600 dpi scan of the reference strip: bottom 0 and trailing 1 confirmed; the top lost 3 rows on that strip against 2 the day before, recorded as variation, and the profile keeps 2. Prints measured about 2.5% long along the tape; recorded, not corrected. [ADR 0004](docs/adr/0004-e11-bring-up-results.md#addendum-2026-12-07-600-dpi-scan-of-the-reference-strip)
 
 ### Added
 

@@ -39,8 +39,8 @@ public enum PatchPanelStrip {
     public static let leadInRange = 0...10
     /// Divider and tick widths, tick height, text inset and blank tail, in dots.
     public static let dividerDots = 2
-    /// Rows left clear above the dividers: the E11 does not print the top 3 rows (ADR 0004).
-    public static let topMarginDots = 3
+    /// Rows left clear above the dividers: the E11 does not print the top 2 rows (ADR 0004).
+    public static let topMarginDots = 2
     public static let tickDots = 6
     public static let insetDots = 3
     public static let tailDots = 8
@@ -196,8 +196,7 @@ public enum PatchPanelStrip {
         var dividers: [Int] = []
         var centres: [Int] = []
         for case .box(let b) in template.elements where b.fill == true && b.rotation == nil {
-            // Strips saved before the 2026-12-07 scan left 2 rows clear; they still read back.
-            if b.w == dividerDots, b.y == topMarginDots || b.y == 2, b.h == template.heightDots - b.y { dividers.append(b.x) }
+            if b.w == dividerDots, b.y == topMarginDots, b.h == template.heightDots - topMarginDots { dividers.append(b.x) }
             else if b.w == dividerDots, b.h == tickDots, b.y == template.heightDots - tickDots { centres.append(b.x + dividerDots / 2) }
         }
         guard dividers.count >= 2 else { return nil }

@@ -70,7 +70,7 @@ final class PatchPanelStripTests: XCTestCase {
                 if dividerColumns.contains(column) {
                     XCTAssertEqual(rows.count, bitmap.height - PatchPanelStrip.topMarginDots, "column \(column) is a full divider")
                 }
-                XCTAssertFalse((0..<PatchPanelStrip.topMarginDots).contains { bitmap[column, $0] }, "the unprinted top rows stay blank")
+                XCTAssertFalse((0..<PatchPanelStrip.topMarginDots).contains { bitmap[column, $0] }, "rows 0 and 1 stay blank")
             }
             let blankBetween = Set(0..<bitmap.width).subtracting(dividerColumns)
             for column in geometry.dividerColumns.dropLast().map({ $0 + 2 }) where blankBetween.contains(column) {
