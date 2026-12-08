@@ -5,6 +5,10 @@ Versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- E11 printable area checked against a 600 dpi scan of the reference strip: bottom 0 and trailing 1 confirmed; the top lost 3 rows on that strip against 2 the day before, recorded as variation, and the profile keeps 2. Prints measured about 2.5% long along the tape; recorded, not corrected. [ADR 0004](docs/adr/0004-e11-bring-up-results.md#addendum-2026-12-07-600-dpi-scan-of-the-reference-strip)
+
 ### Added
 
 - `e11print reference-strip` prints the 55 mm Scan Back reference strip from the command line. Its one-dot staircases show how many dots each edge of your printer loses; [Fine-tune the printable area](docs/HARDWARE-TEST.md#fine-tune-the-printable-area) explains the reading.

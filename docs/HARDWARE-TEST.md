@@ -36,7 +36,7 @@ Write the profile on each strip with a pen as it comes out.
 
 ## Known result
 
-First E11 (2026-12-06, [ADR 0004](adr/0004-e11-bring-up-results.md)): e-series prints upright with the top 2 rows and about 2 leading columns blank; g15 clips to the middle 88 rows and trims 2 mm at each end. If your strip differs, report it.
+First E11 ([ADR 0004](adr/0004-e11-bring-up-results.md)): e-series prints upright with the top 2 rows (3 on one later strip) and up to 2 leading columns blank, and about 2.5% long along the tape; g15 clips to the middle 88 rows and trims 2 mm at each end. If your strip differs, report it.
 
 ## Fine-tune the printable area
 
@@ -53,7 +53,7 @@ Hold the strip upright: square patches top left, 20 mm scale bar bottom left, QR
 
 | Edge | Marks | Current e-series value | Where the value lives |
 |---|---|---|---|
-| Top | 8 dashes along the top, outermost on the left | 2 lost (6 visible) | `EdgeLoss.top` |
+| Top | 8 dashes along the top, outermost on the left | 2 lost (6 visible); 3 seen once | `EdgeLoss.top` |
 | Bottom | 8 dashes along the bottom, outermost on the left | 0 lost (8 visible) | `EdgeLoss.bottom` |
 | Leading (left) end | 8 short ticks down the left end, outermost at the top | 2 lost (6 visible) | `EdgeLoss.left` |
 | Trailing (right) end | 8 short ticks down the right end, outermost at the top | 1 lost (7 visible) | `EdgeLoss.right` |
