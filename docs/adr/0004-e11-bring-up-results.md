@@ -39,3 +39,38 @@ photo and are accurate to about one column; the row counts are clear.
 - The blank top rows may be head alignment on this unit rather than the
   model. A second E11 report that prints rows 0-1 would make this a
   per-printer setting instead of a profile constant.
+
+## Addendum (2026-12-07): 600 dpi scan of the reference strip
+
+Same E11 (reports "G15", firmware 1), 15 mm continuous tape, density 5. One
+55 mm Scan Back reference strip (`e11print reference-strip`, PR #122) printed
+at 13:44 PST, frame log `refstrip-20261207.log` (89 lines, START_PRINT
+acknowledged, no status error). Scanned on a Ricoh MP C4503 at 600 dpi
+greyscale; the strip was located by its fiducials and its QR code, and each
+staircase mark scored from pixel profiles (lost = 8 - visible).
+
+| Edge | Visible | Lost | 2026-12-06 | Note |
+|---|---|---|---|---|
+| Top | 5 | 3 | 2 | About 10 dots of blank tape above row 0, so this is the head, not the cut. High confidence |
+| Bottom | 8 | 0 | 0 | High confidence |
+| Leading | 7 | 1 | about 2 | Column 0 sits on the cut edge: trimmed or unprinted. Medium confidence |
+| Trailing | 7 | 1 | 1 | Column 439 sits on the cut edge. Medium confidence |
+
+All four QR codes on the card decoded, including the 2-dot `SV-2DOT`. The
+20 mm scale bar measured 20.59 mm (+3.0%) and the fiducials 50.34 and 50.49 mm
+against 49.13 and 49.25 mm along the tape (+2.5%), against +0.3% across it.
+
+Decision:
+
+1. e-series `edgeLoss.top` becomes 3. The top count moved by one row on the
+   same unit between two days, so it tracks tape position as well as the
+   head; the larger count is the safe one. `PatchPanelStrip.topMarginDots`
+   follows it; strips saved with 2 clear rows still read back.
+2. Leading stays 2. The scan says 1, but that column is on the cut edge, and
+   2 keeps ink off it.
+3. Trailing stays 1, now confirmed.
+4. The +2.5% feed-direction length is recorded, not corrected. It comes from
+   one strip and may be tape stretch or roller slip rather than the protocol;
+   the bytes do not change. A second scan, ideally on another roll, decides
+   whether a length correction belongs in the layout.
+

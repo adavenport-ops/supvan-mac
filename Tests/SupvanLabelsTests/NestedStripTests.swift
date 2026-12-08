@@ -408,7 +408,7 @@ final class NestedStripTests: XCTestCase {
         XCTAssertGreaterThan(c.savedTapeMM, 80, "10 two-up micro-labels should save substantial tape vs 10 separate 20 mm prints")
         XCTAssertEqual(c.separateEdgeLossHorizontalDots, 30) // 10 * (2 + 1)
         XCTAssertEqual(c.stripEdgeLossHorizontalDots, 3)     // 1 * (2 + 1)
-        XCTAssertEqual(c.edgeLossVerticalDots, 2)            // 2 + 0
+        XCTAssertEqual(c.edgeLossVerticalDots, 3)            // 3 + 0
         XCTAssertEqual(c.fewerPrintStarts, 9)
         XCTAssertNil(c.honestNotice)
 
