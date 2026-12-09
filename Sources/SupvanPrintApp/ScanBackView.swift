@@ -434,8 +434,9 @@ struct ScanBackView: View {
     }
 
     private var photoSection: some View {
-        GroupBox("2. Local Photo & Reference Corners") {
+        GroupBox("2. Printed strip") {
             VStack(alignment: .leading, spacing: 10) {
+                FlatbedScanSection(model: vm)
                 HStack(spacing: 8) {
                     Button { openPhotoPanel() } label: {
                         Label(vm.photoImage == nil ? "Import Photo…" : "Choose Another Photo…", systemImage: "photo.badge.plus")
